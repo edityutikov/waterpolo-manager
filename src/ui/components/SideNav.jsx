@@ -1,4 +1,5 @@
 import { ArrowLeftRight, Dumbbell, House, Landmark, Trophy, Users } from 'lucide-react'
+import FullscreenButton from './FullscreenButton.jsx'
 import MuteButton from './MuteButton.jsx'
 
 const TABS = [
@@ -36,7 +37,10 @@ export default function SideNav({ tab, onChange, offers = 0 }) {
           {name}
         </button>
       ))}
-      <MuteButton className="mt-auto grid min-h-11 w-16 place-items-center border-t border-line" />
+      <div className="mt-auto flex w-16 shrink-0 border-t border-line">
+        <MuteButton className="grid min-h-11 flex-1 place-items-center" />
+        <FullscreenButton className="grid min-h-11 flex-1 place-items-center" />
+      </div>
     </nav>
   )
 }

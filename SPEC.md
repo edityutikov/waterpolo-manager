@@ -194,7 +194,7 @@ Phase 3 is implemented. This section overrides the earlier ones where they diffe
 
 ### Landscape UI
 - **Landscape only.** Designed for 844x390 to 932x430, checked down to a height of 330 (phone browser with an address bar) and on a 1440x900 desktop.
-- **Navigation:** `SideNav` on the right with 6 tabs (finances is now a tab) and the mute button. History opens from the home screen.
+- **Navigation:** `SideNav` on the right with 6 tabs (finances is now a tab), the mute button, and a full-screen toggle where the browser supports it (not on iPhone). History opens from the home screen.
 - **Management screens:** `Page` + `Columns` + `Column` in `bits.jsx`. Every column scrolls on its own. The player card and the negotiation sit in the second column instead of a pop-up.
 - **Portrait:** `RotateOverlay` covers everything, open dialogs included, and holds the live match.
 
