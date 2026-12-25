@@ -6,7 +6,7 @@ import { firstCupStage, groupTables } from '../../world/cups.js'
 import { leagueRounds } from '../../world/schedule.js'
 import { leagueClubIds } from '../../world/squads.js'
 import { computeStandings, topScorers } from '../../world/standings.js'
-import { Card, Segmented } from '../components/bits.jsx'
+import { Card, Column, Columns, Page, Segmented } from '../components/bits.jsx'
 import ClubBadge from '../components/ClubBadge.jsx'
 import CupBracket from '../components/CupBracket.jsx'
 import FixtureList from '../components/FixtureList.jsx'
@@ -32,22 +32,36 @@ export default function CompetitionsScreen() {
   const [leagueId, setLeagueId] = useState(career.clubs[career.clubId].leagueId)
 
   return (
-    <>
-      <h1 className="mb-3 text-2xl font-black">תחרויות</h1>
-      <Segmented label="מפעל" options={COMPS} value={comp} onChange={setComp} />
-      {comp !== 'euro' && (
-        <div className="mt-3">
-          <LeagueChips value={leagueId} onChange={setLeagueId} />
+    <Page title="תחרויות">
+      <Columns className="grid-cols-[13.5rem_1fr]">
+        <Column className="space-y-2">
+          <div role="group" aria-label="מפעל" className="space-y-1.5">
+            {COMPS.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                aria-pressed={comp === c.id}
+                onClick={() => setComp(c.id)}
+                className={`block min-h-11 w-full rounded-xl px-3 text-start font-bold ${comp === c.id ? 'bg-raised text-buoy ring-1 ring-buoy' : 'bg-surface'}`}
+              >
+                {c.name}
+              </button>
+            ))}
+          </div>
+          {comp !== 'euro' && <LeagueChips value={leagueId} onChange={setLeagueId} />}
+          {comp === 'euro' && <p className="text-sm text-mist">16 קבוצות, שתי הבכירות מכל ליגה. שתיים עולות מכל בית לרבע הגמר, ומשם לפיינל-פור.</p>}
+        </Column>
+        <div className="flex min-h-0 min-w-0 flex-col gap-2">
+          {comp === 'league' && <LeagueView key={leagueId} career={career} leagueId={leagueId} />}
+          {comp === 'cup' && (
+            <Column className="flex-1">
+              <CupBracket career={career} comp="cup" leagueId={leagueId} stages={[0, 1, 2, 3].slice(firstCupStage(career.seeds[leagueId].length))} />
+            </Column>
+          )}
+          {comp === 'euro' && <EuroView career={career} />}
         </div>
-      )}
-      <div className="mt-3">
-        {comp === 'league' && <LeagueView key={leagueId} career={career} leagueId={leagueId} />}
-        {comp === 'cup' && (
-          <CupBracket career={career} comp="cup" leagueId={leagueId} stages={[0, 1, 2, 3].slice(firstCupStage(career.seeds[leagueId].length))} />
-        )}
-        {comp === 'euro' && <EuroView career={career} />}
-      </div>
-    </>
+      </Columns>
+    </Page>
   )
 }
 
@@ -64,11 +78,13 @@ function LeagueView({ career, leagueId }) {
 
   return (
     <>
-      <p className="mb-3 text-mist">
-        <bdi>{LEAGUE_BY_ID[leagueId].name}</bdi>, <span className="num">{ids.length}</span> קבוצות
-      </p>
-      <Segmented label="תצוגה" options={VIEWS} value={view} onChange={setView} />
-      <div className="mt-4">
+      <div className="flex items-center gap-3">
+        <p className="min-w-0 flex-1 truncate text-sm text-mist">
+          <bdi>{LEAGUE_BY_ID[leagueId].name}</bdi>, <span className="num">{ids.length}</span> קבוצות
+        </p>
+        <Segmented compact label="תצוגה" options={VIEWS} value={view} onChange={setView} />
+      </div>
+      <Column key={view} className="flex-1">
         {view === 'table' && (
           <Card className="px-2 py-1">
             <StandingsTable rows={table} clubs={career.clubs} userClubId={career.clubId} showForm />
@@ -78,7 +94,13 @@ function LeagueView({ career, leagueId }) {
         {view === 'fixtures' && (
           <Card flush>
             <div className="flex items-center justify-between border-b border-line">
-              <button type="button" aria-label="המחזור הקודם" disabled={round === 0} onClick={() => setRound(round - 1)} className="grid size-12 place-items-center disabled:opacity-30">
+              <button
+                type="button"
+                aria-label="המחזור הקודם"
+                disabled={round === 0}
+                onClick={() => setRound(round - 1)}
+                className="grid size-12 place-items-center disabled:opacity-30"
+              >
                 <ChevronRight size={22} />
               </button>
               <p className="text-center">
@@ -87,7 +109,13 @@ function LeagueView({ career, leagueId }) {
                 </span>
                 <span className="num block text-sm text-mist">{formatDay(career.year, games[0].day)}</span>
               </p>
-              <button type="button" aria-label="המחזור הבא" disabled={round === rounds - 1} onClick={() => setRound(round + 1)} className="grid size-12 place-items-center disabled:opacity-30">
+              <button
+                type="button"
+                aria-label="המחזור הבא"
+                disabled={round === rounds - 1}
+                onClick={() => setRound(round + 1)}
+                className="grid size-12 place-items-center disabled:opacity-30"
+              >
                 <ChevronLeft size={22} />
               </button>
             </div>
@@ -104,7 +132,10 @@ function LeagueView({ career, leagueId }) {
               <Card flush>
                 <ol>
                   {scorers.map((p, i) => (
-                    <li key={p.id} className={`flex min-h-12 items-center gap-3 border-t border-line px-3 first:border-t-0 ${p.clubId === career.clubId ? 'bg-raised' : ''}`}>
+                    <li
+                      key={p.id}
+                      className={`flex min-h-12 items-center gap-3 border-t border-line px-3 first:border-t-0 ${p.clubId === career.clubId ? 'bg-raised' : ''}`}
+                    >
                       <span className="num w-6 text-center text-sm text-mist">{i + 1}</span>
                       <ClubBadge club={career.clubs[p.clubId]} size={24} />
                       <span className="min-w-0 flex-1 truncate">
@@ -118,7 +149,7 @@ function LeagueView({ career, leagueId }) {
               </Card>
             </>
           ))}
-      </div>
+      </Column>
     </>
   )
 }
@@ -128,8 +159,8 @@ function EuroView({ career }) {
   const [part, setPart] = useState(career.fixtures.some((f) => f.comp === 'euro' && f.round === 3) ? 'knockout' : 'groups')
   return (
     <>
-      <p className="mb-3 text-mist">16 קבוצות, שתי הבכירות מכל ליגה. שתיים עולות מכל בית לרבע הגמר, ומשם לפיינל-פור.</p>
       <Segmented
+        compact
         label="שלב"
         value={part}
         onChange={setPart}
@@ -139,11 +170,17 @@ function EuroView({ career }) {
           { id: 'knockout', name: 'נוקאאוט' },
         ]}
       />
-      <div className="mt-4 space-y-4">
-        {part === 'groups' && tables.map((rows, i) => <GroupTable key={i} index={i} rows={rows} clubs={career.clubs} userClubId={career.clubId} />)}
+      <Column key={part} className="flex-1">
+        {part === 'groups' && (
+          <div className="grid grid-cols-2 gap-3">
+            {tables.map((rows, i) => (
+              <GroupTable key={i} index={i} rows={rows} clubs={career.clubs} userClubId={career.clubId} />
+            ))}
+          </div>
+        )}
         {part === 'games' && <CupBracket career={career} comp="euro" stages={[0, 1, 2]} />}
         {part === 'knockout' && <CupBracket career={career} comp="euro" stages={[3, 4, 5]} />}
-      </div>
+      </Column>
     </>
   )
 }

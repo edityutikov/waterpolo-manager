@@ -5,6 +5,7 @@ import { useGame } from '../../state/useGame.js'
 import { SEASON_DAYS, seasonLabel } from '../../world/calendar.js'
 import { Button } from '../components/bits.jsx'
 import ClubBadge from '../components/ClubBadge.jsx'
+import MuteButton from '../components/MuteButton.jsx'
 import Sheet from '../components/Sheet.jsx'
 import { formatStamp } from '../format.js'
 
@@ -41,76 +42,82 @@ export default function StartScreen({ onNew }) {
   }
 
   return (
-    <main className="flex-1 overflow-y-auto px-4 pt-[max(3.5rem,env(safe-area-inset-top))] pb-8">
-      <h1 className="text-5xl leading-none font-black">
-        מנג׳ר
-        <br />
-        <span className="text-buoy">כדורמים</span>
-      </h1>
-      <div className="lane-rope my-6" />
-      <p className="mb-6 text-lg text-mist">אתה על שפת הבריכה. בחר קבוצה, הרכב וטקטיקה, ונהל את המשחק בזמן אמת.</p>
+    <main className="mx-auto grid min-h-0 w-full max-w-5xl flex-1 grid-cols-[1fr_1.2fr] gap-6 pt-[env(safe-area-inset-top)] pr-[max(1.5rem,env(safe-area-inset-right))] pb-[env(safe-area-inset-bottom)] pl-[max(1rem,env(safe-area-inset-left))]">
+      <div className="relative flex min-h-0 flex-col justify-center">
+        <h1 className="text-5xl leading-none font-black">
+          מנג׳ר
+          <br />
+          <span className="text-buoy">כדורמים</span>
+        </h1>
+        <div className="lane-rope my-5" />
+        <p className="text-mist">אתה על שפת הבריכה. בחר קבוצה, הרכב וטקטיקה, ונהל את המשחק בזמן אמת.</p>
+        <MuteButton className="absolute right-0 bottom-3 grid size-11 place-items-center rounded-xl bg-surface" />
+      </div>
 
-      {error && (
-        <p role="alert" className="mb-4 rounded-xl bg-rope px-4 py-3 font-semibold text-deep">
-          {error}
-        </p>
-      )}
+      <div className="scroll-thin flex min-h-0 flex-col overflow-y-auto py-3 *:shrink-0 before:m-auto after:m-auto">
+        {error && (
+          <p role="alert" className="mb-4 rounded-xl bg-rope px-4 py-3 font-semibold text-deep">
+            {error}
+          </p>
+        )}
 
-      <ul className="space-y-3">
-        {saves.map((s) => (
-          <li key={s.slot} className="rounded-2xl bg-surface p-3">
-            {s.empty ? (
-              <div className="flex gap-2">
-                <Button variant="primary" className="flex-1" onClick={() => onNew(s.slot)}>
-                  <Plus size={20} aria-hidden="true" />
-                  קריירה חדשה
-                </Button>
-                <Button
-                  onClick={() => {
-                    importSlot.current = s.slot
-                    fileInput.current.click()
-                  }}
-                >
-                  <Upload size={18} aria-hidden="true" />
-                  ייבוא
-                </Button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-1">
-                {s.old ? (
-                  <p className="flex-1 px-1 text-mist">קריירה מגרסה קודמת במשבצת {s.slot}. אי אפשר להמשיך אותה, אבל אפשר לייצא או למחוק.</p>
-                ) : s.broken ? (
-                  <p className="flex-1 px-1 text-mist">השמירה במשבצת {s.slot} פגומה ולא ניתנת לפתיחה.</p>
-                ) : (
-                  <button type="button" onClick={() => open(s.slot)} className="flex min-w-0 flex-1 items-center gap-3 p-1 text-start">
-                    <ClubBadge club={s.club} size={44} />
-                    <span className="min-w-0">
-                      <span className="block truncate text-lg font-bold">{s.club.name}</span>
-                      <span className="block truncate text-sm text-mist">
-                        {s.managerName}, <span className="num">{seasonLabel(s.year)}</span>
-                        {s.day >= SEASON_DAYS && ', העונה הסתיימה'}
+        <ul className="space-y-2.5">
+          {saves.map((s) => (
+            <li key={s.slot} className="rounded-2xl bg-surface p-3">
+              {s.empty ? (
+                <div className="flex gap-2">
+                  <Button variant="primary" className="flex-1" onClick={() => onNew(s.slot)}>
+                    <Plus size={20} aria-hidden="true" />
+                    קריירה חדשה
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      importSlot.current = s.slot
+                      fileInput.current.click()
+                    }}
+                  >
+                    <Upload size={18} aria-hidden="true" />
+                    ייבוא
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1">
+                  {s.old ? (
+                    <p className="flex-1 px-1 text-mist">קריירה מגרסה קודמת במשבצת {s.slot}. אי אפשר להמשיך אותה, אבל אפשר לייצא או למחוק.</p>
+                  ) : s.broken ? (
+                    <p className="flex-1 px-1 text-mist">השמירה במשבצת {s.slot} פגומה ולא ניתנת לפתיחה.</p>
+                  ) : (
+                    <button type="button" onClick={() => open(s.slot)} className="flex min-w-0 flex-1 items-center gap-3 p-1 text-start">
+                      <ClubBadge club={s.club} size={44} />
+                      <span className="min-w-0">
+                        <span className="block truncate text-lg font-bold">{s.club.name}</span>
+                        <span className="block truncate text-sm text-mist">
+                          {s.managerName}, <span className="num">{seasonLabel(s.year)}</span>
+                          {s.day >= SEASON_DAYS && ', העונה הסתיימה'}
+                        </span>
+                        <span className="num block text-sm text-mist">נשמר {formatStamp(s.savedAt)}</span>
                       </span>
-                      <span className="num block text-sm text-mist">נשמר {formatStamp(s.savedAt)}</span>
-                    </span>
+                    </button>
+                  )}
+                  <button type="button" aria-label="ייצוא גיבוי" onClick={() => downloadCareer(s.slot)} className="grid size-11 place-items-center text-aqua">
+                    <Download size={20} />
                   </button>
-                )}
-                <button type="button" aria-label="ייצוא גיבוי" onClick={() => downloadCareer(s.slot)} className="grid size-11 place-items-center text-aqua">
-                  <Download size={20} />
-                </button>
-                <button type="button" aria-label="מחיקת קריירה" onClick={() => setRemoving(s)} className="grid size-11 place-items-center text-rope">
-                  <Trash2 size={20} />
-                </button>
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
+                  <button type="button" aria-label="מחיקת קריירה" onClick={() => setRemoving(s)} className="grid size-11 place-items-center text-rope">
+                    <Trash2 size={20} />
+                  </button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
       <input ref={fileInput} type="file" accept="application/json,.json" onChange={importFile} className="hidden" aria-label="קובץ גיבוי" />
 
       {removing && (
         <Sheet title="מחיקת קריירה" onClose={() => setRemoving(null)}>
           <p className="mb-4">
-            {removing.club ? `הקריירה ב${removing.club.name} תימחק לצמיתות.` : removing.old ? 'הקריירה מהגרסה הקודמת תימחק לצמיתות.' : 'השמירה הפגומה תימחק לצמיתות.'} אפשר לייצא גיבוי לפני כן.
+            {removing.club ? `הקריירה ב${removing.club.name} תימחק לצמיתות.` : removing.old ? 'הקריירה מהגרסה הקודמת תימחק לצמיתות.' : 'השמירה הפגומה תימחק לצמיתות.'}{' '}
+            אפשר לייצא גיבוי לפני כן.
           </p>
           <div className="flex gap-2">
             <Button

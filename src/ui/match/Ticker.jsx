@@ -3,17 +3,18 @@ import { formatClock } from '../format.js'
 const TONE = (type) =>
   type.startsWith('goal') || type === 'shootoutGoal' || type === 'shootoutEnd' ? 'font-bold text-buoy' : type === 'exclusion' || type === 'foulOut' || type === 'penalty' ? 'text-rope' : ''
 
-// שידור חי: האחרון למעלה
+// שורת שידור חיה: האירוע האחרון, ולידו הקודם אם יש מקום
 export default function Ticker({ events }) {
-  const recent = events.slice(-3).reverse()
+  const [last, previous] = events.slice(-2).reverse()
   return (
-    <ol aria-live="polite" aria-label="שידור חי" className="h-[5.25rem] overflow-hidden bg-surface px-3 py-1.5">
-      {recent.map((e, i) => (
-        <li key={e.id} className={`flex h-6 items-center gap-2 ${i > 0 ? 'text-sm opacity-75' : ''}`}>
-          <span className="num w-10 shrink-0 text-xs text-mist">{formatClock(e.clock)}</span>
-          <span className={`truncate ${TONE(e.type)}`}>{e.text}</span>
-        </li>
-      ))}
-    </ol>
+    <div className="flex h-7 shrink-0 items-center gap-3 overflow-hidden bg-surface px-3 text-sm whitespace-nowrap">
+      {last && (
+        <p aria-live="polite" className="flex min-w-0 shrink-0 items-center gap-2" style={{ maxWidth: '100%' }}>
+          <span className="num shrink-0 text-xs text-mist">{formatClock(last.clock)}</span>
+          <span className={`truncate ${TONE(last.type)}`}>{last.text}</span>
+        </p>
+      )}
+      {previous && <p className="min-w-0 truncate border-s border-line ps-3 text-xs text-mist">{previous.text}</p>}
+    </div>
   )
 }

@@ -1,148 +1,203 @@
 const RADIUS = 0.66
+const TAU = Math.PI * 2
 
 const CAPS = {
-  home: { fill: '#f7fbfd', edge: '#aebfc8', text: '#0b2230' },
-  away: { fill: '#1c4fc4', edge: '#0d2c78', text: '#ffffff' },
-  keeper: { fill: '#d92f36', edge: '#7f1319', text: '#ffffff' },
+  home: { fill: '#f7fbfd', shade: '#c3d3da', edge: '#8fa5b0', text: '#0b2230', ear: '#dfe9ed' },
+  away: { fill: '#2a62dd', shade: '#143a9a', edge: '#0d2c78', text: '#ffffff', ear: '#1c4fc4' },
+  keeper: { fill: '#e8414a', shade: '#a81c25', edge: '#7f1319', text: '#ffffff', ear: '#c92a33' },
 }
 
 const staminaColor = (v) => (v > 60 ? '#5be08f' : v > 35 ? '#ffd23f' : '#ff5a52')
 const lerp = (a, b, k) => a + (b - a) * k
 
-export function drawActors(ctx, engine, alpha, now) {
-  const points = engine.agents.map((a) => ({ a, x: lerp(a.px, a.x, alpha), y: lerp(a.py, a.y, alpha) }))
-  spread(points)
-  for (const p of points) drawWake(ctx, p, now)
-  for (const p of points) drawPlayer(ctx, p, engine, now)
+export function drawActors(ctx, v, engine, alpha, now) {
+  const points = engine.agents.map((a) => {
+    const X = v.X(lerp(a.py, a.y, alpha))
+    const Y = v.Y(lerp(a.px, a.x, alpha))
+    return { a, X, Y, X0: X, Y0: Y }
+  })
+  spread(points, VISIBLE_GAP * v.unit)
+  points.sort((p, q) => p.Y - q.Y) // הקרובים למצלמה מעל הרחוקים
+  for (const p of points) drawWake(ctx, v, p, now)
+  for (const p of points) drawPlayer(ctx, v, p, engine, now)
   // הכדור צמוד למיקום המצויר של המחזיק
   const held = points.find((p) => p.a === engine.ball.holder)
-  const shift = held ? { x: held.x - lerp(held.a.px, held.a.x, alpha), y: held.y - lerp(held.a.py, held.a.y, alpha) } : { x: 0, y: 0 }
-  drawBall(ctx, engine.ball, alpha, shift)
+  drawBall(ctx, v, engine.ball, alpha, held ? held.X - held.X0 : 0, held ? held.Y - held.Y0 : 0)
 }
 
 // הרחקה חזותית בלבד בין שחקנים צמודים, כדי שמספרי הכובעים יישארו קריאים
 const VISIBLE_GAP = 1.5
-function spread(points) {
+function spread(points, gap) {
   for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < points.length; i++) {
       for (let j = i + 1; j < points.length; j++) {
-        const dx = points[j].x - points[i].x
-        const dy = points[j].y - points[i].y
+        const dx = points[j].X - points[i].X
+        const dy = points[j].Y - points[i].Y
         const d = Math.sqrt(dx * dx + dy * dy)
-        if (d >= VISIBLE_GAP || d < 0.01) continue
-        const push = (VISIBLE_GAP - d) / 2 / d
-        points[i].x -= dx * push
-        points[i].y -= dy * push
-        points[j].x += dx * push
-        points[j].y += dy * push
+        if (d >= gap || d < 0.1) continue
+        const push = (gap - d) / 2 / d
+        points[i].X -= dx * push
+        points[i].Y -= dy * push
+        points[j].X += dx * push
+        points[j].Y += dy * push
       }
     }
   }
 }
 
-// שובל אדוות מאחורי שחקן שוחה מהר
-function drawWake(ctx, { a, x, y }, now) {
+// שובל אדוות וקצף מאחורי שחקן שוחה מהר. מצויר במטרים על פני המים.
+function drawWake(ctx, v, { a, X, Y }, now) {
   const speed = Math.sqrt(a.vx * a.vx + a.vy * a.vy)
-  if (speed < 0.9) return
-  const nx = -a.vx / speed
-  const ny = -a.vy / speed
+  if (speed < 0.7) return
+  const nx = -a.vy / speed
+  const ny = a.vx / speed
   const angle = Math.atan2(ny, nx)
-  const strength = Math.min(1, (speed - 0.9) / 1.1)
-  for (let i = 0; i < 3; i++) {
-    const k = (i + ((now * 2.2 + a.phase) % 1)) / 3
-    const dist = 0.5 + k * 1.7
-    ctx.strokeStyle = `rgba(235, 251, 255, ${(1 - k) * 0.55 * strength})`
-    ctx.lineWidth = 0.1
+  const strength = Math.min(1, (speed - 0.7) / 1.1)
+  ctx.save()
+  ctx.translate(X, Y)
+  ctx.scale(v.sx, v.sy)
+  for (let i = 0; i < 4; i++) {
+    const k = (i + ((now * 2.2 + a.phase) % 1)) / 4
+    const dist = 0.5 + k * 2.2
+    ctx.strokeStyle = `rgba(240, 253, 255, ${(1 - k) * 0.7 * strength})`
+    ctx.lineWidth = 0.13 * (1 - k * 0.5)
     ctx.beginPath()
-    ctx.arc(x + nx * dist, y + ny * dist, 0.35 + k * 0.6, angle - 0.95, angle + 0.95)
+    ctx.arc(nx * dist, ny * dist, 0.35 + k * 0.8, angle - 0.95, angle + 0.95)
     ctx.stroke()
   }
+  ctx.restore()
 }
 
-function drawPlayer(ctx, { a, x, y }, engine, now) {
+function circle(ctx, x, y, r) {
+  ctx.beginPath()
+  ctx.arc(x, y, r, 0, TAU)
+}
+
+function drawPlayer(ctx, v, { a, X, Y }, engine, now) {
   const cap = a.slot === 'GK' ? CAPS.keeper : a.team === 0 ? CAPS.home : CAPS.away
   const excluded = a.state === 'excluded'
-  ctx.globalAlpha = excluded ? 0.85 : 1
+  const flat = v.sy / v.sx
+  ctx.save()
+  ctx.translate(X, Y)
+  ctx.scale(v.unit, v.unit)
 
-  // צל ואדווה מתחת לשחקן
-  ctx.fillStyle = 'rgba(3, 40, 60, 0.28)'
+  // צל ואדוות מתחת לשחקן
+  ctx.fillStyle = 'rgba(3, 40, 60, 0.3)'
   ctx.beginPath()
-  ctx.ellipse(x + 0.08, y + 0.16, RADIUS * 1.18, RADIUS * 1.08, 0, 0, Math.PI * 2)
+  ctx.ellipse(0.06, 0.34, RADIUS * 1.45, RADIUS * 1.45 * flat, 0, 0, TAU)
+  ctx.fill()
+  const bob = Math.sin(now * 2.1 + a.phase * 3)
+  ctx.strokeStyle = `rgba(236, 251, 255, ${0.28 + bob * 0.1})`
+  ctx.lineWidth = 0.07
+  ctx.beginPath()
+  ctx.ellipse(0, 0.3, 1.12 + bob * 0.06, (1.12 + bob * 0.06) * flat, 0, 0, TAU)
+  ctx.stroke()
+  // כתפיים מעל קו המים
+  ctx.fillStyle = '#d99f78'
+  ctx.beginPath()
+  ctx.ellipse(0, 0.42, 0.78, 0.36, 0, 0, TAU)
   ctx.fill()
 
   if (engine.ball.holder === a) {
     ctx.strokeStyle = 'rgba(255, 210, 63, 0.95)'
-    ctx.lineWidth = 0.13
-    ctx.beginPath()
-    ctx.arc(x, y, RADIUS + 0.36, 0, Math.PI * 2)
+    ctx.lineWidth = 0.15
+    circle(ctx, 0, 0, RADIUS + 0.38)
     ctx.stroke()
   }
 
-  ctx.fillStyle = cap.fill
+  // כובע עם מגני אוזניים
+  ctx.lineWidth = 0.08
   ctx.strokeStyle = cap.edge
-  ctx.lineWidth = 0.09
-  ctx.beginPath()
-  ctx.arc(x, y, RADIUS, 0, Math.PI * 2)
+  ctx.fillStyle = cap.ear
+  for (const side of [-1, 1]) {
+    circle(ctx, side * RADIUS * 0.95, 0.12, 0.2)
+    ctx.fill()
+    ctx.stroke()
+  }
+  const dome = ctx.createRadialGradient(-0.2, -0.28, 0.08, 0, 0, RADIUS)
+  dome.addColorStop(0, '#ffffff')
+  dome.addColorStop(0.35, cap.fill)
+  dome.addColorStop(1, cap.shade)
+  ctx.fillStyle = a.team === 0 && a.slot !== 'GK' ? cap.fill : dome
+  circle(ctx, 0, 0, RADIUS)
   ctx.fill()
   ctx.stroke()
 
   // טבעת כושר
-  const ring = RADIUS + 0.15
-  ctx.lineWidth = 0.14
-  ctx.strokeStyle = 'rgba(4, 30, 44, 0.55)'
-  ctx.beginPath()
-  ctx.arc(x, y, ring, 0, Math.PI * 2)
+  const ring = RADIUS + 0.14
+  ctx.lineWidth = 0.15
+  ctx.strokeStyle = 'rgba(4, 30, 44, 0.6)'
+  circle(ctx, 0, 0, ring)
   ctx.stroke()
   ctx.strokeStyle = staminaColor(a.p.stamina)
   ctx.beginPath()
-  ctx.arc(x, y, ring, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (a.p.stamina / 100))
+  ctx.arc(0, 0, ring, -Math.PI / 2, -Math.PI / 2 + TAU * (a.p.stamina / 100))
   ctx.stroke()
 
-  ctx.fillStyle = cap.text
-  ctx.font = '700 0.82px system-ui, sans-serif'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.direction = 'ltr'
-  ctx.fillText(String(a.p.number), x, y + 0.05)
-  ctx.globalAlpha = 1
+  ctx.font = '700 0.86px system-ui, sans-serif'
+  if (cap.text === '#ffffff') {
+    ctx.strokeStyle = cap.shade
+    ctx.lineWidth = 0.16
+    ctx.lineJoin = 'round'
+    ctx.strokeText(String(a.p.number), 0, 0.05)
+  }
+  ctx.fillStyle = cap.text
+  ctx.fillText(String(a.p.number), 0, 0.05)
 
   if (excluded) {
     const pulse = 0.5 + 0.5 * Math.sin(now * 6)
-    ctx.strokeStyle = `rgba(255, 75, 69, ${0.5 + pulse * 0.5})`
-    ctx.lineWidth = 0.16
-    ctx.beginPath()
-    ctx.arc(x, y, RADIUS + 0.4 + pulse * 0.18, 0, Math.PI * 2)
+    ctx.strokeStyle = `rgba(255, 75, 69, ${0.55 + pulse * 0.45})`
+    ctx.lineWidth = 0.2
+    circle(ctx, 0, 0, RADIUS + 0.42 + pulse * 0.2)
     ctx.stroke()
-    // ספירה לאחור צמודה לשחקן, בתוך גבולות הבריכה
-    const tx = x + (x < 10 ? 1.9 : -1.9)
+    // ספירה לאחור מעל השחקן
     ctx.fillStyle = '#d92f36'
+    ctx.strokeStyle = '#ffffff'
+    ctx.lineWidth = 0.09
     ctx.beginPath()
-    ctx.roundRect(tx - 0.75, y - 0.55, 1.5, 1.1, 0.3)
+    ctx.roundRect(-0.85, -2.35, 1.7, 1.2, 0.32)
     ctx.fill()
+    ctx.stroke()
     ctx.fillStyle = '#ffffff'
-    ctx.font = '700 0.85px system-ui, sans-serif'
-    ctx.fillText(String(Math.ceil(a.timer)), tx, y + 0.05)
+    ctx.font = '700 0.95px system-ui, sans-serif'
+    ctx.fillText(String(Math.ceil(a.timer)), 0, -1.72)
   }
+  ctx.restore()
 }
 
-function drawBall(ctx, ball, alpha, shift) {
-  const x = lerp(ball.px, ball.x, alpha) + shift.x
-  const y = lerp(ball.py, ball.y, alpha) + shift.y
+function drawBall(ctx, v, ball, alpha, dx, dy) {
+  const x = lerp(ball.px, ball.x, alpha)
+  const y = lerp(ball.py, ball.y, alpha)
   const z = ball.z
-  ctx.fillStyle = `rgba(3, 30, 45, ${0.42 - Math.min(0.22, z * 0.08)})`
+  const flat = v.sy / v.sx
+  ctx.save()
+  ctx.translate(v.X(y) + dx, v.Y(x) + dy)
+  ctx.scale(v.unit, v.unit)
+  ctx.fillStyle = `rgba(3, 30, 45, ${0.45 - Math.min(0.25, z * 0.1)})`
   ctx.beginPath()
-  ctx.ellipse(x + 0.12 + z * 0.35, y + 0.16 + z * 0.5, 0.32 + z * 0.05, 0.26 + z * 0.05, 0, 0, Math.PI * 2)
+  ctx.ellipse(0.08, 0.2, 0.36 + z * 0.06, (0.36 + z * 0.06) * flat, 0, 0, TAU)
   ctx.fill()
-  const r = 0.34 + z * 0.1
-  ctx.fillStyle = '#ffd92e'
-  ctx.strokeStyle = '#8a5a00'
+  ctx.translate(0, -z * 0.85)
+  const r = 0.36 + z * 0.06
+  const shade = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r)
+  shade.addColorStop(0, '#fff6bf')
+  shade.addColorStop(0.4, '#ffd92e')
+  shade.addColorStop(1, '#e3a800')
+  ctx.fillStyle = shade
+  ctx.strokeStyle = '#7a4e00'
   ctx.lineWidth = 0.07
-  ctx.beginPath()
-  ctx.arc(x, y - z * 0.25, r, 0, Math.PI * 2)
+  circle(ctx, 0, 0, r)
   ctx.fill()
   ctx.stroke()
+  ctx.lineWidth = 0.05
   ctx.beginPath()
-  ctx.arc(x, y - z * 0.25, r, 0.5, 2.4)
-  ctx.arc(x, y - z * 0.25, r * 0.35, 2.4, 0.5, true)
+  ctx.moveTo(-r, 0)
+  ctx.quadraticCurveTo(0, r * 0.55, r, 0)
+  ctx.moveTo(0, -r)
+  ctx.quadraticCurveTo(r * 0.5, 0, 0, r)
   ctx.stroke()
+  ctx.restore()
 }

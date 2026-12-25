@@ -186,3 +186,35 @@ Phase 2 is implemented. This section overrides sections 2 and 6 where they diffe
 
 ### Saves
 - `SAVE_VERSION` is 2. Phase 1 saves are not opened or migrated. They stay listed as a previous version and can be exported or deleted.
+
+
+## 8. Phase 3 - Status and Decisions (built 2026-12-25)
+
+Phase 3 is implemented. This section overrides the earlier ones where they differ.
+
+### Landscape UI
+- **Landscape only.** Designed for 844x390 to 932x430, checked down to a height of 330 (phone browser with an address bar) and on a 1440x900 desktop.
+- **Navigation:** `SideNav` on the right with 6 tabs (finances is now a tab) and the mute button. History opens from the home screen.
+- **Management screens:** `Page` + `Columns` + `Column` in `bits.jsx`. Every column scrolls on its own. The player card and the negotiation sit in the second column instead of a pop-up.
+- **Portrait:** `RotateOverlay` covers everything, open dialogs included, and holds the live match.
+
+### Live match
+- **Projection:** `src/render/projection.js` turns the pool by 90 degrees (a rotation, not a mirror) in the renderer only. The engine still uses x across and y along the pool.
+- **Camera tilt:** a 25x20 m pool does not fill 70% of a phone's width at the available height, so depth is foreshortened to 0.6-0.92 of the length scale, like a tilted broadcast camera. Players, ball and text are never distorted.
+- **Sides:** the home team defends the right goal in the first half, on the side of its name in the scoreboard.
+- **Coach panel:** always open, 30% of the width. Tactics and substitutions are two tabs because both do not fit in 390 pixels. Timeout, pause, speed, mute and exit are always visible.
+- **6 on 5:** a banner with the team, the excluded cap and the countdown, plus a highlighted exclusion corner and a ring around the player.
+
+### Crests and portraits
+- `src/art/crest.js`: shield, pattern and charge come from the club's place in the list, so all 64 combinations differ. Stars follow the fixed opening prestige and do not change between seasons. The crests are original and do not copy real logos.
+- `src/art/avatar.js`: the face depends on the player id and nationality. Age only adds grey hair, lines and a beard. Portrait caps use club colors; caps in the pool stay white, blue and red.
+
+### Sound
+- `src/audio/sound.js` synthesizes everything with Web Audio, with no files. `matchSounds.js` maps engine events and effects to sounds. The engine was not changed.
+- Audio starts after the first touch or key. Mute is saved in `localStorage` under `wpm-muted`.
+
+### PWA
+- `vite-plugin-pwa` generates the service worker. The manifest and icons are static files in `public`.
+- A new version waits for the user's approval and is never offered during a match, because a match in progress is not saved.
+- `base: './'` keeps every path relative, so the build works under a GitHub Pages sub-path. No deployment workflow is included.
+- iPhone does not support an orientation lock, so there the rotate screen is the solution. An app installed on iPhone keeps its saves apart from Safari; use export and import to move a career.

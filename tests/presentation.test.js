@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { avatarOf } from '../src/art/avatar.js'
+import { crestOf, initialsOf, inkOn } from '../src/art/crest.js'
+import { soundsFor } from '../src/audio/matchSounds.js'
+import { CLUBS } from '../src/data/clubs.js'
+import { createUserMatch } from '../src/engine/createMatch.js'
+import { POOL } from '../src/engine/rules.js'
+import { createProjection } from '../src/render/projection.js'
+import { make } from './helpers.js'
+
+test('היטל הבריכה: הכול בתוך המסך, לרוחב, ובלי שיקוף', () => {
+  for (const [w, h] of [[590, 318], [652, 358], [560, 258], [1056, 828]]) {
+    const v = createProjection(w, h)
+    for (const y of [-1.1, POOL.L + 1.1]) assert.ok(v.X(y) >= 0 && v.X(y) <= w, `שער בתוך ${w}x${h}`)
+    for (const x of [0, POOL.W]) assert.ok(v.Y(x) >= 0 && v.Y(x) <= h, `שפה בתוך ${w}x${h}`)
+    assert.ok(v.X(POOL.L) - v.X(0) > v.Y(0) - v.Y(POOL.W), 'הבריכה רחבה מגובהה')
+    assert.ok(v.sy / v.sx >= 0.6 - 1e-9 && v.sy / v.sx <= 0.92 + 1e-9)
+    // מי שתוקף לכיוון y=0 שוחה שמאלה, וימינו (x גדול) נמצא למעלה: סיבוב ולא שיקוף
+    assert.ok(v.X(2) < v.X(20) && v.Y(18) < v.Y(2))
+    assert.ok(v.Y(10, 1) < v.Y(10), 'גובה מעל המים מצויר למעלה')
+  }
+})
+
+test('הבריכה ממלאת את רוחב האזור שלה בגדלי הטלפון', () => {
+  for (const [w, h] of [[590, 318], [652, 358]]) {
+    const v = createProjection(w, h)
+    assert.ok((POOL.L + 2.2) * v.sx > w * 0.9)
+  }
+})
+
+test('סמלים: 64 שונים, קבועים, ולא תלויים ביוקרה המשתנה', () => {
+  const key = (c) => [c.shield, c.pattern, c.charge].join()
+  assert.equal(CLUBS.length, 64)
+  assert.equal(new Set(CLUBS.map((c) => key(crestOf(c)))).size, 64)
+  for (const club of CLUBS) {
+    const crest = crestOf(club)
+    assert.deepEqual(crestOf({ ...club, prestige: 10 }), crest)
+    assert.match(crest.initials, /^[\u05d0-\u05eaA-Z]{1,4}$/, club.name)
+  }
+  assert.equal(crestOf(CLUBS.find((c) => c.prestige >= 95)).stars, 3)
+})
+
+test('ראשי תיבות: מילות מועדון מושמטות, לועזית נשמרת, ושם חריג לא מפיל', () => {
+  assert.equal(initialsOf('BVSC'), 'BVSC')
+  assert.equal(initialsOf('גבעת חיים'), 'גח')
+  assert.equal(initialsOf('מכבי חיפה'), 'חי')
+  assert.equal(initialsOf('הפועל'), 'הפ')
+  assert.equal(initialsOf('אס"א ת"א'), 'את')
+  assert.equal(initialsOf('הכוכב האדום'), 'כא')
+  assert.equal(initialsOf('  "" '), '?')
+  assert.equal(inkOn('#ffffff'), '#071723')
+  assert.equal(inkOn('#111827'), '#ffffff')
+})
+
+test('פורטרטים: קבועים לשחקן, מגוונים, ומזדקנים בלי להחליף פנים', () => {
+  const players = Object.values(make().players)
+  const faces = players.map((p) => avatarOf(p))
+  assert.deepEqual(avatarOf(players[0]), faces[0])
+  assert.ok(new Set(faces.map((f) => JSON.stringify(f))).size > players.length * 0.99)
+  for (const p of players.slice(0, 50)) {
+    const young = avatarOf({ ...p, age: 18 })
+    const old = avatarOf({ ...p, age: 38 })
+    for (const k of ['skin', 'hair', 'eyes', 'width', 'jaw', 'nose']) assert.equal(young[k], old[k])
+    assert.equal(young.grey, 0)
+    assert.equal(old.lines, 2)
+  }
+})
+
+test('צלילי המשחק: משרוקית, צופר, תשואות והתזה', () => {
+  const names = (events, fx = []) => soundsFor(events.map((e) => ({ team: null, ...e })), fx, 0).map(([n]) => n)
+  assert.deepEqual(names([{ type: 'start' }]), ['whistle'])
+  assert.deepEqual(names([{ type: 'exclusion' }]), ['whistle'])
+  assert.deepEqual(names([{ type: 'penalty' }]), ['whistle'])
+  assert.deepEqual(names([{ type: 'shotClock' }]), ['horn'])
+  assert.deepEqual(names([{ type: 'quarterEnd' }]), ['horn'])
+  assert.deepEqual(names([{ type: 'steal' }]), [])
+  assert.deepEqual(soundsFor([{ type: 'goalFar', team: 0 }], [], 0)[1], ['crowd', { happy: true }])
+  assert.deepEqual(soundsFor([{ type: 'goal', team: 1 }], [], 0)[1], ['crowd', { happy: false }])
+  const fx = [{ type: 'splash', size: 0.5 }, { type: 'goal', size: 1.6 }, { type: 'whistle', size: 1 }]
+  assert.deepEqual(soundsFor([], fx, 0), [['splash', { size: 1.6 }]])
+})
+
+test('במשחק מלא נשמעים כל סוגי הצלילים, ומספר התשואות שווה למספר השערים', () => {
+  const m = createUserMatch(make())
+  const heard = {}
+  let seen = 0
+  for (let i = 0; i < 60000 && m.phase !== 'finished'; i++) {
+    if (m.awaiting) m.resume()
+    m.step()
+    for (const [name] of soundsFor(m.events.slice(seen), m.fx.splice(0), m.userTeam)) heard[name] = (heard[name] ?? 0) + 1
+    seen = m.events.length
+  }
+  assert.equal(m.phase, 'finished')
+  assert.equal(heard.crowd, m.teams[0].score + m.teams[1].score)
+  assert.ok(heard.whistle > heard.crowd && heard.horn >= 4 && heard.splash > 20)
+})
+
+test('השתקה נשמרת ב-localStorage, ובלי מגע ראשון לא מושמע כלום', async () => {
+  const data = new Map([['wpm-muted', '1']])
+  globalThis.localStorage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) }
+  const sound = await import('../src/audio/sound.js?fresh')
+  assert.equal(sound.isMuted(), true)
+  let calls = 0
+  const off = sound.subscribeMuted(() => calls++)
+  sound.setMuted(false)
+  assert.equal(data.get('wpm-muted'), '0')
+  assert.equal(calls, 1)
+  off()
+  sound.play('whistle') // אין AudioContext: לא נזרקת שגיאה
+  sound.unlock()
+  delete globalThis.localStorage
+})
+
+test('manifest: עברית, רוחב, נתיבים יחסיים ואייקונים בגודל המוצהר', () => {
+  const root = new URL('../public/', import.meta.url)
+  const m = JSON.parse(readFileSync(new URL('manifest.webmanifest', root), 'utf8'))
+  assert.equal(m.name, "מנג'ר כדורמים")
+  assert.deepEqual([m.display, m.orientation, m.lang, m.dir], ['standalone', 'landscape', 'he', 'rtl'])
+  assert.deepEqual([m.start_url, m.scope], ['./', './'])
+  assert.ok(m.icons.some((i) => i.purpose === 'maskable'))
+  for (const icon of m.icons) {
+    assert.ok(!icon.src.startsWith('/'), 'נתיב מוחלט נשבר בתת-תיקייה')
+    const png = readFileSync(new URL(icon.src, root))
+    assert.equal(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`, icon.sizes)
+  }
+})

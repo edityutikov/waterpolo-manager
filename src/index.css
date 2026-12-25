@@ -26,8 +26,16 @@
   body {
     background: var(--color-deep);
     color: var(--color-foam);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
+  }
+  input {
+    user-select: text;
+    -webkit-user-select: text;
   }
   button {
     cursor: pointer;
@@ -53,6 +61,12 @@
   }
 }
 
+@utility scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line) transparent;
+  overscroll-behavior: contain;
+}
+
 /* קו מצופים: אדום עד 2 מ', צהוב עד 5 מ', לבן באמצע */
 @utility lane-rope {
   height: 5px;
@@ -69,39 +83,68 @@
     );
 }
 
-/* גיליון תחתון */
+/* חלון קופץ במרכז */
 dialog.sheet {
-  margin: auto auto 0;
-  width: 100%;
-  max-width: 480px;
-  max-height: 88dvh;
-  border-radius: 20px 20px 0 0;
+  margin: auto;
+  width: min(30rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 1.5rem);
+  border-radius: 20px;
   background: var(--color-surface);
   color: inherit;
-  border-top: 1px solid var(--color-line);
+  border: 1px solid var(--color-line);
 }
 dialog.sheet[open] {
   display: flex;
   flex-direction: column;
-  animation: sheet-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: sheet-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 dialog.sheet::backdrop {
-  background: rgb(2 10 16 / 0.6);
-}
-dialog.sheet--clear::backdrop {
-  background: transparent;
-}
-dialog.sheet--clear {
-  max-height: 56dvh;
+  background: rgb(2 10 16 / 0.7);
 }
 @keyframes sheet-in {
   from {
-    transform: translateY(40px);
+    transform: scale(0.96);
     opacity: 0;
+  }
+}
+
+/* מסך "סובב את הטלפון" */
+dialog.rotate-overlay {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  color: inherit;
+  text-align: center;
+  background: radial-gradient(circle at 50% 38%, #12465e, var(--color-deep) 70%);
+}
+dialog.rotate-overlay[open] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+}
+.rotate-phone {
+  transform-origin: 60px 62px;
+  animation: rotate-phone 2.6s cubic-bezier(0.6, 0, 0.2, 1) infinite;
+}
+@keyframes rotate-phone {
+  0%,
+  20% {
+    transform: rotate(0);
+  }
+  60%,
+  100% {
+    transform: rotate(90deg);
   }
 }
 @media (prefers-reduced-motion: reduce) {
   dialog.sheet[open] {
     animation: none;
+  }
+  .rotate-phone {
+    animation: none;
+    transform: rotate(90deg);
   }
 }

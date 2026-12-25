@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import UpdateToast from './pwa/UpdateToast.jsx'
 import { useGame } from './state/useGame.js'
-import BottomNav from './ui/components/BottomNav.jsx'
+import RotateOverlay from './ui/components/RotateOverlay.jsx'
+import SideNav from './ui/components/SideNav.jsx'
 import CompetitionsScreen from './ui/screens/CompetitionsScreen.jsx'
 import FinanceScreen from './ui/screens/FinanceScreen.jsx'
 import HistoryScreen from './ui/screens/HistoryScreen.jsx'
@@ -11,12 +13,14 @@ import NewCareerScreen from './ui/screens/NewCareerScreen.jsx'
 import SquadScreen from './ui/screens/SquadScreen.jsx'
 import StartScreen from './ui/screens/StartScreen.jsx'
 import TrainingScreen from './ui/screens/TrainingScreen.jsx'
+import { usePortrait } from './ui/usePortrait.js'
 
 export default function App() {
   const { career, saveFailed } = useGame()
   const [newSlot, setNewSlot] = useState(null)
   const [tab, setTab] = useState('home')
   const [inMatch, setInMatch] = useState(false)
+  const portrait = usePortrait()
 
   let screen
   if (!career) {
@@ -31,36 +35,38 @@ export default function App() {
       />
     )
   } else if (inMatch) {
-    screen = <MatchScreen onExit={() => setInMatch(false)} />
+    screen = <MatchScreen hold={portrait} onExit={() => setInMatch(false)} />
   } else {
     const go = (next) => {
       setNewSlot(null)
       setTab(next)
     }
     screen = (
-      <>
-        <main key={tab} className="min-h-0 flex-1 overflow-y-auto px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-6">
+      <div className="flex min-h-0 flex-1">
+        <SideNav tab={tab === 'history' ? 'home' : tab} onChange={go} offers={career.market.offers.length} />
+        <main key={tab} className="min-w-0 flex-1 pt-[max(0.25rem,env(safe-area-inset-top))] pr-3 pb-[env(safe-area-inset-bottom)] pl-[max(0.75rem,env(safe-area-inset-left))]">
           {tab === 'home' && <HomeScreen onPlay={() => setInMatch(true)} onGo={go} onLeave={() => go('home')} />}
           {tab === 'squad' && <SquadScreen />}
           {tab === 'competitions' && <CompetitionsScreen />}
           {tab === 'training' && <TrainingScreen />}
           {tab === 'market' && <MarketScreen />}
-          {tab === 'finance' && <FinanceScreen onBack={() => go('home')} />}
+          {tab === 'finance' && <FinanceScreen />}
           {tab === 'history' && <HistoryScreen onBack={() => go('home')} />}
         </main>
-        <BottomNav tab={['finance', 'history'].includes(tab) ? 'home' : tab} onChange={go} offers={career.market.offers.length} />
-      </>
+      </div>
     )
   }
 
   return (
-    <div className="mx-auto flex h-dvh w-full max-w-[480px] flex-col bg-deep">
+    <div className="flex h-dvh w-full flex-col bg-linear-to-b from-[#0a2233] to-deep">
       {saveFailed && (
-        <p role="alert" className="bg-rope px-4 py-2 text-sm font-semibold text-deep">
+        <p role="alert" className="bg-rope px-4 py-1.5 text-sm font-semibold text-deep">
           השמירה נכשלה: אין מקום פנוי בדפדפן. ייצאו גיבוי או מחקו קריירה ישנה.
         </p>
       )}
       {screen}
+      <UpdateToast hidden={inMatch} />
+      {portrait && <RotateOverlay />}
     </div>
   )
 }

@@ -16,12 +16,12 @@ export default function PlayerFilters({ value, onChange }) {
   const set = (key, v) => onChange({ ...value, [key]: v })
   return (
     <div>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-3 gap-1.5">
         {FIELDS.map(([key, label, options]) => (
           <Select key={key} label={label} value={value[key]} options={options} onChange={(v) => set(key, v)} />
         ))}
       </div>
-      <label className="mt-2 flex min-h-11 items-center gap-3">
+      <label className="mt-1 flex min-h-10 text-sm items-center gap-3">
         <input type="checkbox" checked={value.onlyInterested} onChange={(e) => set('onlyInterested', e.target.checked)} className="size-5 accent-buoy" />
         רק שחקנים שמוכנים לבוא אליך
       </label>

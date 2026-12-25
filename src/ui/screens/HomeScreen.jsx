@@ -8,7 +8,7 @@ import { autoLineup, teamStrength } from '../../world/lineup.js'
 import { isSeasonOver } from '../../world/seasonEnd.js'
 import { leagueClubIds, squadOf, userFixture } from '../../world/squads.js'
 import { computeStandings } from '../../world/standings.js'
-import { Button, Card, FormDots, SectionTitle, StaminaBar } from '../components/bits.jsx'
+import { Button, Card, Column, Columns, FormDots, SectionTitle, StaminaBar } from '../components/bits.jsx'
 import ClubBadge from '../components/ClubBadge.jsx'
 import FixtureList from '../components/FixtureList.jsx'
 import StandingsTable from '../components/StandingsTable.jsx'
@@ -20,7 +20,11 @@ export default function HomeScreen({ onPlay, onGo, onLeave }) {
   const club = clubs[clubId]
   const league = LEAGUE_BY_ID[club.leagueId]
   const table = useMemo(
-    () => computeStandings(leagueClubIds(career, league.id), career.fixtures.filter((f) => f.comp === 'league' && f.leagueId === league.id)),
+    () =>
+      computeStandings(
+        leagueClubIds(career, league.id),
+        career.fixtures.filter((f) => f.comp === 'league' && f.leagueId === league.id),
+      ),
     [career, league.id],
   )
   const position = table.findIndex((r) => r.clubId === clubId)
@@ -30,11 +34,11 @@ export default function HomeScreen({ onPlay, onGo, onLeave }) {
   const offers = career.market.offers.length
 
   return (
-    <>
-      <header className="flex items-center gap-3">
-        <ClubBadge club={club} size={48} />
+    <div className="mx-auto flex h-full max-w-6xl flex-col gap-1.5">
+      <header className="flex min-h-12 shrink-0 items-center gap-3">
+        <ClubBadge club={club} size={44} />
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-2xl leading-tight font-black">{club.name}</h1>
+          <h1 className="truncate text-xl leading-tight font-black">{club.name}</h1>
           <p className="truncate text-sm text-mist">
             {career.managerName}, <bdi>{league.name}</bdi> <span className="num">{seasonLabel(year)}</span>
           </p>
@@ -51,52 +55,64 @@ export default function HomeScreen({ onPlay, onGo, onLeave }) {
           <LogOut size={22} />
         </button>
       </header>
-      <div className="lane-rope my-4" />
+      <div className="lane-rope shrink-0" />
+      <Columns>
+        <Column>
+          {over ? (
+            <SeasonSummary career={career} onNext={() => dispatch({ type: 'NEXT_SEASON', year })} />
+          ) : next ? (
+            <NextMatch career={career} fixture={next} table={table} onPlay={onPlay} onSquad={() => onGo('squad')} />
+          ) : (
+            <IdleDay career={career} onNext={() => dispatch({ type: 'FINISH_DAY', day })} />
+          )}
 
-      {over ? (
-        <SeasonSummary career={career} onNext={() => dispatch({ type: 'NEXT_SEASON', year })} />
-      ) : next ? (
-        <NextMatch career={career} fixture={next} table={table} onPlay={onPlay} onSquad={() => onGo('squad')} />
-      ) : (
-        <IdleDay career={career} onNext={() => dispatch({ type: 'FINISH_DAY', day })} />
-      )}
+          {offers > 0 && (
+            <button
+              type="button"
+              onClick={() => onGo('market')}
+              className="mt-2 flex min-h-11 w-full items-center justify-between rounded-2xl bg-buoy px-4 text-start font-bold text-deep"
+            >
+              {offers === 1 ? 'הצעת רכש אחת מחכה לתשובה' : `${offers} הצעות רכש מחכות לתשובה`}
+              <ChevronLeft size={20} aria-hidden="true" />
+            </button>
+          )}
 
-      {offers > 0 && (
-        <button type="button" onClick={() => onGo('market')} className="mt-3 flex min-h-12 w-full items-center justify-between rounded-2xl bg-buoy px-4 text-start font-bold text-deep">
-          {offers === 1 ? 'הצעת רכש אחת מחכה לתשובה' : `${offers} הצעות רכש מחכות לתשובה`}
-          <ChevronLeft size={20} aria-hidden="true" />
-        </button>
-      )}
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            {[
+              ['finance', 'בקופה', formatMoney(club.budget), Landmark, club.budget < 0],
+              ['history', 'תארים', career.history.reduce((s, h) => s + h.titles.length, 0), Medal, false],
+            ].map(([id, label, value, Icon, bad]) => (
+              <button key={id} type="button" onClick={() => onGo(id)} className="rounded-2xl bg-surface px-3 py-2 text-start active:bg-raised">
+                <span className="flex items-center gap-1.5 text-sm text-mist">
+                  <Icon size={16} aria-hidden="true" />
+                  {label}
+                  <ChevronLeft size={16} aria-hidden="true" className="ms-auto" />
+                </span>
+                <span className={`num block text-lg leading-tight font-black ${bad ? 'text-rope' : ''}`}>{value}</span>
+              </button>
+            ))}
+          </div>
+        </Column>
+        <Column>
+          <Inbox career={career} />
 
-      <div className="mt-3 grid grid-cols-2 gap-3">
-        {[
-          ['finance', 'בקופה', formatMoney(club.budget), Landmark, club.budget < 0],
-          ['history', 'תארים', career.history.reduce((s, h) => s + h.titles.length, 0), Medal, false],
-        ].map(([id, label, value, Icon, bad]) => (
-          <button key={id} type="button" onClick={() => onGo(id)} className="rounded-2xl bg-surface p-3 text-start active:bg-raised">
-            <span className="flex items-center gap-1.5 text-sm text-mist">
-              <Icon size={16} aria-hidden="true" />
-              {label}
-              <ChevronLeft size={16} aria-hidden="true" className="ms-auto" />
-            </span>
-            <span className={`num mt-1 block text-xl font-black ${bad ? 'text-rope' : ''}`}>
-              {value}
-            </span>
-          </button>
-        ))}
-      </div>
+          <SectionTitle
+            action={
+              <Button variant="ghost" className="px-2" onClick={() => onGo('competitions')}>
+                לכל הטבלאות
+              </Button>
+            }
+          >
+            {table[position].played === 0 ? 'הליגה' : `מקום ${position + 1} בליגה`}
+          </SectionTitle>
+          <Card className="px-2 py-1">
+            <StandingsTable rows={over ? table : table.slice(start, start + 3)} from={over ? 0 : start} clubs={clubs} userClubId={clubId} />
+          </Card>
 
-      <Inbox career={career} />
-
-      <SectionTitle action={<Button variant="ghost" className="px-2" onClick={() => onGo('competitions')}>לכל הטבלאות</Button>}>
-        {table[position].played === 0 ? 'הליגה' : `מקום ${position + 1} בליגה`}
-      </SectionTitle>
-      <Card className="px-2 py-1">
-        <StandingsTable rows={over ? table : table.slice(start, start + 3)} from={over ? 0 : start} clubs={clubs} userClubId={clubId} />
-      </Card>
-
-      <LastResults career={career} leagueId={league.id} />
-    </>
+          <LastResults career={career} leagueId={league.id} />
+        </Column>
+      </Columns>
+    </div>
   )
 }
 
@@ -120,7 +136,7 @@ function Inbox({ career }) {
       <Card flush>
         <ul>
           {inbox.slice(0, open ? inbox.length : 3).map((m, i) => (
-            <li key={inbox.length - i} className="border-t border-line px-4 py-2.5 first:border-t-0">
+            <li key={inbox.length - i} className="border-t border-line px-3 py-1.5 text-sm first:border-t-0">
               <p>{m.text}</p>
               <p className="num text-xs text-mist">{formatDay(m.year, m.day)}</p>
             </li>
@@ -172,9 +188,9 @@ function IdleDay({ career, onNext }) {
   return (
     <Card>
       <EventLine career={career}>{event.type === 'league' ? 'ליגה' : `${COMP_NAMES[event.type]}, ${roundName(event.type, event.stage)}`}</EventLine>
-      <h2 className="mt-3 text-xl font-black">מנוחה מהמשחקים</h2>
+      <h2 className="mt-1.5 text-lg font-black">מנוחה מהמשחקים</h2>
       <p className="mt-1 text-mist">{reason}</p>
-      <Button variant="primary" className="mt-4 w-full" onClick={onNext}>
+      <Button variant="primary" className="mt-3 w-full" onClick={onNext}>
         המשך
       </Button>
     </Card>
@@ -199,18 +215,22 @@ function NextMatch({ career, fixture, table, onPlay, onSquad }) {
       <EventLine career={career}>
         {COMP_NAMES[fixture.comp]}, {roundName(fixture.comp, fixture.round)}
       </EventLine>
-      <div className="mt-3 flex items-center gap-3">
-        <ClubBadge club={clubs[rivalId]} size={56} />
+      <div className="mt-1.5 flex items-center gap-3">
+        <ClubBadge club={clubs[rivalId]} size={52} />
         <div className="min-w-0">
-          <h2 className="truncate text-xl font-black">{clubs[rivalId].name}</h2>
-          <p className="text-mist">
+          <h2 className="truncate text-lg leading-tight font-black">{clubs[rivalId].name}</h2>
+          <p className="text-sm text-mist">
             {fixture.neutral ? 'מגרש ניטרלי' : isHome ? 'משחק בית' : 'משחק חוץ'}
             {ranked ? `, היריבה במקום ${rivalPos + 1}` : rivalPos < 0 && `, ${LEAGUE_BY_ID[clubs[rivalId].leagueId].country}`}
           </p>
-          {ranked && <div className="mt-1"><FormDots form={table[rivalPos].form} /></div>}
         </div>
+        {ranked && (
+          <div className="ms-auto shrink-0">
+            <FormDots form={table[rivalPos].form} />
+          </div>
+        )}
       </div>
-      <dl className="mt-4 space-y-2">
+      <dl className="mt-2 space-y-0.5">
         {[
           ['התקפה', mine.attack, theirs.attack],
           ['הגנה', mine.defense, theirs.defense],
@@ -231,22 +251,22 @@ function NextMatch({ career, fixture, table, onPlay, onSquad }) {
           </div>
         ))}
       </dl>
-      <p className="mt-1 flex justify-between text-xs text-mist">
+      <p className="flex justify-between text-xs text-mist">
         <span>הקבוצה שלך</span>
         <span>{clubs[rivalId].short}</span>
       </p>
-      <div className="mt-4 flex items-center gap-3 text-sm">
-        <span className="text-mist">כושר ההרכב</span>
-        <StaminaBar value={stamina} className="flex-1" />
-        <span className="num font-bold">{Math.round(stamina)}</span>
-      </div>
-      <div className="mt-4 flex gap-2">
+      <div className="mt-2 flex gap-2">
         <Button variant="primary" className="flex-1" onClick={onPlay}>
           למשחק
         </Button>
         <Button className="flex-1" onClick={onSquad}>
           הרכב וטקטיקה
         </Button>
+      </div>
+      <div className="mt-2.5 flex items-center gap-3 text-sm">
+        <span className="text-mist">כושר ההרכב</span>
+        <StaminaBar value={stamina} className="flex-1" />
+        <span className="num font-bold">{Math.round(stamina)}</span>
       </div>
     </Card>
   )
@@ -262,7 +282,7 @@ function SeasonSummary({ career, onNext }) {
       <p className="num mt-1 text-mist">
         {h.won} ניצחונות, {h.drawn} תיקו ו-{h.lost} הפסדים, {h.points} נקודות
       </p>
-      <dl className="mt-4 space-y-2">
+      <dl className="mt-2 space-y-1 text-sm">
         {[
           ['אלופת הליגה', champion.name],
           [COMP_NAMES.cup, h.cup === 'זוכה' ? 'זכיתם!' : (h.cup ?? 'לא שיחקתם')],
@@ -277,7 +297,7 @@ function SeasonSummary({ career, onNext }) {
           </div>
         ))}
       </dl>
-      <Button variant="primary" className="mt-4 w-full" onClick={onNext}>
+      <Button variant="primary" className="mt-3 w-full" onClick={onNext}>
         לעונת {seasonLabel(career.year + 1)}
       </Button>
     </Card>

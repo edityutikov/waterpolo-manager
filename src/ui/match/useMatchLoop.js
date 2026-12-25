@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { soundsFor } from '../../audio/matchSounds.js'
+import { play } from '../../audio/sound.js'
 import { DT, GAME_SPEED } from '../../engine/rules.js'
 import { createPoolRenderer } from '../../render/poolRenderer.js'
 
@@ -7,6 +9,7 @@ const UI_INTERVAL = 150 // React מתעדכן ~7 פעמים בשנייה, הצי
 export function useMatchLoop(engine, canvasRef, speed, paused) {
   const [snap, setSnap] = useState(() => engine.snapshot())
   const control = useRef({ speed, paused })
+  const heard = useRef(0) // כמה אירועים כבר הושמעו
   useEffect(() => {
     control.current = { speed, paused }
   }, [speed, paused])
@@ -32,7 +35,12 @@ export function useMatchLoop(engine, canvasRef, speed, paused) {
           pending -= DT
         }
       }
-      renderer.draw(engine, pending / DT, now / 1000)
+      const fx = engine.fx.splice(0)
+      if (fx.length || heard.current < engine.events.length) {
+        for (const [name, options] of soundsFor(engine.events.slice(heard.current), fx, engine.userTeam)) play(name, options)
+        heard.current = engine.events.length
+      }
+      renderer.draw(engine, pending / DT, now / 1000, fx)
       if (now - lastUi > UI_INTERVAL) {
         lastUi = now
         setSnap(engine.snapshot())

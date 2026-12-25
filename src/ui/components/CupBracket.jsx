@@ -1,28 +1,51 @@
 import { dayOfStage } from '../../world/calendar.js'
 import { roundName } from '../../world/cups.js'
 import { formatDay } from '../format.js'
-import { Card } from './bits.jsx'
-import FixtureList from './FixtureList.jsx'
+import ClubBadge from './ClubBadge.jsx'
 
-// שלבי נוקאאוט אחד מתחת לשני, מהגמר ואחורה
+function Match({ fixture: f, clubs, userClubId }) {
+  const { result } = f
+  const goals = result && [result.home, result.away]
+  const pens = result?.shootout
+  const won = result && (goals[0] - goals[1] || (pens ? pens[0] - pens[1] : 0))
+  return (
+    <li className={`rounded-xl bg-surface px-2 py-1 ${f.home === userClubId || f.away === userClubId ? 'ring-1 ring-buoy' : ''}`}>
+      {[f.home, f.away].map((id, i) => {
+        const winner = result && (i === 0 ? won > 0 : won < 0)
+        return (
+          <p key={id} className={`flex h-7 items-center gap-1.5 text-sm ${winner ? 'font-bold' : result ? 'text-mist' : ''}`}>
+            <ClubBadge club={clubs[id]} size={20} />
+            <span className={`min-w-0 flex-1 truncate ${id === userClubId ? 'text-buoy' : ''}`}>{clubs[id].short}</span>
+            {pens && <span className="num text-xs text-mist">({pens[i]})</span>}
+            {result && <span className="num w-5 text-center">{goals[i]}</span>}
+          </p>
+        )
+      })}
+    </li>
+  )
+}
+
+// עמודה לכל שלב, מהראשון (ימין) לגמר (שמאל)
 export default function CupBracket({ career, comp, leagueId = null, stages }) {
   return (
-    <div className="space-y-4">
-      {[...stages].reverse().map((stage) => {
+    <div className="scroll-thin grid min-h-full auto-cols-[minmax(7.4rem,1fr)] grid-flow-col gap-3 overflow-x-auto pb-1">
+      {stages.map((stage) => {
         const fixtures = career.fixtures.filter((f) => f.comp === comp && f.round === stage && f.leagueId === leagueId)
         return (
-          <section key={stage}>
-            <h2 className="mb-2 flex items-baseline justify-between font-bold">
+          <section key={stage} className="flex flex-col">
+            <h2 className="mb-1.5 text-sm leading-tight font-bold">
               {roundName(comp, stage)}
-              <span className="num text-sm font-normal text-mist">{formatDay(career.year, dayOfStage(comp, stage))}</span>
+              <span className="num block text-xs font-normal text-mist">{formatDay(career.year, dayOfStage(comp, stage))}</span>
             </h2>
-            <Card flush>
-              {fixtures.length ? (
-                <FixtureList fixtures={fixtures} clubs={career.clubs} userClubId={career.clubId} />
-              ) : (
-                <p className="px-4 py-3 text-mist">הזיווגים ייקבעו אחרי השלב הקודם</p>
-              )}
-            </Card>
+            {fixtures.length ? (
+              <ul className="flex flex-1 flex-col justify-around gap-1.5">
+                {fixtures.map((f) => (
+                  <Match key={f.id} fixture={f} clubs={career.clubs} userClubId={career.clubId} />
+                ))}
+              </ul>
+            ) : (
+              <p className="grid flex-1 place-items-center rounded-xl border border-dashed border-line p-3 text-center text-sm text-mist">הזיווגים ייקבעו אחרי השלב הקודם</p>
+            )}
           </section>
         )
       })}
