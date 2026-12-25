@@ -1,0 +1,37 @@
+import ClubBadge from './ClubBadge.jsx'
+
+// בית בצד ימין, חוץ בצד שמאל. כל תוצאה צמודה לקבוצה שלה.
+export default function FixtureList({ fixtures, clubs, userClubId }) {
+  return (
+    <ul>
+      {fixtures.map((f) => {
+        const mine = f.home === userClubId || f.away === userClubId
+        const { result } = f
+        return (
+          <li
+            key={f.id}
+            className={`grid min-h-12 grid-cols-[1fr_auto_1fr] items-center gap-2 border-t border-line px-2 first:border-t-0 ${mine ? 'bg-raised font-bold' : ''}`}
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <ClubBadge club={clubs[f.home]} size={22} />
+              <span className="truncate">{clubs[f.home].short}</span>
+            </span>
+            {result ? (
+              <span className="num flex items-center gap-1.5 font-bold">
+                <span className="w-6 text-center">{result.home}</span>
+                <span className="text-mist">:</span>
+                <span className="w-6 text-center">{result.away}</span>
+              </span>
+            ) : (
+              <span className="text-sm text-mist">נגד</span>
+            )}
+            <span className="flex min-w-0 items-center justify-end gap-2">
+              <span className="truncate">{clubs[f.away].short}</span>
+              <ClubBadge club={clubs[f.away]} size={22} />
+            </span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}

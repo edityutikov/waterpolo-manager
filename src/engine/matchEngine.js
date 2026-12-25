@@ -1,0 +1,729 @@
+import { SLOTS, positionFit } from '../data/positions.js'
+import { clamp, createRng } from '../world/rng.js'
+import { runCoachAI } from './coachAI.js'
+import { describe } from './commentary.js'
+import { decide, goalChance, isFouledOut, shotOutcome } from './decisions.js'
+import { hyp, isActive, manAdvantage, moveAgents, nearestOpponent, startLinePosition, toWorld, updateTargets } from './movement.js'
+import { DEAD_TIME, DT, POOL, RULES } from './rules.js'
+import { BENCH_RECOVERY, eff, fatigueFactor, maxSpeed, recover } from './stamina.js'
+
+const newStats = () => ({ goals: 0, shots: 0, assists: 0, saves: 0, steals: 0, seconds: 0 })
+
+/**
+ * מנוע המשחק. לא מכיר React, DOM או Canvas.
+ * phase: swimoff | live | whistle | goal | penalty | timeout | break | finished
+ * awaiting: 'break' | 'timeout' | null - המתנה להחלטת המאמן (רק כשיש userTeam)
+ */
+export class MatchEngine {
+  constructor({ home, away, seed, userTeam = null }) {
+    this.rng = createRng(seed)
+    this.talkRng = createRng(seed ^ 0x9e3779b9)
+    this.userTeam = userTeam
+    this.quarter = 1
+    this.clock = RULES.QUARTER_SECONDS
+    this.shotClock = RULES.SHOT_CLOCK
+    this.time = 0
+    this.possession = null
+    this.awaiting = null
+    this.events = []
+    this.fx = []
+    this.lastPasser = null
+    this.penalty = null
+    this.sprinters = []
+    this.coachTimer = 0
+    this.driveTimer = 0
+    this.ball = { x: 10, y: 12.5, px: 10, py: 12.5, z: 0, vx: 0, vy: 0, mode: 'dead', holder: null, flight: null, decisionT: 0, protectedUntil: 0 }
+
+    this.teams = [home, away].map((t, idx) => ({
+      idx,
+      club: t.club,
+      dir: idx === 0 ? -1 : 1, // -1: תוקפת למעלה (y=0)
+      score: 0,
+      quarters: [0, 0, 0, 0],
+      tactics: { ...t.tactics },
+      baseTactics: { ...t.tactics },
+      timeouts: RULES.TIMEOUTS,
+      timeoutPending: false,
+      setPlay: null,
+      nextSetPlay: null,
+      pendingSubs: [],
+      isAI: idx !== userTeam,
+      lockTactics: t.lockTactics ?? false, // לכיול: המאמן האוטומטי לא משנה טקטיקה
+      stats: { shots: 0, powerPlays: 0, powerGoals: 0, steals: 0 },
+      roster: t.players.map((p) => ({
+        id: p.id,
+        name: p.name,
+        number: p.number,
+        position: p.position,
+        overall: p.overall,
+        age: p.age,
+        attrs: p.attrs,
+        stamina: p.stamina,
+        morale: p.morale,
+        fouls: 0,
+        stats: newStats(),
+      })),
+    }))
+
+    this.agents = this.teams.flatMap((team, i) =>
+      SLOTS.map((slot, k) => {
+        const p = team.roster.find((x) => x.id === [home, away][i].lineup.starters[slot])
+        const pos = startLinePosition(team, slot)
+        return {
+          key: `${i}-${slot}`, team: i, slot, p, state: 'play', timer: 0, subIn: null,
+          x: pos.x, y: pos.y, px: pos.x, py: pos.y, vx: 0, vy: 0, tx: pos.x, ty: pos.y,
+          pace: 0.5, driveUntil: 0, phase: k * 1.7 + i * 0.8, phaseIndex: Math.max(0, k - 1),
+        }
+      }),
+    )
+    this.startQuarter()
+  }
+
+  // ---------- לולאה ----------
+
+  step() {
+    if (this.awaiting || this.phase === 'finished') return
+    for (const a of this.agents) {
+      a.px = a.x
+      a.py = a.y
+    }
+    this.ball.px = this.ball.x
+    this.ball.py = this.ball.y
+    this.time += DT
+
+    if (this.phase === 'live' || this.phase === 'swimoff') this.tickLive()
+    else {
+      this.timer -= DT
+      if (this.timer <= 0) this.endDeadPhase()
+    }
+    if (this.awaiting || this.phase === 'finished') return
+
+    updateTargets(this)
+    moveAgents(this, DT)
+    this.updateRoster()
+    this.updateBall()
+  }
+
+  tickLive() {
+    this.clock = Math.max(0, this.clock - DT)
+    const inShot = this.ball.mode === 'shot'
+    if (this.clock <= 0 && !inShot) return this.endQuarter()
+
+    for (const a of this.agents) if (a.state === 'excluded') a.timer = Math.max(0, a.timer - DT)
+
+    const inWater = new Set(this.agents.map((a) => a.p))
+    for (const team of this.teams) {
+      for (const p of team.roster) if (!inWater.has(p)) recover(p, BENCH_RECOVERY * DT)
+      if (team.setPlay?.type === 'powerplay') {
+        const on = manAdvantage(this, team.idx) > 0
+        if (on) team.setPlay.active = true
+        else if (team.setPlay.active) team.setPlay = null
+      }
+    }
+
+    if (this.phase !== 'live') return
+    if (!inShot && this.possession !== null) {
+      this.shotClock = Math.max(0, this.shotClock - DT)
+      if (this.shotClock <= 0 && this.ball.mode !== 'loose') return this.shotClockViolation()
+    }
+
+    this.coachTimer -= DT
+    if (this.coachTimer <= 0) {
+      this.coachTimer = 6
+      for (const team of this.teams) if (team.isAI) runCoachAI(this, team)
+    }
+    this.driveTimer -= DT
+    if (this.driveTimer <= 0) {
+      this.driveTimer = 1
+      this.startDrives()
+    }
+    for (const team of this.teams) this.tryTimeout(team)
+  }
+
+  // חיתוך לכיוון השער בלי כדור
+  startDrives() {
+    if (this.possession === null || manAdvantage(this, this.possession) > 0) return
+    for (const a of this.agents) {
+      if (a.team !== this.possession || a === this.ball.holder || !['LD', 'RD', 'CB'].includes(a.slot)) continue
+      if (this.time > a.driveUntil + 4 && this.rng.chance(0.09)) a.driveUntil = this.time + 2.6
+    }
+  }
+
+  endDeadPhase() {
+    if (this.phase === 'whistle') this.phase = 'live'
+    else if (this.phase === 'penalty') this.shootPenalty()
+    else if (this.phase === 'goal') {
+      if (this.clock <= 0) this.endQuarter()
+      else this.restartAfterGoal()
+    } else if (this.phase === 'timeout') {
+      if (this.timeoutTeam === this.userTeam) this.awaiting = 'timeout'
+      else this.finishTimeout(this.teams[this.timeoutTeam].nextSetPlay)
+    } else if (this.phase === 'break') {
+      if (this.userTeam !== null) this.awaiting = 'break'
+      else this.startQuarter()
+    }
+  }
+
+  // המאמן ממשיך אחרי הפסקה או פסק זמן
+  resume(setPlay = null) {
+    const reason = this.awaiting
+    this.awaiting = null
+    if (reason === 'break') this.startQuarter()
+    else if (reason === 'timeout') this.finishTimeout(setPlay)
+  }
+
+  // ---------- רבעים ----------
+
+  startQuarter() {
+    this.clock = RULES.QUARTER_SECONDS
+    this.shotClock = RULES.SHOT_CLOCK
+    this.possession = null
+    this.phase = 'swimoff'
+    Object.assign(this.ball, { x: 10, y: POOL.L / 2, px: 10, py: POOL.L / 2, z: 0, mode: 'dead', holder: null })
+    this.sprinters = this.teams.map((team) =>
+      this.agents
+        .filter((a) => a.team === team.idx && a.slot !== 'GK' && isActive(a))
+        .sort((a, b) => maxSpeed(b) - maxSpeed(a))[0],
+    )
+    this.say('start')
+  }
+
+  endQuarter() {
+    const last = this.quarter >= RULES.QUARTERS
+    this.say(last ? 'final' : 'quarterEnd')
+    this.addFx('whistle', 10, 12.5)
+    this.ball.mode = 'dead'
+    this.ball.holder = null
+    this.possession = null
+    if (last) {
+      this.phase = 'finished'
+      return
+    }
+    for (const a of this.agents) if (a.state === 'excluded') a.timer = 0
+    for (const team of this.teams) {
+      team.setPlay = null
+      for (const p of team.roster) recover(p, this.quarter === 2 ? 9 : 5)
+      if (this.quarter === 2) team.dir *= -1 // החלפת צדדים במחצית
+    }
+    this.quarter++
+    this.clock = RULES.QUARTER_SECONDS
+    this.shotClock = RULES.SHOT_CLOCK
+    this.phase = 'break'
+    this.timer = DEAD_TIME.break
+    this.applyPendingSubs()
+  }
+
+  // ---------- כדור ----------
+
+  updateBall() {
+    const b = this.ball
+    if (this.phase === 'swimoff') {
+      const first = this.sprinters.find((a) => a && hyp(a.x - b.x, a.y - b.y) < 0.8)
+      if (first) {
+        this.phase = 'live'
+        this.gain(first)
+        this.say('swimoff', { player: first.p, team: first.team })
+      }
+      return
+    }
+    if (b.mode === 'held') {
+      const h = b.holder
+      const dir = this.teams[h.team].dir
+      b.x += (h.x + 0.35 - b.x) * 0.5
+      b.y += (h.y + dir * 0.45 - b.y) * 0.5
+      b.z = 0
+      if (this.phase !== 'live') return
+      b.decisionT -= DT
+      if (b.decisionT <= 0) decide(this, h)
+    } else if (b.mode === 'pass' || b.mode === 'shot') {
+      const f = b.flight
+      f.t += DT
+      const k = Math.min(1, f.t / f.duration)
+      const to = f.target ?? f.to
+      b.x = f.from.x + (to.x - f.from.x) * k
+      b.y = f.from.y + (to.y - f.from.y) * k
+      b.z = Math.sin(Math.PI * k) * f.height
+      if (k >= 1) {
+        b.z = 0
+        if (b.mode === 'pass') this.landPass(f)
+        else this.landShot(f)
+      }
+    } else if (b.mode === 'loose') {
+      b.x = clamp(b.x + b.vx * DT, 0.4, POOL.W - 0.4)
+      b.y = clamp(b.y + b.vy * DT, 0.4, POOL.L - 0.4)
+      b.vx *= 0.88
+      b.vy *= 0.88
+      let best = null
+      let dist = 0.85
+      for (const a of this.agents) {
+        const d = hyp(a.x - b.x, a.y - b.y)
+        if (isActive(a) && d < dist) {
+          dist = d
+          best = a
+        }
+      }
+      if (best) this.gain(best, { rebound: b.reboundTeam === best.team })
+    }
+  }
+
+  // שחקן מקבל שליטה בכדור
+  gain(agent, { rebound = false } = {}) {
+    const b = this.ball
+    b.mode = 'held'
+    b.holder = agent
+    b.flight = null
+    b.reboundTeam = null
+    b.decisionT = 0.45 + this.rng.next() * 0.45
+    if (agent.team !== this.possession) {
+      const team = this.teams[agent.team]
+      const other = this.teams[1 - agent.team]
+      this.possession = agent.team
+      this.shotClock = RULES.SHOT_CLOCK
+      this.lastPasser = null
+      b.protectedUntil = this.time + 0.8
+      // הקבוצה חזרה להחזקה: המורחק שלה רשאי להיכנס
+      for (const a of this.agents) if (a.team === agent.team && a.state === 'excluded') a.timer = 0
+      if (other.setPlay?.active) other.setPlay = null
+      if (team.setPlay && team.setPlay.type !== 'powerplay') team.setPlay.active = true
+    } else if (rebound) {
+      this.shotClock = Math.max(this.shotClock, RULES.SHOT_CLOCK_SECOND)
+      this.lastPasser = null
+    }
+  }
+
+  setLoose(x, y, vx, vy, reboundTeam = null) {
+    Object.assign(this.ball, { mode: 'loose', holder: null, flight: null, x, y, vx, vy, z: 0, reboundTeam })
+  }
+
+  fly(mode, from, flight) {
+    const b = this.ball
+    b.mode = mode
+    b.holder = null
+    b.flight = { from: { x: b.x, y: b.y }, t: 0, team: from.team, by: from, ...flight }
+  }
+
+  startPass(from, to, success) {
+    const dist = hyp(from.x - to.x, from.y - to.y)
+    const flight = { duration: 0.4 + dist / 9, height: 0.5 + dist * 0.12, receiver: to, target: to }
+    if (!this.rng.chance(success)) {
+      const near = nearestOpponent(this, to)
+      if (near.agent && near.dist < 4 && this.rng.chance(0.7)) {
+        flight.target = near.agent
+        flight.interceptor = near.agent
+      } else {
+        flight.target = null
+        flight.to = {
+          x: clamp(to.x + this.rng.range(-2.5, 2.5), 0.5, POOL.W - 0.5),
+          y: clamp(to.y + this.rng.range(-2.5, 2.5), 0.5, POOL.L - 0.5),
+        }
+      }
+    }
+    this.fly('pass', from, flight)
+  }
+
+  landPass(f) {
+    if (f.interceptor && isActive(f.interceptor)) {
+      f.interceptor.p.stats.steals++
+      this.say('intercept', { player: f.interceptor.p, other: f.by.p, team: f.interceptor.team })
+      this.gain(f.interceptor)
+    } else if (f.target === f.receiver && isActive(f.receiver)) {
+      this.gain(f.receiver)
+      this.lastPasser = f.by
+    } else this.setLoose(this.ball.x, this.ball.y, 0, 0)
+  }
+
+  startShot(shooter, q, isPenalty = false) {
+    const team = this.teams[shooter.team]
+    const rng = this.rng
+    const outcome = shotOutcome(this, shooter, q, isPenalty)
+    const goalY = team.dir < 0 ? 0 : POOL.L
+    const keeper = this.agents.find((a) => a.team !== shooter.team && a.slot === 'GK')
+    const blocker = nearestOpponent(this, shooter).agent
+    const sign = rng.chance(0.5) ? 1 : -1
+    const to = {
+      goal: { x: 10 + sign * rng.range(0.35, 1.3), y: goalY + team.dir * 0.6 },
+      save: { x: keeper.x + sign * 0.5, y: keeper.y },
+      rebound: { x: keeper.x + sign * 0.6, y: keeper.y },
+      corner: { x: keeper.x + sign * 0.8, y: keeper.y },
+      miss: { x: 10 + sign * rng.range(1.9, 3.4), y: goalY + team.dir * 0.5 },
+      post: { x: 10 + sign * 1.5, y: goalY },
+      block: { x: (shooter.x + blocker.x) / 2, y: (shooter.y + blocker.y) / 2 },
+    }[outcome]
+    const dist = hyp(shooter.x - to.x, shooter.y - to.y)
+    const lob = !isPenalty && outcome !== 'block' && rng.chance(0.16)
+    shooter.p.stats.shots++
+    team.stats.shots++
+    this.addFx('splash', shooter.x, shooter.y, 0.6)
+    this.fly('shot', shooter, {
+      to, outcome, keeper, blocker, isPenalty, lob,
+      far: dist > 5.8,
+      powerPlay: manAdvantage(this, shooter.team) > 0,
+      assist: isPenalty ? null : this.lastPasser,
+      duration: lob ? 0.7 + dist / 7 : 0.25 + dist / 13,
+      height: lob ? 2.4 : 0.5,
+    })
+  }
+
+  landShot(f) {
+    const { by, keeper, blocker, outcome } = f
+    const def = 1 - by.team
+    const b = this.ball
+    if (outcome === 'goal') return this.scoreGoal(f)
+    this.addFx('splash', b.x, b.y, 0.9)
+    const back = -this.teams[by.team].dir
+    const scatter = () => [this.rng.range(-4, 4), back * this.rng.range(3, 8)]
+    if (outcome === 'save' || outcome === 'rebound' || outcome === 'corner') {
+      keeper.p.stats.saves++
+      this.say(f.isPenalty ? 'penaltySave' : outcome, { player: keeper.p, other: by.p, team: def })
+      if (outcome === 'save') this.gain(keeper)
+      else if (outcome === 'rebound') this.setLoose(b.x, keeper.y + back * 0.9, ...scatter(), by.team)
+      else this.giveCorner(by.team, b.x)
+    } else if (outcome === 'miss') {
+      this.say('miss', { player: by.p, team: by.team })
+      this.gain(keeper)
+    } else if (outcome === 'post') {
+      this.say('post', { player: by.p, team: by.team })
+      this.setLoose(b.x, clamp(b.y + back * 0.9, 0.5, POOL.L - 0.5), ...scatter(), by.team)
+    } else {
+      this.say('block', { player: blocker.p, other: by.p, team: def })
+      this.setLoose(b.x, b.y, this.rng.range(-5, 5), this.rng.range(-5, 5), by.team)
+    }
+  }
+
+  giveCorner(teamIdx, x) {
+    const slotSide = this.agents
+      .filter((a) => a.team === teamIdx && isActive(a) && a.slot !== 'GK')
+      .sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))
+    const team = this.teams[teamIdx]
+    const goalY = team.dir < 0 ? 0 : POOL.L
+    const taker = slotSide.sort((a, b) => Math.abs(a.y - goalY) - Math.abs(b.y - goalY))[0]
+    this.gain(taker, { rebound: true })
+    this.ball.protectedUntil = this.time + 1.5
+  }
+
+  scoreGoal(f) {
+    const team = this.teams[f.by.team]
+    team.score++
+    team.quarters[this.quarter - 1]++
+    f.by.p.stats.goals++
+    const assist = f.assist && f.assist !== f.by ? f.assist : null
+    if (assist) assist.p.stats.assists++
+    if (f.powerPlay) team.stats.powerGoals++
+    const type = f.isPenalty ? 'goalPenalty' : f.powerPlay ? 'goalPower' : f.far ? 'goalFar' : assist ? 'goalAssist' : 'goal'
+    this.say(type, { player: f.by.p, other: assist?.p, team: team.idx })
+    this.addFx('goal', this.ball.x, this.ball.y, 1.6, team.idx)
+    f.by.p.morale = Math.min(100, f.by.p.morale + 2)
+
+    for (const a of this.agents) if (a.state === 'excluded') a.timer = 0 // שער מחזיר את המורחק
+    this.ball.mode = 'dead'
+    this.ball.holder = null
+    this.restartTeam = 1 - team.idx
+    this.possession = null
+    if (team.setPlay?.active) team.setPlay = null
+    this.phase = 'goal'
+    this.timer = DEAD_TIME.goal
+    this.applyPendingSubs()
+  }
+
+  restartAfterGoal() {
+    const mine = this.agents.filter((a) => a.team === this.restartTeam && isActive(a) && a.slot !== 'GK')
+    const starter = mine.find((a) => a.slot === 'CB') ?? mine[0]
+    this.phase = 'live'
+    Object.assign(this.ball, { x: starter.x, y: starter.y, px: starter.x, py: starter.y })
+    this.gain(starter)
+  }
+
+  shotClockViolation() {
+    const team = this.possession
+    this.say('shotClock', { team })
+    this.addFx('whistle', this.ball.x, this.ball.y)
+    const from = this.ball
+    const taker = this.agents
+      .filter((a) => a.team !== team && isActive(a))
+      .sort((a, b) => hyp(a.x - from.x, a.y - from.y) - hyp(b.x - from.x, b.y - from.y))[0]
+    this.gain(taker)
+    this.whistle()
+  }
+
+  whistle() {
+    this.phase = 'whistle'
+    this.timer = DEAD_TIME.whistle
+  }
+
+  // ---------- עבירות ----------
+
+  callExclusion(def, victim) {
+    def.p.fouls++
+    const team = this.teams[def.team]
+    this.teams[victim.team].stats.powerPlays++
+    def.state = 'excluded'
+    def.timer = RULES.EXCLUSION_SECONDS
+    this.say('exclusion', { player: def.p, team: def.team, count: def.p.fouls })
+    this.addFx('whistle', def.x, def.y)
+    if (isFouledOut(def.p)) {
+      this.say('foulOut', { player: def.p, team: def.team })
+      def.subIn ??= this.bestBench(team, def.slot)
+    }
+    this.shotClock = Math.max(this.shotClock, RULES.SHOT_CLOCK_SECOND)
+    this.ball.protectedUntil = this.time + 2.2
+    this.whistle()
+  }
+
+  callPenalty(def, victim) {
+    def.p.fouls++
+    this.say('penalty', { player: def.p, team: def.team })
+    this.addFx('whistle', def.x, def.y)
+    if (isFouledOut(def.p)) {
+      this.say('foulOut', { player: def.p, team: def.team })
+      const fresh = def.subIn ?? this.bestBench(this.teams[def.team], def.slot)
+      if (fresh) this.replace(def, fresh)
+      else this.agents = this.agents.filter((a) => a !== def)
+    }
+    const shooter = this.agents
+      .filter((a) => a.team === victim.team && isActive(a) && a.slot !== 'GK')
+      .sort((a, b) => eff(b, 'shoot') - eff(a, 'shoot'))[0]
+    this.penalty = { shooter }
+    Object.assign(this.ball, { mode: 'held', holder: shooter, flight: null })
+    this.phase = 'penalty'
+    this.timer = DEAD_TIME.penalty
+  }
+
+  shootPenalty() {
+    const { shooter } = this.penalty
+    const keeper = this.agents.find((a) => a.team !== shooter.team && a.slot === 'GK')
+    const q = clamp(0.76 + (eff(shooter, 'shoot') - eff(keeper, 'def')) / 260, 0.5, 0.92)
+    this.phase = 'live'
+    this.startShot(shooter, q, true)
+    this.penalty = null
+  }
+
+  // ---------- פסקי זמן ----------
+
+  requestTimeout(teamIdx) {
+    const team = this.teams[teamIdx]
+    if (team.timeouts <= 0 || team.timeoutPending || this.phase === 'finished') return false
+    team.timeoutPending = true
+    return true
+  }
+
+  cancelTimeout(teamIdx) {
+    this.teams[teamIdx].timeoutPending = false
+  }
+
+  // פסק זמן ניתן רק לקבוצה שמחזיקה בכדור
+  tryTimeout(team) {
+    if (!team.timeoutPending || this.phase !== 'live') return
+    if (this.possession !== team.idx || this.ball.mode !== 'held') return
+    team.timeoutPending = false
+    team.timeouts--
+    this.timeoutTeam = team.idx
+    this.phase = 'timeout'
+    this.timer = DEAD_TIME.timeout
+    for (const p of team.roster) {
+      recover(p, 6)
+      p.morale = Math.min(100, p.morale + 4)
+    }
+    for (const p of this.teams[1 - team.idx].roster) recover(p, 3)
+    this.say('timeout', { team: team.idx })
+    this.addFx('whistle', this.ball.x, this.ball.y)
+    this.applyPendingSubs()
+  }
+
+  finishTimeout(setPlay) {
+    const team = this.teams[this.timeoutTeam]
+    if (setPlay) team.setPlay = { type: setPlay, active: setPlay !== 'powerplay' }
+    team.nextSetPlay = null
+    this.phase = 'live'
+    this.ball.protectedUntil = this.time + 1
+  }
+
+  // ---------- חילופים ----------
+
+  agentOf = (playerId) => this.agents.find((a) => a.p.id === playerId)
+
+  bench(team) {
+    return team.roster.filter((p) => !isFouledOut(p) && !this.agentOf(p.id))
+  }
+
+  bestBench(team, slot) {
+    const planned = new Set([
+      ...team.pendingSubs.map((s) => s.inId),
+      ...this.agents.filter((a) => a.subIn).map((a) => a.subIn.id),
+    ])
+    const score = (p) => p.overall * positionFit(p.position, slot) * fatigueFactor(p.stamina) * (p.fouls === 2 ? 0.93 : 1)
+    return this.bench(team).filter((p) => !planned.has(p.id) && positionFit(p.position, slot) > 0).sort((a, b) => score(b) - score(a))[0] ?? null
+  }
+
+  // mode: 'stoppage' = בעצירה הבאה, 'fly' = תוך כדי משחק דרך אזור החילופים
+  requestSub(teamIdx, outId, inId, mode = 'stoppage') {
+    const team = this.teams[teamIdx]
+    const agent = this.agentOf(outId)
+    const incoming = this.bench(team).find((p) => p.id === inId)
+    if (!agent || agent.team !== teamIdx || !incoming || this.phase === 'finished') return false
+    if (positionFit(incoming.position, agent.slot) === 0) return false
+    // תכנון קודם של אחד מהשניים מתבטל
+    this.cancelSub(teamIdx, outId)
+    for (const a of this.agents) if (a.subIn?.id === inId) this.cancelSub(teamIdx, a.p.id)
+    team.pendingSubs = team.pendingSubs.filter((s) => s.inId !== inId)
+
+    if (agent.state === 'excluded') agent.subIn = incoming // נכנס בתום ההרחקה
+    else if (this.isStoppage()) this.replace(agent, incoming)
+    else if (mode === 'fly' && agent.slot !== 'GK') agent.subIn = incoming
+    else team.pendingSubs.push({ outId, inId })
+    return true
+  }
+
+  cancelSub(teamIdx, outId) {
+    const team = this.teams[teamIdx]
+    team.pendingSubs = team.pendingSubs.filter((s) => s.outId !== outId)
+    const agent = this.agentOf(outId)
+    if (agent?.subIn && !isFouledOut(agent.p)) {
+      agent.subIn = null
+      if (agent.state === 'leaving') agent.state = 'play'
+    }
+  }
+
+  isStoppage = () => ['goal', 'break', 'timeout'].includes(this.phase)
+
+  applyPendingSubs() {
+    for (const team of this.teams) {
+      const subs = team.pendingSubs
+      team.pendingSubs = []
+      for (const s of subs) this.requestSub(team.idx, s.outId, s.inId)
+      for (const a of this.agents) {
+        if (a.team === team.idx && a.subIn && a.state !== 'excluded') this.replace(a, a.subIn)
+      }
+    }
+  }
+
+  replace(agent, incoming) {
+    const out = agent.p
+    agent.p = incoming
+    agent.subIn = null
+    if (agent.state === 'leaving') agent.state = 'play'
+    this.say('sub', { player: incoming, other: out, team: agent.team })
+  }
+
+  // יציאה לאזור החילופים, וחזרה של מורחקים
+  updateRoster() {
+    for (const a of [...this.agents]) {
+      if (a.state === 'play' && a.subIn && a !== this.ball.holder && this.phase === 'live') a.state = 'leaving'
+      else if (a.state === 'leaving' && a.x < 1.1 && Math.abs(a.y - a.ty) < 1) this.replace(a, a.subIn)
+      else if (a.state === 'excluded' && a.timer <= 0) {
+        const atCorner = hyp(a.x - a.tx, a.y - a.ty) < 1.6
+        if (!atCorner && !this.isStoppage()) continue
+        if (a.subIn) {
+          a.state = 'play'
+          this.replace(a, a.subIn)
+        } else if (isFouledOut(a.p)) {
+          const fresh = this.bestBench(this.teams[a.team], a.slot)
+          if (!fresh) {
+            this.agents = this.agents.filter((x) => x !== a) // אין מחליפים: ממשיכים בחיסרון
+            continue
+          }
+          a.state = 'play'
+          this.replace(a, fresh)
+        } else {
+          a.state = 'play'
+          this.say('reenter', { player: a.p, team: a.team })
+        }
+      }
+    }
+  }
+
+  setTactics(teamIdx, patch) {
+    Object.assign(this.teams[teamIdx].tactics, patch)
+  }
+
+  // ---------- פלט ----------
+
+  say(type, data = {}) {
+    if (type === 'steal' || type === 'intercept') this.teams[data.team].stats.steals++
+    this.events.push({
+      id: this.events.length,
+      type,
+      team: data.team ?? null,
+      quarter: this.quarter,
+      clock: this.clock,
+      text: describe(this, type, data),
+    })
+  }
+
+  addFx(type, x, y, size = 1, team = null) {
+    this.fx.push({ type, x, y, size, team })
+    if (this.fx.length > 40) this.fx.shift()
+  }
+
+  chanceNow = (agent) => goalChance(this, agent)
+
+  // תמונת מצב קלה לממשק React
+  snapshot() {
+    return {
+      phase: this.phase,
+      awaiting: this.awaiting,
+      quarter: this.quarter,
+      clock: this.clock,
+      shotClock: this.shotClock,
+      possession: this.possession,
+      events: this.events.slice(-30),
+      teams: this.teams.map((t) => ({
+        club: t.club,
+        score: t.score,
+        quarters: [...t.quarters],
+        timeouts: t.timeouts,
+        timeoutPending: t.timeoutPending,
+        tactics: { ...t.tactics },
+        setPlay: t.setPlay?.type ?? null,
+        stats: { ...t.stats },
+        pendingSubs: [...t.pendingSubs],
+        exclusions: this.agents
+          .filter((a) => a.team === t.idx && a.state === 'excluded')
+          .map((a) => ({ number: a.p.number, name: a.p.name, timer: a.timer })),
+        pool: this.agents
+          .filter((a) => a.team === t.idx)
+          .map((a) => ({ slot: a.slot, state: a.state, timer: a.timer, subIn: a.subIn?.id ?? null, player: view(a.p) })),
+        bench: t.roster.filter((p) => !this.agentOf(p.id)).map(view),
+      })),
+    }
+  }
+
+  result() {
+    const players = {}
+    for (const team of this.teams) {
+      for (const p of team.roster) {
+        const { goals, shots, assists, saves, steals, seconds } = p.stats
+        players[p.id] = { goals, shots, assists, saves, steals, exclusions: p.fouls, played: seconds > 5, seconds: Math.round(seconds), stamina: Math.round(p.stamina) }
+      }
+    }
+    const [h, a] = this.teams
+    return {
+      home: h.score,
+      away: a.score,
+      quarters: h.quarters.map((g, i) => [g, a.quarters[i]]),
+      players,
+      teamStats: [h.stats, a.stats],
+    }
+  }
+}
+
+const view = (p) => ({
+  id: p.id,
+  name: p.name,
+  number: p.number,
+  position: p.position,
+  overall: p.overall,
+  stamina: p.stamina,
+  fouls: p.fouls,
+  goals: p.stats.goals,
+  out: isFouledOut(p),
+})
+
+// מריץ משחק שלם בלי תצוגה (לבדיקות ולכיול)
+export function runHeadless(options) {
+  const m = new MatchEngine({ ...options, userTeam: null })
+  let guard = 0
+  while (m.phase !== 'finished' && guard++ < 60000) m.step()
+  return m
+}
+
+export { toWorld }

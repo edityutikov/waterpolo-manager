@@ -122,3 +122,26 @@ Each league has 8 teams (64 clubs total), playing a double round-robin (14 match
 
 
 
+
+## 6. Phase 1 - Status and Decisions (built 2026-12-25)
+
+Phase 1 is implemented. Decisions made where the spec was open:
+
+- **Pace:** x1 is about 3 real minutes per quarter (about 12 minutes per match), not per match. This replaces the "~3 minutes" line in section 3.
+- **Shot clock:** an offensive rebound or an exclusion raises the clock to at least 20s. It never shortens a higher clock.
+- **Exclusion:** ends after 20s, or earlier when a goal is scored or the excluded player's team regains the ball. A penalty also counts as a personal foul.
+- **Timeout:** granted only while the team holds the ball. A request made on defense waits.
+- **Substitutions:** immediate in a stoppage, otherwise the player swims to the substitution area first. A goalkeeper can only be swapped with a goalkeeper.
+- **Ends:** teams switch sides at half time.
+- **Points:** 3/1/0, draws stand. Tie-breakers: goal difference, then goals scored.
+- **Own club:** available in the Israeli league only, replacing an existing club.
+- **Club and player names:** clubs are named after cities, players are fictional.
+- **Colors:** caps in the pool are white/blue/red as in section 3. Club colors appear on badges.
+- **Leaving mid-match:** the match is not saved and restarts from the beginning. A finished match is saved immediately.
+- **End of season:** a summary after round 14. Season rollover, cups, transfers, training, finances and the inbox belong to Phase 2.
+
+### Code layout
+
+- `src/data` static data, `src/world` pure career logic, `src/engine` match engine (no React/DOM), `src/render` Canvas (reads engine state only), `src/state` reducer and saves, `src/ui` screens.
+- All rules and balance constants are in `src/engine/rules.js`.
+- `src/world/quickSim.js` simulates the other 31 matches of each round. It is calibrated against the full engine with `tests/calibrate.js`.

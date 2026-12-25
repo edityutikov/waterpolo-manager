@@ -1,0 +1,211 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { DEFAULT_TACTICS } from '../src/data/labels.js'
+import { MatchEngine, runHeadless } from '../src/engine/matchEngine.js'
+import { DT, RULES } from '../src/engine/rules.js'
+import { createCareer, squadOf } from '../src/world/generateWorld.js'
+import { autoLineup } from '../src/world/lineup.js'
+
+const career = createCareer({ seed: 9, managerName: 'x', clubId: 'isr-1' })
+const side = (id) => {
+  const players = squadOf(career, id)
+  return { club: career.clubs[id], players, lineup: autoLineup(players), tactics: { ...DEFAULT_TACTICS } }
+}
+const options = (seed = 1) => ({ home: side('hun-1'), away: side('hun-2'), seed })
+
+// מנוע במצב משחק חי, עם כדור אצל שחקן שדה, ובלי החלטות אקראיות
+function live(seed = 1, userTeam = 0) {
+  const m = new MatchEngine({ ...options(seed), userTeam })
+  while (m.phase !== 'live' || m.ball.mode !== 'held' || m.ball.holder.slot === 'GK') m.step()
+  return m
+}
+const freeze = (m) => (m.ball.decisionT = 1e9)
+const run = (m, seconds) => {
+  for (let i = 0; i < Math.round(seconds / DT); i++) {
+    freeze(m)
+    m.step()
+  }
+}
+const defender = (m) => m.agents.find((a) => a.team !== m.possession && a.slot === 'LW')
+const untilLive = (m) => {
+  while (m.phase !== 'live') m.step()
+}
+
+test('משחק שלם: חוקיות בכל רגע, ותוצאה עקבית', () => {
+  const m = new MatchEngine(options(3))
+  const dirs = new Set()
+  while (m.phase !== 'finished') {
+    m.step()
+    dirs.add(`${m.quarter}:${m.teams[0].dir}`)
+    assert.ok(m.shotClock >= 0 && m.shotClock <= 30 && m.clock >= 0 && m.clock <= 480)
+    for (const t of m.teams) {
+      const water = m.agents.filter((a) => a.team === t.idx)
+      assert.ok(water.length <= 7 && new Set(water.map((a) => a.p.id)).size === water.length)
+      assert.equal(water.filter((a) => a.slot === 'GK' && a.p.position === 'GK').length, 1)
+      assert.ok(water.every((a) => a.p.fouls < 3 || a.state === 'excluded'))
+    }
+    assert.ok(m.agents.every((a) => Number.isFinite(a.x + a.y) && a.x >= 0 && a.x <= 20 && a.y >= 0 && a.y <= 25))
+  }
+  assert.deepEqual([...dirs], ['1:-1', '2:-1', '3:1', '4:1']) // החלפת צדדים במחצית
+  const r = m.result()
+  assert.equal(r.quarters.reduce((s, q) => s + q[0], 0), r.home)
+  const homeIds = new Set(m.teams[0].roster.map((p) => p.id))
+  const goals = Object.entries(r.players).filter(([id]) => homeIds.has(id)).reduce((s, [, p]) => s + p.goals, 0)
+  assert.equal(goals, r.home)
+})
+
+test('אותו seed נותן אותו משחק', () => {
+  assert.deepEqual(runHeadless(options(5)).result(), runHeadless(options(5)).result())
+})
+
+test('שעון זריקה: 30 שניות ואז איבוד כדור', () => {
+  const m = live()
+  const team = m.possession
+  m.shotClock = 30
+  run(m, 29.5)
+  assert.equal(m.possession, team)
+  run(m, 0.6)
+  assert.equal(m.possession, 1 - team)
+  assert.equal(m.shotClock, 30)
+  assert.ok(m.events.some((e) => e.type === 'shotClock'))
+})
+
+test('ריבאונד התקפי והרחקה: לפחות 20, בלי לקצר שעון גבוה יותר', () => {
+  const m = live()
+  m.shotClock = 7
+  m.gain(m.ball.holder, { rebound: true })
+  assert.equal(m.shotClock, 20)
+  m.shotClock = 26
+  m.gain(m.ball.holder, { rebound: true })
+  assert.equal(m.shotClock, 26)
+  m.shotClock = 4
+  m.callExclusion(defender(m), m.ball.holder)
+  assert.equal(m.shotClock, 20)
+})
+
+test('הרחקה: 20 שניות משחק ואז חזרה למים', () => {
+  const m = live()
+  const d = defender(m)
+  m.callExclusion(d, m.ball.holder)
+  untilLive(m)
+  const start = m.clock
+  m.shotClock = 30
+  run(m, 19.5)
+  assert.equal(d.state, 'excluded')
+  run(m, 2)
+  assert.equal(d.state, 'play')
+  assert.ok(start - m.clock <= 22)
+})
+
+test('הרחקה מסתיימת מוקדם כשהקבוצה זוכה בכדור', () => {
+  const m = live()
+  const d = defender(m)
+  m.callExclusion(d, m.ball.holder)
+  untilLive(m)
+  m.gain(m.agents.find((a) => a.team === d.team && a.slot === 'CB'))
+  assert.equal(d.timer, 0)
+  run(m, 12)
+  assert.equal(d.state, 'play')
+})
+
+test('שער מסיים הרחקה', () => {
+  const m = live()
+  const d = defender(m)
+  const by = m.ball.holder
+  m.callExclusion(d, by)
+  untilLive(m)
+  m.scoreGoal({ by, assist: null })
+  assert.equal(m.teams[by.team].score, 1)
+  run(m, 0.2)
+  assert.equal(d.state, 'play')
+})
+
+test('אישית שלישית: דגל אדום, מחליף נכנס, השחקן לא חוזר', () => {
+  const m = live()
+  const d = defender(m)
+  const out = d.p
+  out.fouls = 2
+  m.callExclusion(d, m.ball.holder)
+  assert.ok(m.events.some((e) => e.type === 'foulOut'))
+  untilLive(m)
+  m.shotClock = 30
+  run(m, 22)
+  assert.notEqual(d.p.id, out.id)
+  assert.equal(d.state, 'play')
+  assert.ok(!m.bench(m.teams[d.team]).includes(out))
+  assert.equal(m.requestSub(d.team, d.p.id, out.id), false)
+})
+
+test('פנדל נספר כאישית ונזרק מ-5 מטר', () => {
+  const m = live()
+  const d = defender(m)
+  m.callPenalty(d, m.ball.holder)
+  assert.equal(d.p.fouls, 1)
+  assert.equal(m.phase, 'penalty')
+  const clock = m.clock
+  while (m.phase === 'penalty') m.step()
+  assert.equal(m.clock, clock) // השעון עומד
+  assert.ok(m.ball.flight.isPenalty)
+  const by = m.ball.flight.by
+  const goalY = m.teams[by.team].dir < 0 ? 0 : 25
+  assert.ok(Math.abs(Math.abs(by.y - goalY) - 5) < 1)
+})
+
+test('פסק זמן: רק בהחזקת כדור, ורק פעמיים', () => {
+  const m = live()
+  const other = 1 - m.possession
+  assert.ok(m.requestTimeout(other))
+  assert.equal(m.requestTimeout(other), false)
+  run(m, 1)
+  assert.equal(m.phase, 'live')
+  m.gain(m.agents.find((a) => a.team === other && a.slot === 'CB'))
+  run(m, 0.2)
+  assert.equal(m.phase, 'timeout')
+  assert.equal(m.teams[other].timeouts, RULES.TIMEOUTS - 1)
+  m.teams[other].timeouts = 0
+  assert.equal(m.requestTimeout(other), false)
+})
+
+test('פסק זמן של המשתמש ממתין לבחירת תרגיל', () => {
+  const m = live(1, 0)
+  m.gain(m.agents.find((a) => a.team === 0 && a.slot === 'CB'))
+  m.requestTimeout(0)
+  run(m, 6)
+  assert.equal(m.awaiting, 'timeout')
+  const t = m.time
+  run(m, 2)
+  assert.equal(m.time, t)
+  m.resume('outside')
+  assert.equal(m.phase, 'live')
+  assert.deepEqual(m.teams[0].setPlay, { type: 'outside', active: true })
+})
+
+test('חילופים: תוך כדי משחק, בעצירה, וחסימת שוער מול שחקן שדה', () => {
+  const m = live(1, 0)
+  const a = m.agents.find((x) => x.team === 0 && x.slot === 'LW' && x !== m.ball.holder)
+  const [in1, in2] = m.bench(m.teams[0]).filter((p) => p.position !== 'GK')
+  const keeper = m.bench(m.teams[0]).find((p) => p.position === 'GK')
+  assert.equal(m.requestSub(0, a.p.id, keeper.id), false)
+  assert.ok(m.requestSub(0, a.p.id, in1.id, 'fly'))
+  run(m, 0.2)
+  assert.equal(a.state, 'leaving')
+  run(m, 15)
+  assert.equal(a.p.id, in1.id)
+
+  assert.ok(m.requestSub(0, a.p.id, in2.id, 'stoppage'))
+  assert.equal(a.p.id, in1.id)
+  untilLive(m)
+  m.scoreGoal({ by: m.agents.find((x) => x.team === 1 && x.slot === 'CF'), assist: null })
+  assert.equal(a.p.id, in2.id)
+})
+
+test('כושר: מי שמשחק מתעייף, מי שעל הספסל מתאושש', () => {
+  const m = live()
+  const player = m.agents.find((a) => a.slot === 'LW').p
+  const rested = m.bench(m.teams[0])[0]
+  rested.stamina = 50
+  const before = player.stamina
+  for (let i = 0; i < 1200; i++) m.step()
+  assert.ok(player.stamina < before)
+  assert.ok(rested.stamina > 50)
+})

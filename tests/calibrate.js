@@ -1,0 +1,76 @@
+// כלי כיול ידני. כל תרחיש רץ בנפרד, ואפשר להריץ כמה במקביל:
+// node tests/calibrate.js equal|weak|gap|topgap|midgap|attack:center|defense:zone|intensity:calm
+// משווה את המנוע המלא לסימולציה המהירה לפי פער בין הקבוצות.
+import { pickBaseTactics } from '../src/engine/coachAI.js'
+import { runHeadless } from '../src/engine/matchEngine.js'
+import { DEFAULT_TACTICS } from '../src/data/labels.js'
+import { GAME_SPEED } from '../src/engine/rules.js'
+import { createCareer, squadOf } from '../src/world/generateWorld.js'
+import { autoLineup, teamStrength } from '../src/world/lineup.js'
+import { expectedGoals } from '../src/world/quickSim.js'
+import { createRng } from '../src/world/rng.js'
+
+const career = createCareer({ seed: 7, managerName: 'x', clubId: 'isr-1' })
+const rng = createRng(1)
+const side = (id, tactics) => {
+  const players = squadOf(career, id)
+  return { club: career.clubs[id], players, lineup: autoLineup(players), tactics: tactics ?? pickBaseTactics(players, rng), lockTactics: Boolean(tactics) }
+}
+
+function batch(label, pairs, n, homeTactics) {
+  const s = { goals: [0, 0], q: [0, 0], shots: 0, excl: 0, out: 0, pen: 0, pp: 0, ppg: 0, steals: 0, viol: 0, saves: 0, wins: 0, draws: 0, real: 0, subs: 0, lowStamina: 0 }
+  let games = 0
+  for (const [h, a] of pairs) {
+    for (let i = 0; i < n; i++) {
+      const home = side(h, homeTactics)
+      const away = side(a, homeTactics ? DEFAULT_TACTICS : undefined)
+      const m = runHeadless({ home, away, seed: 1000 + games * 77 })
+      if (m.phase !== 'finished') throw new Error('match did not finish')
+      games++
+      m.teams.forEach((t, k) => {
+        s.goals[k] += t.score
+        s.shots += t.stats.shots
+        s.pp += t.stats.powerPlays
+        s.ppg += t.stats.powerGoals
+        s.steals += t.stats.steals
+        s.excl += t.roster.reduce((x, p) => x + p.fouls, 0)
+        s.out += t.roster.filter((p) => p.fouls >= 3).length
+        s.saves += t.roster.reduce((x, p) => x + p.stats.saves, 0)
+        s.lowStamina += Math.min(...t.roster.map((p) => p.stamina))
+      })
+      s.pen += m.events.filter((e) => e.type === 'penalty').length
+      s.viol += m.events.filter((e) => e.type === 'shotClock').length
+      s.subs += m.events.filter((e) => e.type === 'sub').length
+      s.wins += m.teams[0].score > m.teams[1].score
+      s.draws += m.teams[0].score === m.teams[1].score
+      s.real += m.time / GAME_SPEED / 60
+      const hs = teamStrength(home.players, home.lineup)
+      const as = teamStrength(away.players, away.lineup)
+      s.q[0] += expectedGoals(hs, as, true)
+      s.q[1] += expectedGoals(as, hs, false)
+    }
+  }
+  const per = (v, d = games * 2) => (v / d).toFixed(1)
+  console.log(
+    label.padEnd(26),
+    `goals ${per(s.goals[0], games)}-${per(s.goals[1], games)} (quick ${per(s.q[0], games)}-${per(s.q[1], games)})`,
+    `W/D ${s.wins}/${s.draws}/${games}`,
+    `| team avg: shots ${per(s.shots)} excl ${per(s.excl)} out ${per(s.out)} pp ${per(s.ppg)}/${per(s.pp)} saves ${per(s.saves)} steals ${per(s.steals)}`,
+    `| game: pen ${per(s.pen, games)} viol ${per(s.viol, games)} subs ${per(s.subs, games)} minStam ${per(s.lowStamina)} real ${per(s.real, games)}m`,
+  )
+}
+
+const pair = [['esp-3', 'esp-4'], ['esp-4', 'esp-3']]
+// הקבוצה הראשונה עם הטקטיקה הנבדקת, מול יריבה שווה עם ברירת המחדל
+const variant = (key, value) => batch(`${key} ${value}`, pair, 25, { ...DEFAULT_TACTICS, [key]: value })
+const SCENARIOS = {
+  equal: () => batch('equal (hun 4-5)', [['hun-4', 'hun-5'], ['hun-5', 'hun-4']], 15),
+  weak: () => batch('equal weak (isr 3-4)', [['isr-3', 'isr-4'], ['isr-4', 'isr-3']], 15),
+  gap: () => batch('big gap (isr 1-8)', [['isr-1', 'isr-8']], 25),
+  topgap: () => batch('big gap (ita 1-8)', [['ita-1', 'ita-8']], 25),
+  midgap: () => batch('mid gap (cro 3-6)', [['cro-3', 'cro-6']], 25),
+}
+for (const name of process.argv.slice(2)) {
+  if (name.includes(':')) variant(...name.split(':'))
+  else SCENARIOS[name]()
+}

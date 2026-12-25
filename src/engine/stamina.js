@@ -1,0 +1,33 @@
+import { positionFit } from '../data/positions.js'
+import { ATTACK, DEFENSE, INTENSITY } from './rules.js'
+
+// מעל 65 אין פגיעה ביכולת; ב-0 נשארים 68%
+export const fatigueFactor = (stamina) => 0.68 + 0.32 * Math.min(1, stamina / 65)
+
+// יכולת אפקטיבית כרגע: תכונה × התאמה לעמדה × עייפות × מורל
+export function eff(agent, attr) {
+  const p = agent.p
+  return (
+    p.attrs[attr] * positionFit(p.position, agent.slot) * fatigueFactor(p.stamina) * (1 + (p.morale - 65) / 900)
+  )
+}
+
+// מהירות שחייה מרבית במטר לשנייה (כ-1.5 עד 2.3)
+export const maxSpeed = (agent) => (1.25 + agent.p.attrs.swim * 0.0105) * fatigueFactor(agent.p.stamina)
+
+export function drainAgent(m, agent, speedRatio, dt) {
+  const team = m.teams[agent.team]
+  const defending = m.possession !== agent.team
+  let rate = agent.slot === 'GK' ? 0.006 : 0.012 + 0.075 * speedRatio * speedRatio
+  rate *= INTENSITY[team.tactics.intensity].drain
+  rate *= defending ? DEFENSE[team.tactics.defense].drain : ATTACK[team.tactics.attack].drain
+  rate *= 1.3 - agent.p.attrs.swim / 230
+  rate *= 1 + Math.max(0, agent.p.age - 28) * 0.015
+  agent.p.stamina = Math.max(0, agent.p.stamina - rate * dt)
+}
+
+export function recover(player, amount) {
+  player.stamina = Math.min(100, player.stamina + amount)
+}
+
+export const BENCH_RECOVERY = 0.055
