@@ -43,3 +43,20 @@ export const SET_PLAYS = [
 ]
 
 export const DEFAULT_TACTICS = { attack: 'normal', defense: 'press', intensity: 'balanced' }
+
+export const TRAINING_FOCUSES = [
+  { id: 'fitness', name: 'שחייה וכושר', hint: 'שחייה וכוח. מי ששוחה טוב מתעייף לאט יותר' },
+  { id: 'shooting', name: 'קליעות', hint: 'זריקה ומעט מסירה. שוערים משתפרים בהצלות' },
+  { id: 'defense', name: 'הגנה', hint: 'הגנה וכוח, ולשוערים הצלות' },
+  { id: 'powerplay', name: 'מצבי 6 על 5', hint: 'זריקה ומסירה, וסיום טוב יותר ביתרון מספרי' },
+  { id: 'tactics', name: 'טקטיקה', hint: 'מסירה והגנה, וכל הקבוצה מסיימת טוב יותר' },
+]
+
+export const LEDGER_LABELS = {
+  sponsor: 'חסויות',
+  gate: 'משחקי בית',
+  prize: 'מענקים',
+  sell: 'מכירת שחקנים',
+  wages: 'משכורות',
+  buy: 'רכישת שחקנים',
+}

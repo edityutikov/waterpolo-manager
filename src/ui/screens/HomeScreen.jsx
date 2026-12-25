@@ -1,31 +1,33 @@
-import { LogOut } from 'lucide-react'
-import { useMemo } from 'react'
+import { ChevronLeft, Landmark, LogOut, Medal } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { LEAGUE_BY_ID } from '../../data/leagues.js'
 import { useGame } from '../../state/useGame.js'
-import { leagueClubIds, squadOf, userFixture } from '../../world/generateWorld.js'
+import { CALENDAR, seasonLabel } from '../../world/calendar.js'
+import { COMP_NAMES, cupRun, roundName } from '../../world/cups.js'
 import { autoLineup, teamStrength } from '../../world/lineup.js'
-import { ROUNDS } from '../../world/schedule.js'
-import { computeStandings, topScorers } from '../../world/standings.js'
+import { isSeasonOver } from '../../world/seasonEnd.js'
+import { leagueClubIds, squadOf, userFixture } from '../../world/squads.js'
+import { computeStandings } from '../../world/standings.js'
 import { Button, Card, FormDots, SectionTitle, StaminaBar } from '../components/bits.jsx'
 import ClubBadge from '../components/ClubBadge.jsx'
 import FixtureList from '../components/FixtureList.jsx'
 import StandingsTable from '../components/StandingsTable.jsx'
-import { average, formatRoundDate } from '../format.js'
+import { average, formatDay, formatMoney } from '../format.js'
 
 export default function HomeScreen({ onPlay, onGo, onLeave }) {
   const { career, dispatch } = useGame()
-  const { clubs, clubId } = career
+  const { clubs, clubId, year, day } = career
   const club = clubs[clubId]
   const league = LEAGUE_BY_ID[club.leagueId]
-  const { ids, fixtures, table } = useMemo(() => {
-    const clubIds = leagueClubIds(career, league.id)
-    const list = career.fixtures.filter((f) => f.leagueId === league.id)
-    return { ids: clubIds, fixtures: list, table: computeStandings(clubIds, list) }
-  }, [career, league.id])
+  const table = useMemo(
+    () => computeStandings(leagueClubIds(career, league.id), career.fixtures.filter((f) => f.comp === 'league' && f.leagueId === league.id)),
+    [career, league.id],
+  )
   const position = table.findIndex((r) => r.clubId === clubId)
+  const over = isSeasonOver(career)
   const next = userFixture(career)
-  const last = fixtures.filter((f) => f.round === career.round - 1)
   const start = Math.min(Math.max(0, position - 1), table.length - 3)
+  const offers = career.market.offers.length
 
   return (
     <>
@@ -34,7 +36,7 @@ export default function HomeScreen({ onPlay, onGo, onLeave }) {
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-2xl leading-tight font-black">{club.name}</h1>
           <p className="truncate text-sm text-mist">
-            {career.managerName}, <bdi>{league.name}</bdi> <span className="num">{career.season}</span>
+            {career.managerName}, <bdi>{league.name}</bdi> <span className="num">{seasonLabel(year)}</span>
           </p>
         </div>
         <button
@@ -51,28 +53,131 @@ export default function HomeScreen({ onPlay, onGo, onLeave }) {
       </header>
       <div className="lane-rope my-4" />
 
-      {next ? (
+      {over ? (
+        <SeasonSummary career={career} onNext={() => dispatch({ type: 'NEXT_SEASON', year })} />
+      ) : next ? (
         <NextMatch career={career} fixture={next} table={table} onPlay={onPlay} onSquad={() => onGo('squad')} />
       ) : (
-        <SeasonSummary career={career} table={table} ids={ids} position={position} />
+        <IdleDay career={career} onNext={() => dispatch({ type: 'FINISH_DAY', day })} />
       )}
 
-      <SectionTitle action={<Button variant="ghost" className="px-2" onClick={() => onGo('leagues')}>לטבלה המלאה</Button>}>
-        {career.round === 0 ? 'הליגה' : `מקום ${position + 1} בליגה`}
+      {offers > 0 && (
+        <button type="button" onClick={() => onGo('market')} className="mt-3 flex min-h-12 w-full items-center justify-between rounded-2xl bg-buoy px-4 text-start font-bold text-deep">
+          {offers === 1 ? 'הצעת רכש אחת מחכה לתשובה' : `${offers} הצעות רכש מחכות לתשובה`}
+          <ChevronLeft size={20} aria-hidden="true" />
+        </button>
+      )}
+
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        {[
+          ['finance', 'בקופה', formatMoney(club.budget), Landmark, club.budget < 0],
+          ['history', 'תארים', career.history.reduce((s, h) => s + h.titles.length, 0), Medal, false],
+        ].map(([id, label, value, Icon, bad]) => (
+          <button key={id} type="button" onClick={() => onGo(id)} className="rounded-2xl bg-surface p-3 text-start active:bg-raised">
+            <span className="flex items-center gap-1.5 text-sm text-mist">
+              <Icon size={16} aria-hidden="true" />
+              {label}
+              <ChevronLeft size={16} aria-hidden="true" className="ms-auto" />
+            </span>
+            <span className={`num mt-1 block text-xl font-black ${bad ? 'text-rope' : ''}`}>
+              {value}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      <Inbox career={career} />
+
+      <SectionTitle action={<Button variant="ghost" className="px-2" onClick={() => onGo('competitions')}>לכל הטבלאות</Button>}>
+        {table[position].played === 0 ? 'הליגה' : `מקום ${position + 1} בליגה`}
       </SectionTitle>
       <Card className="px-2 py-1">
-        <StandingsTable rows={next ? table.slice(start, start + 3) : table} from={next ? start : 0} clubs={clubs} userClubId={clubId} />
+        <StandingsTable rows={over ? table : table.slice(start, start + 3)} from={over ? 0 : start} clubs={clubs} userClubId={clubId} />
       </Card>
 
-      {last.length > 0 && (
-        <>
-          <SectionTitle>תוצאות מחזור {career.round}</SectionTitle>
-          <Card flush>
-            <FixtureList fixtures={last} clubs={clubs} userClubId={clubId} />
-          </Card>
-        </>
-      )}
+      <LastResults career={career} leagueId={league.id} />
     </>
+  )
+}
+
+function Inbox({ career }) {
+  const [open, setOpen] = useState(false)
+  const { inbox } = career
+  if (!inbox.length) return null
+  return (
+    <>
+      <SectionTitle
+        action={
+          inbox.length > 3 && (
+            <Button variant="ghost" className="px-2" onClick={() => setOpen(!open)}>
+              {open ? 'פחות' : `כל ההודעות (${inbox.length})`}
+            </Button>
+          )
+        }
+      >
+        הודעות
+      </SectionTitle>
+      <Card flush>
+        <ul>
+          {inbox.slice(0, open ? inbox.length : 3).map((m, i) => (
+            <li key={inbox.length - i} className="border-t border-line px-4 py-2.5 first:border-t-0">
+              <p>{m.text}</p>
+              <p className="num text-xs text-mist">{formatDay(m.year, m.day)}</p>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </>
+  )
+}
+
+function LastResults({ career, leagueId }) {
+  if (career.day === 0) return null
+  const last = CALENDAR[career.day - 1]
+  const fixtures = career.fixtures.filter((f) => f.day === career.day - 1 && (f.comp === 'euro' || f.leagueId === leagueId))
+  if (!fixtures.length) return null
+  return (
+    <>
+      <SectionTitle>
+        תוצאות {COMP_NAMES[last.type]}, {roundName(last.type, fixtures[0].round)}
+      </SectionTitle>
+      <Card flush>
+        <FixtureList fixtures={fixtures} clubs={career.clubs} userClubId={career.clubId} />
+      </Card>
+    </>
+  )
+}
+
+const EventLine = ({ career, children }) => (
+  <p className="flex items-center justify-between gap-2 text-sm text-mist">
+    <span className="num">{children}</span>
+    <span className="num shrink-0">{formatDay(career.year, career.day)}</span>
+  </p>
+)
+
+// מועד בלוח שבו הקבוצה של המשתמש לא משחקת
+function IdleDay({ career, onNext }) {
+  const event = CALENDAR[career.day]
+  const run = event.type !== 'league' && cupRun(career.fixtures, event.type, career.clubId)
+  const reason =
+    event.type === 'league'
+      ? 'אין לך משחק ליגה בסוף השבוע הזה. הסגל מתאמן כרגיל.'
+      : run
+        ? `סיימת את ${COMP_NAMES[event.type]} ב${run}. שאר הקבוצות משחקות.`
+        : event.type === 'euro'
+          ? 'הקבוצה שלך לא משתתפת העונה. שתי הראשונות בליגה יעלו לשם בעונה הבאה.'
+          : career.fixtures.some((f) => f.comp === 'cup' && f.day > career.day && [f.home, f.away].includes(career.clubId)) || event.stage < 2
+            ? 'הקבוצה שלך נכנסת לגביע בשלב מאוחר יותר.'
+            : 'הקבוצה שלך לא משחקת במועד הזה.'
+  return (
+    <Card>
+      <EventLine career={career}>{event.type === 'league' ? 'ליגה' : `${COMP_NAMES[event.type]}, ${roundName(event.type, event.stage)}`}</EventLine>
+      <h2 className="mt-3 text-xl font-black">מנוחה מהמשחקים</h2>
+      <p className="mt-1 text-mist">{reason}</p>
+      <Button variant="primary" className="mt-4 w-full" onClick={onNext}>
+        המשך
+      </Button>
+    </Card>
   )
 }
 
@@ -85,24 +190,24 @@ function NextMatch({ career, fixture, table, onPlay, onSquad }) {
   const mine = teamStrength(mySquad, career.lineup)
   const theirs = teamStrength(rivals, autoLineup(rivals))
   const rivalPos = table.findIndex((r) => r.clubId === rivalId)
+  const ranked = rivalPos >= 0 && table[rivalPos].played > 0
   const starters = mySquad.filter((p) => Object.values(career.lineup.starters).includes(p.id))
   const stamina = average(starters.map((p) => p.stamina))
 
   return (
     <Card>
-      <p className="flex items-center justify-between text-sm text-mist">
-        <span className="num">מחזור {fixture.round + 1} מתוך {ROUNDS}</span>
-        <span className="num">{formatRoundDate(fixture.round)}</span>
-      </p>
+      <EventLine career={career}>
+        {COMP_NAMES[fixture.comp]}, {roundName(fixture.comp, fixture.round)}
+      </EventLine>
       <div className="mt-3 flex items-center gap-3">
         <ClubBadge club={clubs[rivalId]} size={56} />
         <div className="min-w-0">
           <h2 className="truncate text-xl font-black">{clubs[rivalId].name}</h2>
           <p className="text-mist">
-            {isHome ? 'משחק בית' : 'משחק חוץ'}
-            {career.round > 0 && `, היריבה במקום ${rivalPos + 1}`}
+            {fixture.neutral ? 'מגרש ניטרלי' : isHome ? 'משחק בית' : 'משחק חוץ'}
+            {ranked ? `, היריבה במקום ${rivalPos + 1}` : rivalPos < 0 && `, ${LEAGUE_BY_ID[clubs[rivalId].leagueId].country}`}
           </p>
-          {career.round > 0 && <div className="mt-1"><FormDots form={table[rivalPos].form} /></div>}
+          {ranked && <div className="mt-1"><FormDots form={table[rivalPos].form} /></div>}
         </div>
       </div>
       <dl className="mt-4 space-y-2">
@@ -147,26 +252,34 @@ function NextMatch({ career, fixture, table, onPlay, onSquad }) {
   )
 }
 
-function SeasonSummary({ career, table, ids, position }) {
-  const champion = career.clubs[table[0].clubId]
-  const scorer = topScorers(career.players, ids, 1)[0]
-  const row = table[position]
+function SeasonSummary({ career, onNext }) {
+  const h = career.history.at(-1)
+  const champion = career.clubs[h.champions.league]
+  const euro = career.clubs[h.champions.euro]
   return (
     <Card>
-      <h2 className="text-xl font-black">{position === 0 ? 'אלופים!' : `סיימתם במקום ${position + 1}`}</h2>
-      <p className="mt-2 text-mist">
-        {row.won} ניצחונות, {row.drawn} תיקו ו-{row.lost} הפסדים, <span className="num">{row.points}</span> נקודות.
+      <h2 className="text-2xl font-black">{h.titles.includes('league') ? 'אלופים!' : `סיימתם במקום ${h.position}`}</h2>
+      <p className="num mt-1 text-mist">
+        {h.won} ניצחונות, {h.drawn} תיקו ו-{h.lost} הפסדים, {h.points} נקודות
       </p>
-      <p className="mt-3 flex items-center gap-2">
-        <ClubBadge club={champion} size={28} />
-        האלופה: <b>{champion.name}</b>
-      </p>
-      {scorer && (
-        <p className="mt-2">
-          מלך השערים: <b>{scorer.name}</b> ({career.clubs[scorer.clubId].short}), <span className="num">{scorer.season.goals}</span> שערים
-        </p>
-      )}
-      <p className="mt-4 text-sm text-mist">העונה הסתיימה. כדי לשחק שוב, חזור לתפריט ופתח קריירה חדשה.</p>
+      <dl className="mt-4 space-y-2">
+        {[
+          ['אלופת הליגה', champion.name],
+          [COMP_NAMES.cup, h.cup === 'זוכה' ? 'זכיתם!' : (h.cup ?? 'לא שיחקתם')],
+          [COMP_NAMES.euro, h.euro === 'זוכה' ? 'זכיתם!' : (h.euro ?? 'לא השתתפתם')],
+          ['אלופת אירופה', euro.name],
+          ['מלך השערים', h.scorer ? `${h.scorer.name} (${h.scorer.goals})` : 'אין'],
+          ['מענקים העונה', formatMoney(h.prizes)],
+        ].map(([label, value]) => (
+          <div key={label} className="flex justify-between gap-3">
+            <dt className="shrink-0 text-mist">{label}</dt>
+            <dd className={`num truncate font-semibold ${value === 'זכיתם!' ? 'text-buoy' : ''}`}>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <Button variant="primary" className="mt-4 w-full" onClick={onNext}>
+        לעונת {seasonLabel(career.year + 1)}
+      </Button>
     </Card>
   )
 }

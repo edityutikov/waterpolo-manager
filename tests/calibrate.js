@@ -5,10 +5,11 @@ import { pickBaseTactics } from '../src/engine/coachAI.js'
 import { runHeadless } from '../src/engine/matchEngine.js'
 import { DEFAULT_TACTICS } from '../src/data/labels.js'
 import { GAME_SPEED } from '../src/engine/rules.js'
-import { createCareer, squadOf } from '../src/world/generateWorld.js'
+import { createCareer } from '../src/world/generateWorld.js'
 import { autoLineup, teamStrength } from '../src/world/lineup.js'
 import { expectedGoals } from '../src/world/quickSim.js'
 import { createRng } from '../src/world/rng.js'
+import { squadOf } from '../src/world/squads.js'
 
 const career = createCareer({ seed: 7, managerName: 'x', clubId: 'isr-1' })
 const rng = createRng(1)
@@ -46,8 +47,8 @@ function batch(label, pairs, n, homeTactics) {
       s.real += m.time / GAME_SPEED / 60
       const hs = teamStrength(home.players, home.lineup)
       const as = teamStrength(away.players, away.lineup)
-      s.q[0] += expectedGoals(hs, as, true)
-      s.q[1] += expectedGoals(as, hs, false)
+      s.q[0] += expectedGoals(hs, as)
+      s.q[1] += expectedGoals(as, hs)
     }
   }
   const per = (v, d = games * 2) => (v / d).toFixed(1)

@@ -1,6 +1,6 @@
 import { clamp } from '../world/rng.js'
 import { hyp, isActive, manAdvantage, nearestOpponent, toAttack } from './movement.js'
-import { ATTACK, DEFENSE, INTENSITY, RULES } from './rules.js'
+import { ATTACK, DEFENSE, FOULS, INTENSITY, RULES, SHOOTING, TURNOVERS } from './rules.js'
 import { eff } from './stamina.js'
 
 const activeSetPlay = (team, type) => team.setPlay?.active && team.setPlay.type === type
@@ -13,19 +13,22 @@ export function goalChance(m, a) {
   const dist = hyp(side, d)
   const near = nearestOpponent(m, a)
   const keeper = m.agents.find((o) => o.team !== a.team && o.slot === 'GK')
-  let q = clamp(0.76 - 0.06 * dist, 0.02, 0.64)
+  let q = clamp(SHOOTING.base - SHOOTING.perMeter * dist, 0.02, 0.62)
   q *= 0.5 + 0.5 * (d / (dist || 1)) // זווית
   q *= 0.5 + 0.5 * clamp((near.dist - 0.95) / 1.9, 0, 1) // לחץ
+  if (near.dist < 2.6) q *= Math.exp((eff(a, 'str') * 0.5 + eff(a, 'swim') * 0.5 - eff(near.agent, 'def')) * SHOOTING.marking)
   if (a.slot === 'CF' && near.dist < 2.2 && manAdvantage(m, a.team) <= 0) {
     q *= 0.72 // גב לשער עם שומר צמוד
-    if (m.teams[1 - a.team].tactics.defense === 'double') q *= 0.7
+    if (m.teams[1 - a.team].tactics.defense === 'double') q *= 0.96
   }
-  q *= Math.exp((eff(a, 'shoot') - eff(keeper, 'def')) * 0.007)
+  q *= Math.exp((eff(a, 'shoot') - eff(keeper, 'def')) * SHOOTING.skill)
   if (manAdvantage(m, a.team) > 0 && d < 9) q *= activeSetPlay(team, 'powerplay') ? 1.4 : 1.18
+  if (manAdvantage(m, a.team) > 0) q *= 1 + (team.powerplay - 50) / 400 // אימוני 6 על 5
+  q *= 1 + (team.cohesion - 50) / 900 // אימוני טקטיקה
   q *= INTENSITY[m.teams[1 - a.team].tactics.intensity].shot
   if (dist > 5) {
-    q *= DEFENSE[m.teams[1 - a.team].tactics.defense].gap > 1.7 ? 1.1 : 1
-    if (team.tactics.attack === 'outside') q *= 1.12
+    q *= DEFENSE[m.teams[1 - a.team].tactics.defense].outside
+    if (team.tactics.attack === 'outside') q *= 1.3
     if (activeSetPlay(team, 'outside')) q *= 1.3
   }
   return clamp(q, 0.02, 0.88)
@@ -36,13 +39,13 @@ function passSuccess(m, from, to) {
   const opp = m.teams[1 - from.team]
   const dist = hyp(from.x - to.x, from.y - to.y)
   const near = nearestOpponent(m, to)
-  let p = 0.991 - dist * 0.004 + (eff(from, 'pass') - 62) / 750
-  if (near.dist < 1.5) p -= 0.022 * INTENSITY[opp.tactics.intensity].steal * DEFENSE[opp.tactics.defense].steal
+  let p = TURNOVERS.passBase - dist * TURNOVERS.passDistance + (Math.min(eff(from, 'pass'), 70) - 70) / 3000
+  if (near.dist < 1.5) p -= TURNOVERS.passPressure * INTENSITY[opp.tactics.intensity].steal * DEFENSE[opp.tactics.defense].steal
   if (to.slot === 'CF' && manAdvantage(m, from.team) <= 0) {
-    p += -0.1 + DEFENSE[opp.tactics.defense].centerPass + (eff(to, 'str') - eff(near.agent ?? to, 'def')) / 400
-    if (activeSetPlay(team, 'center')) p += 0.12
+    p += -TURNOVERS.passToCenter + DEFENSE[opp.tactics.defense].centerPass * TURNOVERS.centerTactic + (eff(to, 'str') - eff(near.agent ?? to, 'def')) / 900
+    if (activeSetPlay(team, 'center')) p += 0.05
   }
-  return clamp(p, 0.35, 0.99)
+  return clamp(p, 0.35, 0.997)
 }
 
 // פעולות המגן על מחזיק הכדור. מחזיר true אם המהלך נעצר.
@@ -55,7 +58,7 @@ function defenderAction(m, h, near, d, side) {
   const inside = d < 4 && side < 3.5
   const adv = manAdvantage(m, h.team)
 
-  let foul = inside ? 0.108 : d < 9 ? 0.017 : 0.004
+  let foul = inside ? FOULS.inside : d < 9 ? FOULS.set : FOULS.transition
   foul *= intensity.foul * tactic.foul
   foul *= clamp(1 + (eff(h, 'str') - eff(def, 'def')) / 130, 0.6, 1.6)
   foul *= 1 + Math.max(0, 50 - def.p.stamina) / 90 // מגן עייף מושך ומחזיק
@@ -67,7 +70,7 @@ function defenderAction(m, h, near, d, side) {
     return true
   }
 
-  let steal = inside ? 0.05 : d < 9 ? 0.009 : 0.012
+  let steal = inside ? TURNOVERS.stealInside : d < 9 ? TURNOVERS.stealSet : TURNOVERS.stealTransition
   steal *= intensity.steal * tactic.steal
   steal *= clamp(1 + (eff(def, 'def') - eff(h, inside ? 'str' : 'pass')) / 130, 0.6, 1.5)
   if (rng.chance(steal)) {
@@ -119,7 +122,7 @@ export function decide(m, h) {
 
   if (h.slot === 'GK') {
     const outlet = bestPass(m, h)
-    if (outlet) m.startPass(h, outlet.a, Math.max(outlet.p, 0.95))
+    if (outlet) m.startPass(h, outlet.a, Math.max(outlet.p, 0.985))
     return
   }
 

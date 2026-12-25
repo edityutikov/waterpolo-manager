@@ -1,12 +1,16 @@
 import { useState } from 'react'
 import { useGame } from './state/useGame.js'
 import BottomNav from './ui/components/BottomNav.jsx'
+import CompetitionsScreen from './ui/screens/CompetitionsScreen.jsx'
+import FinanceScreen from './ui/screens/FinanceScreen.jsx'
+import HistoryScreen from './ui/screens/HistoryScreen.jsx'
 import HomeScreen from './ui/screens/HomeScreen.jsx'
-import LeaguesScreen from './ui/screens/LeaguesScreen.jsx'
+import MarketScreen from './ui/screens/MarketScreen.jsx'
 import MatchScreen from './ui/screens/MatchScreen.jsx'
 import NewCareerScreen from './ui/screens/NewCareerScreen.jsx'
 import SquadScreen from './ui/screens/SquadScreen.jsx'
 import StartScreen from './ui/screens/StartScreen.jsx'
+import TrainingScreen from './ui/screens/TrainingScreen.jsx'
 
 export default function App() {
   const { career, saveFailed } = useGame()
@@ -38,9 +42,13 @@ export default function App() {
         <main key={tab} className="min-h-0 flex-1 overflow-y-auto px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-6">
           {tab === 'home' && <HomeScreen onPlay={() => setInMatch(true)} onGo={go} onLeave={() => go('home')} />}
           {tab === 'squad' && <SquadScreen />}
-          {tab === 'leagues' && <LeaguesScreen />}
+          {tab === 'competitions' && <CompetitionsScreen />}
+          {tab === 'training' && <TrainingScreen />}
+          {tab === 'market' && <MarketScreen />}
+          {tab === 'finance' && <FinanceScreen onBack={() => go('home')} />}
+          {tab === 'history' && <HistoryScreen onBack={() => go('home')} />}
         </main>
-        <BottomNav tab={tab} onChange={go} />
+        <BottomNav tab={['finance', 'history'].includes(tab) ? 'home' : tab} onChange={go} offers={career.market.offers.length} />
       </>
     )
   }

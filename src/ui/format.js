@@ -1,11 +1,12 @@
-import { roundDate } from '../world/schedule.js'
+import { eventDate } from '../world/calendar.js'
 
-const money = new Intl.NumberFormat('he-IL', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
 const dayMonth = new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'long', timeZone: 'UTC' })
 const stamp = new Intl.DateTimeFormat('he-IL', { dateStyle: 'short', timeStyle: 'short' })
 
-export const formatMoney = (v) => money.format(v)
-export const formatRoundDate = (round) => dayMonth.format(roundDate(round))
+// תווי הבידוד (LRI/PDI) שומרים על סדר הסימן, המטבע והמספר בתוך טקסט עברי
+export const formatMoney = (v, { plus = false } = {}) =>
+  `\u2066${v < 0 ? '-' : plus && v > 0 ? '+' : ''}€${Math.abs(Math.round(v)).toLocaleString('en-US')}\u2069`
+export const formatDay = (year, day) => dayMonth.format(eventDate(year, day))
 export const formatStamp = (ms) => stamp.format(ms)
 export const formatClock = (seconds) => {
   const s = Math.ceil(seconds)

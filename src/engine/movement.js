@@ -138,8 +138,8 @@ function defendTarget(m, a, team, rivals, zoneIndex) {
     if (team.tactics.defense === 'double' && a.slot === 'CF' && rivals.CF && m.ball.holder !== mark) {
       const c = toAttack(opp, rivals.CF.x, rivals.CF.y)
       // יורד רוב הדרך לסנטר, אבל נשאר בטווח חזרה לשומר החוד
-      u += (c.u - u) * 0.65
-      d += (c.d + 1.1 - d) * 0.65
+      u += (c.u - u) * 0.85
+      d += (c.d + 1.1 - d) * 0.85
     }
     if (team.tactics.defense === 'zone' && at.d > 4.6) u += (10 - u) * 0.18
     spot = toWorld(opp, u, Math.max(0.9, d))
@@ -149,7 +149,7 @@ function defendTarget(m, a, team, rivals, zoneIndex) {
 }
 
 export function updateTargets(m) {
-  const dead = m.phase === 'goal' || m.phase === 'break' || m.phase === 'swimoff'
+  const dead = m.phase === 'goal' || m.phase === 'break' || m.phase === 'swimoff' || (m.shootout && !m.penalty)
   const chasers = m.ball.mode === 'loose' ? closestToBall(m) : null
 
   for (const team of m.teams) {
@@ -180,6 +180,7 @@ export function updateTargets(m) {
       } else if (m.phase === 'penalty') {
         if (m.penalty.shooter === a) aim(a, toWorld(team, 10, 5.2), 1.7)
         else if (a.slot === 'GK') aim(a, toWorld(team, 10, POOL.L - 0.4), 1.2)
+        else if (m.shootout) aim(a, { x: 1.6 + a.phaseIndex * 1.5 + a.team * 9.3, y: POOL.L / 2 }, 1.5)
         else {
           const shooting = m.teams[m.penalty.shooter.team]
           const i = a.phaseIndex + (a.team === shooting.idx ? 0 : 0.5)

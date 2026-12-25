@@ -12,7 +12,7 @@ const Fact = ({ label, children }) => (
   </div>
 )
 
-export default function PlayerSheet({ player: p, onClose }) {
+export default function PlayerSheet({ player: p, onClose, children }) {
   const form = average(p.ratings)
   const nation = LEAGUE_BY_ID[p.nationality]
   return (
@@ -33,7 +33,7 @@ export default function PlayerSheet({ player: p, onClose }) {
             <span className="h-2 overflow-hidden rounded-full bg-deep">
               <span className="block h-full rounded-full bg-aqua" style={{ width: `${p.attrs[key]}%` }} />
             </span>
-            <span className="num text-end font-bold">{p.attrs[key]}</span>
+            <span className="num text-end font-bold">{Math.round(p.attrs[key])}</span>
           </li>
         ))}
       </ul>
@@ -46,11 +46,12 @@ export default function PlayerSheet({ player: p, onClose }) {
         <Fact label="יכולת אחרונה">{form ? form.toFixed(1) : 'אין'}</Fact>
         <Fact label="פוטנציאל">{p.potential}</Fact>
         <Fact label="שווי">{formatMoney(p.value)}</Fact>
-        <Fact label="שכר חודשי">{formatMoney(p.salary)}</Fact>
+        <Fact label="שכר שבועי">{formatMoney(p.salary)}</Fact>
         <Fact label="הופעות">{p.season.apps}</Fact>
         <Fact label={p.position === 'GK' ? 'הצלות' : 'שערים'}>{p.position === 'GK' ? p.season.saves : p.season.goals}</Fact>
         <Fact label="הרחקות">{p.season.exclusions}</Fact>
       </dl>
+      {children}
     </Sheet>
   )
 }

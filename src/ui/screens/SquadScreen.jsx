@@ -1,10 +1,10 @@
 import { ArrowLeftRight, Info, Wand2 } from 'lucide-react'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { POSITION_LABELS } from '../../data/labels.js'
 import { SLOTS, positionFit } from '../../data/positions.js'
 import { useGame } from '../../state/useGame.js'
-import { squadOf } from '../../world/generateWorld.js'
-import { swapPlayers } from '../../world/lineup.js'
+import { lineupIds, swapPlayers } from '../../world/lineup.js'
+import { squadOf } from '../../world/squads.js'
 import { Button, SectionTitle, Segmented, StaminaBar } from '../components/bits.jsx'
 import PlayerSheet from '../components/PlayerSheet.jsx'
 import TacticsPicker from '../components/TacticsPicker.jsx'
@@ -20,6 +20,11 @@ export default function SquadScreen() {
   const [details, setDetails] = useState(null)
   const squad = squadOf(career, career.clubId)
   const { lineup } = career
+  const registered = new Set(lineupIds(lineup))
+  const groups = [
+    { title: 'ספסל', ids: lineup.bench },
+    { title: 'מחוץ ל-13', ids: squad.filter((p) => !registered.has(p.id)).sort((a, b) => b.overall - a.overall).map((p) => p.id) },
+  ]
 
   const canSwap = (id) => selected && id !== selected && swapPlayers(lineup, selected, id, squad) !== null
   const tap = (id) => {
@@ -108,9 +113,11 @@ export default function SquadScreen() {
             })}
           </div>
 
-          <SectionTitle>ספסל</SectionTitle>
+          {groups.filter((g) => g.ids.length > 0).map(({ title, ids }) => (
+          <Fragment key={title}>
+          <SectionTitle>{title}</SectionTitle>
           <ul className="space-y-2">
-            {lineup.bench.map((id) => {
+            {ids.map((id) => {
               const p = career.players[id]
               const form = average(p.ratings)
               return (
@@ -140,6 +147,8 @@ export default function SquadScreen() {
               )
             })}
           </ul>
+          </Fragment>
+          ))}
         </>
       )}
       {details && <PlayerSheet player={details} onClose={() => setDetails(null)} />}

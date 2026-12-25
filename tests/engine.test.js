@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULT_TACTICS } from '../src/data/labels.js'
 import { MatchEngine, runHeadless } from '../src/engine/matchEngine.js'
-import { DT, RULES } from '../src/engine/rules.js'
-import { createCareer, squadOf } from '../src/world/generateWorld.js'
+import { DT, RULES, shootoutDecided } from '../src/engine/rules.js'
+import { createCareer } from '../src/world/generateWorld.js'
 import { autoLineup } from '../src/world/lineup.js'
+import { squadOf } from '../src/world/squads.js'
 
 const career = createCareer({ seed: 9, managerName: 'x', clubId: 'isr-1' })
 const side = (id) => {
@@ -182,7 +183,7 @@ test('פסק זמן של המשתמש ממתין לבחירת תרגיל', () =>
 
 test('חילופים: תוך כדי משחק, בעצירה, וחסימת שוער מול שחקן שדה', () => {
   const m = live(1, 0)
-  const a = m.agents.find((x) => x.team === 0 && x.slot === 'LW' && x !== m.ball.holder)
+  const a = m.agents.find((x) => x.team === 0 && ['LW', 'RW'].includes(x.slot) && x !== m.ball.holder)
   const [in1, in2] = m.bench(m.teams[0]).filter((p) => p.position !== 'GK')
   const keeper = m.bench(m.teams[0]).find((p) => p.position === 'GK')
   assert.equal(m.requestSub(0, a.p.id, keeper.id), false)
@@ -208,4 +209,41 @@ test('כושר: מי שמשחק מתעייף, מי שעל הספסל מתאוש�
   for (let i = 0; i < 1200; i++) m.step()
   assert.ok(player.stamina < before)
   assert.ok(rested.stamina > 50)
+})
+
+test('חטיפות ושערים בטווח הריאליסטי', () => {
+  const stats = [11, 12, 13, 14, 15, 16].flatMap((seed) => runHeadless(options(seed)).teams.map((t) => [t.score, t.stats.steals]))
+  const mean = (i) => stats.reduce((s, x) => s + x[i], 0) / stats.length
+  assert.ok(mean(0) > 8 && mean(0) < 15, `שערים ${mean(0)}`)
+  assert.ok(mean(1) > 5 && mean(1) < 12, `חטיפות ${mean(1)}`)
+})
+
+test('הכרעת פנדלים: עצירה מוקדמת ומוות פתאומי', () => {
+  const s = (n) => Array(n).fill(true)
+  assert.equal(shootoutDecided([s(3), s(3)], [3, 0]), true)
+  assert.equal(shootoutDecided([s(3), s(3)], [2, 0]), false)
+  assert.equal(shootoutDecided([s(5), s(5)], [4, 4]), false)
+  assert.equal(shootoutDecided([s(6), s(5)], [5, 4]), false)
+  assert.equal(shootoutDecided([s(6), s(6)], [5, 4]), true)
+})
+
+test('משחק נוקאאוט בתיקו מוכרע בפנדלים ובמשחק ליגה נשאר תיקו', () => {
+  const tie = (knockout) => {
+    const m = new MatchEngine({ ...options(4), knockout })
+    while (m.phase !== 'live' || m.quarter < 4) m.step()
+    m.teams[0].score = m.teams[1].score = 9
+    m.clock = 0.05
+    m.ball.mode = 'held'
+    m.ball.holder ??= m.agents.find((a) => a.slot === 'CB')
+    m.ball.flight = null
+    let steps = 0
+    while (m.phase !== 'finished' && steps++ < 20000) m.step()
+    assert.equal(m.phase, 'finished')
+    return m.result()
+  }
+  const cup = tie(true)
+  assert.equal(cup.home, 9) // שערי הפנדלים לא נוספים לתוצאה
+  assert.equal(cup.away, 9)
+  assert.notEqual(cup.shootout[0], cup.shootout[1])
+  assert.equal(tie(false).shootout, null)
 })

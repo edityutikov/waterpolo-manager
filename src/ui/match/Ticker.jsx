@@ -1,7 +1,7 @@
 import { formatClock } from '../format.js'
 
 const TONE = (type) =>
-  type.startsWith('goal') ? 'font-bold text-buoy' : type === 'exclusion' || type === 'foulOut' || type === 'penalty' ? 'text-rope' : ''
+  type.startsWith('goal') || type === 'shootoutGoal' || type === 'shootoutEnd' ? 'font-bold text-buoy' : type === 'exclusion' || type === 'foulOut' || type === 'penalty' ? 'text-rope' : ''
 
 // שידור חי: האחרון למעלה
 export default function Ticker({ events }) {

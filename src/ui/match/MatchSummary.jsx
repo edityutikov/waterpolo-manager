@@ -1,10 +1,12 @@
-import { matchRating } from '../../world/advanceRound.js'
+import { matchRating } from '../../world/advanceDay.js'
 import { Button, Card } from '../components/bits.jsx'
 import ClubBadge from '../components/ClubBadge.jsx'
 
 export default function MatchSummary({ engine, result, userTeam, onDone }) {
   const [home, away] = engine.teams
   const margin = (result.home - result.away) * (userTeam === 0 ? 1 : -1)
+  const pens = result.shootout
+  const outcome = margin || (pens ? (pens[0] - pens[1]) * (userTeam === 0 ? 1 : -1) : 0)
   const against = userTeam === 0 ? result.away : result.home
   const [hs, as] = result.teamStats
   const saves = engine.teams.map((t) => t.roster.reduce((s, p) => s + p.stats.saves, 0))
@@ -17,7 +19,12 @@ export default function MatchSummary({ engine, result, userTeam, onDone }) {
   return (
     <>
       <main className="min-h-0 flex-1 overflow-y-auto px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-6">
-        <h1 className="text-center text-2xl font-black">{margin > 0 ? 'ניצחון!' : margin === 0 ? 'תיקו' : 'הפסד'}</h1>
+        <h1 className="text-center text-2xl font-black">{outcome > 0 ? 'ניצחון!' : outcome === 0 ? 'תיקו' : 'הפסד'}</h1>
+        {pens && (
+          <p className="num mt-1 flex justify-center gap-1.5 text-mist">
+            בפנדלים <b className="text-foam">{pens[0]}</b>:<b className="text-foam">{pens[1]}</b>
+          </p>
+        )}
         <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-center">
           <div className="flex min-w-0 flex-col items-center gap-1">
             <ClubBadge club={home.club} size={52} />

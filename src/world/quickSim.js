@@ -1,17 +1,18 @@
 import { FIELD_SLOTS } from '../data/positions.js'
-import { autoLineup, teamStrength } from './lineup.js'
+import { shootoutDecided } from '../engine/rules.js'
+import { autoLineup, matchSquad, teamStrength } from './lineup.js'
 import { clamp, createRng } from './rng.js'
 
 const SCORER_WEIGHT = { CF: 1.25, CB: 0.6, LW: 1, RW: 1, LD: 1.15, RD: 1.15 }
 
 // כויל מול המנוע המלא (ראה tests/calibrate.js)
-export const BASE_GOALS = 11
-export const GAP_FACTOR = 0.021
+export const BASE_GOALS = 11.3
+export const GAP_FACTOR = 0.031
 export const HOME_BONUS = 1.03
 
-export function expectedGoals(att, def, home) {
-  const gap = att.attack - (def.defense * 0.55 + def.keeper * 0.45)
-  return clamp(BASE_GOALS * Math.exp(GAP_FACTOR * gap) * (home ? HOME_BONUS : 1 / HOME_BONUS), 2.5, 24)
+export function expectedGoals(att, def, homeFactor = 1) {
+  const gap = att.attack - (def.defense * 0.48 + def.keeper * 0.52)
+  return clamp(BASE_GOALS * Math.exp(GAP_FACTOR * gap) * homeFactor, 2.5, 24)
 }
 
 function simSide(rng, squad, lineup, lambda) {
@@ -36,20 +37,38 @@ function simSide(rng, squad, lineup, lambda) {
   return { goals, quarters, players }
 }
 
-export function quickSim(homeSquad, awaySquad, seed) {
+function simShootout(rng, home, away) {
+  const shots = [[], []]
+  const goals = [0, 0]
+  const chance = (att, def) => clamp(0.74 + (att.attack - def.keeper) * 0.006, 0.5, 0.92)
+  const p = [chance(home, away), chance(away, home)]
+  for (let turn = rng.int(0, 1); !shootoutDecided(shots, goals); turn = 1 - turn) {
+    const scored = rng.chance(p[turn])
+    shots[turn].push(scored)
+    if (scored) goals[turn]++
+  }
+  return goals
+}
+
+// knockout: תיקו מוכרע בפנדלים. neutral: בלי יתרון ביתיות.
+export function quickSim(homePlayers, awayPlayers, seed, { knockout = false, neutral = false } = {}) {
   const rng = createRng(seed)
-  const hl = autoLineup(homeSquad)
-  const al = autoLineup(awaySquad)
+  const hl = autoLineup(homePlayers)
+  const al = autoLineup(awayPlayers)
+  const homeSquad = matchSquad(homePlayers, hl)
+  const awaySquad = matchSquad(awayPlayers, al)
   const hs = teamStrength(homeSquad, hl)
   const as = teamStrength(awaySquad, al)
-  const home = simSide(rng, homeSquad, hl, expectedGoals(hs, as, true))
-  const away = simSide(rng, awaySquad, al, expectedGoals(as, hs, false))
+  const bonus = neutral ? 1 : HOME_BONUS
+  const home = simSide(rng, homeSquad, hl, expectedGoals(hs, as, bonus))
+  const away = simSide(rng, awaySquad, al, expectedGoals(as, hs, 1 / bonus))
   home.players[hl.starters.GK].saves = Math.round(rng.range(0.75, 1.1) * away.goals)
   away.players[al.starters.GK].saves = Math.round(rng.range(0.75, 1.1) * home.goals)
   return {
     home: home.goals,
     away: away.goals,
     quarters: home.quarters.map((g, i) => [g, away.quarters[i]]),
+    shootout: knockout && home.goals === away.goals ? simShootout(rng, hs, as) : null,
     players: { ...home.players, ...away.players },
   }
 }

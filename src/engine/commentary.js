@@ -26,6 +26,10 @@ const LINES = {
   timeout: ['פסק זמן של {t}.'],
   sub: ['חילוף ב{t}: {p} נכנס במקום {o}.'],
   quarterEnd: ['סוף הרבע ה{q}. {score}'],
+  shootoutStart: ['תיקו בתום 4 רבעים. הולכים לפנדלים!'],
+  shootoutGoal: ['{p} כובש בפנדל!', '{p} שם אותו בפנים.'],
+  shootoutMiss: ['{p} מחמיץ!', 'הפנדל של {p} לא נכנס.'],
+  shootoutEnd: ['{t} מנצחת בפנדלים!'],
   final: ['המשחק נגמר! {score}'],
 }
 

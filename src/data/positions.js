@@ -1,4 +1,4 @@
-// שבע העמדות בבריכה. בכל קבוצה 13 שחקנים: 2 שוערים ו-11 שחקני שדה.
+// שבע העמדות בבריכה. למשחק נרשמים 13 שחקנים: 2 שוערים ו-11 שחקני שדה.
 export const SLOTS = ['GK', 'CF', 'CB', 'LW', 'RW', 'LD', 'RD']
 export const FIELD_SLOTS = SLOTS.slice(1)
 export const ATTRS = ['swim', 'shoot', 'def', 'pass', 'str']

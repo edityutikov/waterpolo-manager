@@ -1,0 +1,61 @@
+import { useGame } from '../../state/useGame.js'
+import { seasonLabel } from '../../world/calendar.js'
+import { COMP_NAMES } from '../../world/cups.js'
+import { BackHeader, Card } from '../components/bits.jsx'
+import { formatMoney } from '../format.js'
+
+const TITLES = { league: 'אליפות', cup: 'גביע המדינה', euro: 'ליגת האלופות' }
+
+export default function HistoryScreen({ onBack }) {
+  const { career } = useGame()
+  const { history, clubs } = career
+  const won = (key) => history.filter((h) => h.titles.includes(key)).length
+
+  return (
+    <>
+      <BackHeader title="היסטוריה ותארים" onBack={onBack} />
+      <ul className="grid grid-cols-3 gap-2">
+        {Object.entries(TITLES).map(([key, name]) => (
+          <li key={key} className="rounded-2xl bg-surface px-2 py-3 text-center">
+            <span className={`num block text-4xl font-black ${won(key) ? 'text-buoy' : 'text-mist'}`}>{won(key)}</span>
+            <span className="block text-sm text-mist">{name}</span>
+          </li>
+        ))}
+      </ul>
+      {history.length === 0 ? (
+        <p className="mt-6 text-mist">העונות שלך יירשמו כאן. הראשונה תופיע בסיום העונה הנוכחית.</p>
+      ) : (
+        <ul className="mt-4 space-y-3">
+          {[...history].reverse().map((h) => (
+            <li key={h.year}>
+              <Card>
+                <h2 className="num flex items-baseline justify-between text-lg font-bold">
+                  {seasonLabel(h.year)}
+                  <span className={h.position === 1 ? 'text-buoy' : ''}>מקום {h.position} בליגה</span>
+                </h2>
+                <p className="num text-sm text-mist">
+                  {h.won} ניצחונות, {h.drawn} תיקו, {h.lost} הפסדים, {h.points} נקודות
+                </p>
+                <dl className="mt-3 space-y-1.5">
+                  {[
+                    [COMP_NAMES.cup, h.cup ?? 'לא שיחקה'],
+                    [COMP_NAMES.euro, h.euro ?? 'לא השתתפה'],
+                    ['אלופת הליגה', clubs[h.champions.league].short],
+                    ['אלופת אירופה', clubs[h.champions.euro].short],
+                    ['מלך השערים', h.scorer ? `${h.scorer.name} (${h.scorer.goals})` : 'אין'],
+                    ['מענקים', formatMoney(h.prizes)],
+                  ].map(([label, value]) => (
+                    <div key={label} className="flex justify-between gap-3">
+                      <dt className="text-mist">{label}</dt>
+                      <dd className={`num truncate font-semibold ${value === 'זוכה' ? 'text-buoy' : ''}`}>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </Card>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
+}

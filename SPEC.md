@@ -145,3 +145,44 @@ Phase 1 is implemented. Decisions made where the spec was open:
 - `src/data` static data, `src/world` pure career logic, `src/engine` match engine (no React/DOM), `src/render` Canvas (reads engine state only), `src/state` reducer and saves, `src/ui` screens.
 - All rules and balance constants are in `src/engine/rules.js`.
 - `src/world/quickSim.js` simulates the other 31 matches of each round. It is calibrated against the full engine with `tests/calibrate.js`.
+
+
+## 7. Phase 2 - Status and Decisions (built 2026-12-25)
+
+Phase 2 is implemented. This section overrides sections 2 and 6 where they differ.
+
+### World
+- **Clubs:** 64 real clubs with fixed prestige: 10 in Israel, 6 in Montenegro, 8 in every other league. Club colors only, no logos. Players are fictional.
+- **League length:** double round-robin for any even club count up to 10: 18 rounds in Israel, 10 in Montenegro, 14 elsewhere. Shorter leagues are spread over the same 18 weekends.
+- **Calendar:** 28 dates per season: 18 weekends, 4 domestic cup midweeks, 6 Champions League midweeks. On a date without a user match, "המשך" simulates it. Recovery depends on the days until the next date.
+- **Squads:** 13 to 18 players, always at least 2 goalkeepers and 11 field players. 13 are registered for a match.
+
+### Engine balance
+- Target per team per match: 7-10 steals and 10-12 goals. Measured over 593 random matches: 8.7 steals, 10.7 goals.
+- Turnover, shooting and foul rates are named constants in `src/engine/rules.js` (`TURNOVERS`, `SHOOTING`, `FOULS`).
+
+### Cups
+- **Domestic cup:** single matches, open draw. With 10 clubs the 4 lowest seeds play a preliminary round. With 6 clubs the top 2 enter in the semi-final.
+- **Champions League:** top 2 of every league (season 1 by prestige, later by the previous table). 4 groups of 4, single round, no two clubs of one country in a group, top 2 advance to a quarter-final and a Final Four on neutral water.
+- **Knockout draws:** 5-metre shootout, 5 shots each and then sudden death. Shootout goals do not count in the score or in player statistics.
+
+### Finances
+- Weekly: sponsorship in, wages out. Home matches pay a gate that depends on the club, the rival and the competition. Prizes for league position and cup progress.
+- A club without money cannot buy. There is no bankruptcy and no firing.
+
+### Training
+- One weekly focus. Progress depends on age and on the distance to the player's potential. AI clubs train with a rotating focus.
+- The 6-on-5 and tactics focuses also raise a team drill level (50-100) that improves finishing in the live match.
+
+### Transfers and youth
+- The market is open all season. The asking price depends on value, importance to the seller, prestige gap and same-league rivalry. An offer is accepted, countered or rejected; after 3 failed offers the talks close for 6 calendar dates.
+- A player refuses a club whose level is far below their own.
+- AI clubs bid on listed players at weekends, and sometimes on unlisted ones. AI clubs do not trade with each other.
+- Youth: 4 candidates a season, up to 2 promoted. The rest leave at the end of the season.
+
+### Season rollover
+- Titles, prizes and a history entry are saved after the last date. Then: age +1, development up to 28, decline from 31 (swimming first), retirement possible from 33, AI squads refilled with young players, club prestige moves by up to 2 points. No relegation.
+- A user squad that drops below the minimum is completed with free young players.
+
+### Saves
+- `SAVE_VERSION` is 2. Phase 1 saves are not opened or migrated. They stay listed as a previous version and can be exported or deleted.

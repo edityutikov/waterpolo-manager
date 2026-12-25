@@ -1,0 +1,179 @@
+import { startingBudget } from '../data/clubs.js'
+import { LEAGUES } from '../data/leagues.js'
+import { ATTRS } from '../data/positions.js'
+import { SEASON_DAYS, seasonLabel } from './calendar.js'
+import { cupRun, cupWinner } from './cups.js'
+import { leaguePrize, pay, prizeUnit } from './finance.js'
+import { openSeason } from './generateWorld.js'
+import { notify } from './inbox.js'
+import { repairLineup } from './lineup.js'
+import { createProspect, emptySeason, priceOf, withAttrs } from './players.js'
+import { clamp, createRng, hashSeed } from './rng.js'
+import { MIN_FIELD, MIN_KEEPERS, leagueClubIds, squadOf } from './squads.js'
+import { computeStandings, topScorers } from './standings.js'
+
+export const isSeasonOver = (career) => career.day >= SEASON_DAYS
+
+const leagueTable = (career, leagueId) =>
+  computeStandings(leagueClubIds(career, leagueId), career.fixtures.filter((f) => f.comp === 'league' && f.leagueId === leagueId))
+
+// ---------- סיום: תארים, מענקים והיסטוריה ----------
+
+export function closeSeason(career) {
+  let next = career
+  for (const l of LEAGUES) {
+    const table = leagueTable(career, l.id)
+    const unit = prizeUnit(career.clubs, l.id)
+    table.forEach((r, i) => (next = pay(next, r.clubId, 'prize', leaguePrize(unit, i, table.length), `מקום ${i + 1} בליגה`)))
+  }
+  const { clubId, fixtures } = career
+  const { leagueId } = career.clubs[clubId]
+  const table = leagueTable(career, leagueId)
+  const position = table.findIndex((r) => r.clubId === clubId)
+  const champions = { league: table[0].clubId, cup: cupWinner(fixtures, 'cup', leagueId), euro: cupWinner(fixtures, 'euro') }
+  const scorer = topScorers(career.players, table.map((r) => r.clubId), 1)[0]
+  const { won, drawn, lost, points } = table[position]
+  const entry = {
+    year: career.year,
+    position: position + 1,
+    won,
+    drawn,
+    lost,
+    points,
+    cup: cupRun(fixtures, 'cup', clubId),
+    euro: cupRun(fixtures, 'euro', clubId),
+    champions,
+    titles: Object.keys(champions).filter((k) => champions[k] === clubId),
+    scorer: scorer ? { name: scorer.name, clubId: scorer.clubId, goals: scorer.season.goals } : null,
+    prizes: next.finance.ledger.filter((e) => e.type === 'prize').reduce((s, e) => s + e.amount, 0),
+  }
+  next = { ...next, history: [...next.history, entry] }
+  return notify(next, 'season', `עונת ${seasonLabel(career.year)} הסתיימה: מקום ${position + 1} בליגה.`)
+}
+
+// ---------- מעבר לעונה הבאה ----------
+
+export const retireChance = (age, overall) => (age < 33 ? 0 : age >= 40 ? 1 : clamp((age - 32) * 0.16 + (60 - overall) * 0.004, 0.05, 0.95))
+
+// שינוי טבעי בין עונות: צעירים מתקרבים לפוטנציאל, ותיקים יורדים (קודם בשחייה)
+export function agePlayer(p, rng) {
+  const age = p.age + 1
+  const change =
+    age <= 24 ? (p.potential - p.overall) * rng.range(0.08, 0.28) :
+    age <= 28 ? (p.potential - p.overall) * rng.range(0, 0.15) :
+    age <= 30 ? rng.range(-0.8, 0.4) :
+    -(age - 29) * rng.range(0.25, 0.7)
+  const attrs = {}
+  for (const key of ATTRS) attrs[key] = p.attrs[key] + change * (key === 'swim' && change < 0 ? 1.5 : 1)
+  const next = withAttrs({ ...p, age, potential: age >= 29 ? 1 : p.potential }, attrs)
+  return {
+    ...next,
+    ...priceOf(next),
+    startOverall: next.overall,
+    stamina: 100,
+    morale: Math.round((p.morale + 70) / 2),
+    ratings: [],
+    season: emptySeason(),
+  }
+}
+
+const TEMPLATE = ['GK', 'GK', 'CF', 'CF', 'CB', 'CB', 'LW', 'LW', 'RW', 'RW', 'LD', 'RD']
+const worth = (p) => p.overall * 0.7 + p.potential * 0.3
+
+// מה חסר לסגל כדי להיות חוקי ומאוזן. אצל המשתמש משלימים רק עד המינימום.
+function missingPositions(squad, isUser) {
+  const count = (pos) => squad.filter((p) => p.position === pos).length
+  const need = {}
+  for (const pos of TEMPLATE) need[pos] = (need[pos] ?? 0) + 1
+  const missing = Object.entries(need).flatMap(([pos, n]) => Array(Math.max(0, n - count(pos))).fill(pos))
+  if (!isUser) return squad.length + missing.length < MIN_KEEPERS + MIN_FIELD ? [...missing, 'LD'] : missing
+  const keepers = Array(Math.max(0, MIN_KEEPERS - count('GK'))).fill('GK')
+  const short = MIN_FIELD - (squad.length - count('GK'))
+  const field = [...missing.filter((pos) => pos !== 'GK'), 'LD', ...Array(MIN_FIELD).fill('RD')]
+  return [...keepers, ...field.slice(0, Math.max(0, short))]
+}
+
+// סגל מחשב חוזר ל-13: הטובים בכל עמדה נשארים
+function trim(squad) {
+  const pool = [...squad].sort((a, b) => worth(b) - worth(a))
+  const keep = []
+  for (const pos of TEMPLATE) keep.push(...pool.splice(pool.findIndex((p) => p.position === pos), 1))
+  keep.push(pool.find((p) => p.position !== 'GK'))
+  return new Set(keep.map((p) => p.id))
+}
+
+export function renewSquads(career, rng) {
+  const players = {}
+  const retired = []
+  for (const p of Object.values(career.players)) {
+    if (rng.chance(retireChance(p.age + 1, p.overall))) retired.push(p)
+    else players[p.id] = agePlayer(p, rng)
+  }
+  let { nextId } = career
+  const joined = []
+  for (const club of Object.values(career.clubs)) {
+    const isUser = club.id === career.clubId
+    const squad = squadOf({ players }, club.id)
+    // קבוצות מחשב מרעננות את הסגל: השחקן החלש ביותר מפנה מקום לצעיר מבטיח
+    if (!isUser && squad.length >= MIN_KEEPERS + MIN_FIELD) {
+      const weakest = squad.filter((p) => p.position !== 'GK' && p.age >= 24).sort((a, b) => worth(a) - worth(b))[0]
+      if (weakest) {
+        delete players[weakest.id]
+        squad.splice(squad.indexOf(weakest), 1)
+      }
+    }
+    for (const position of missingPositions(squad, isUser)) {
+      const id = `n${nextId++}`
+      const p = createProspect(rng, { id, club, position, squad })
+      players[id] = p
+      squad.push(p)
+      if (isUser) joined.push(p)
+    }
+    if (!isUser && squad.length > MIN_KEEPERS + MIN_FIELD) {
+      const keep = trim(squad)
+      for (const p of squad) if (!keep.has(p.id)) delete players[p.id]
+    }
+  }
+  return { players, nextId, retired, joined }
+}
+
+// יוקרה זזה עד 2 נקודות לפי המיקום מול הציפיות, ותואר אירופי מוסיף
+function renewClubs(career, tables) {
+  const euro = cupWinner(career.fixtures, 'euro')
+  const clubs = {}
+  for (const table of Object.values(tables)) {
+    const expected = [...table].sort((a, b) => career.clubs[b.clubId].prestige - career.clubs[a.clubId].prestige)
+    table.forEach((row, i) => {
+      const club = career.clubs[row.clubId]
+      const gap = Math.trunc((expected.indexOf(row) - i) / 2)
+      const prestige = clamp(club.prestige + clamp(gap + (row.clubId === euro ? 1 : 0), -2, 2), 30, 99)
+      // תקציב קבוצות המחשב מתיישר לרמה הטבעית שלהן
+      const budget = club.id === career.clubId ? club.budget : Math.round((Math.max(0, club.budget) + startingBudget(prestige)) / 2)
+      clubs[club.id] = { ...club, prestige, budget }
+    })
+  }
+  return clubs
+}
+
+export function startNextSeason(career) {
+  if (!isSeasonOver(career)) return career
+  const rng = createRng(hashSeed(career.seed, career.year, 'rollover'))
+  const tables = Object.fromEntries(LEAGUES.map((l) => [l.id, leagueTable(career, l.id)]))
+  const { players, nextId, retired, joined } = renewSquads(career, rng)
+  const mine = (list) => list.filter((p) => p.clubId === career.clubId)
+  let next = openSeason({
+    ...career,
+    year: career.year + 1,
+    clubs: renewClubs(career, tables),
+    players,
+    nextId,
+    seeds: Object.fromEntries(Object.entries(tables).map(([id, t]) => [id, t.map((r) => r.clubId)])),
+    training: { ...career.training, powerplay: (career.training.powerplay + 50) / 2, cohesion: (career.training.cohesion + 50) / 2 },
+    market: { listed: career.market.listed.filter((id) => players[id]?.clubId === career.clubId), offers: [], talks: {} },
+  })
+  next.lineup = repairLineup(career.lineup, squadOf(next, career.clubId))
+  for (const p of mine(retired)) next = notify(next, 'retire', `${p.name} פרש ממשחק בגיל ${p.age + 1}.`)
+  for (const p of joined) next = notify(next, 'youth', `${p.name}, בן ${p.age}, צורף להשלמת הסגל.`)
+  next = notify(next, 'season', `עונת ${seasonLabel(next.year)} נפתחת. 4 שחקני נוער חדשים מחכים לך.`)
+  return next
+}

@@ -1,3 +1,4 @@
+import { ArrowRight } from 'lucide-react'
 import { staminaTone } from '../format.js'
 
 const BUTTONS = {
@@ -74,4 +75,35 @@ export const FormDots = ({ form }) => (
       </span>
     ))}
   </span>
+)
+
+export function Select({ label, value, onChange, options }) {
+  return (
+    <label className="block min-w-0">
+      <span className="mb-1 block text-xs text-mist">{label}</span>
+      <select value={value} onChange={(e) => onChange(e.target.value)} className="min-h-11 w-full rounded-xl border border-line bg-surface px-2 text-base text-foam">
+        {options.map(([id, name]) => (
+          <option key={id} value={id}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+export const Meter = ({ value, tone = 'bg-aqua', className = '' }) => (
+  <span aria-hidden="true" className={`block h-2 overflow-hidden rounded-full bg-deep ${className}`}>
+    <span className={`block h-full rounded-full ${tone}`} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
+  </span>
+)
+
+// כותרת של מסך משנה עם חזרה
+export const BackHeader = ({ title, onBack }) => (
+  <header className="-ms-2 mb-3 flex items-center gap-1">
+    <button type="button" onClick={onBack} aria-label="חזרה" className="grid size-11 place-items-center">
+      <ArrowRight size={24} />
+    </button>
+    <h1 className="text-2xl font-black">{title}</h1>
+  </header>
 )

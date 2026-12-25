@@ -16,7 +16,7 @@ export default function CoachDrawer({ tab, onTab, onClose, snap, engine, userTea
     fn()
     refresh()
   }
-  const stopped = Boolean(snap.awaiting) || ['goal', 'break', 'timeout'].includes(snap.phase)
+  const stopped = Boolean(snap.awaiting) || Boolean(snap.shootout) || ['goal', 'break', 'timeout'].includes(snap.phase)
   return (
     <Sheet title="ניהול הקבוצה" onClose={onClose} clear>
       <Segmented label="אזור ניהול" options={TABS} value={tab} onChange={onTab} />

@@ -2,6 +2,7 @@ import { Download, Plus, Trash2, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { deleteCareer, downloadCareer, listSaves, loadCareer, parseImport, saveCareer } from '../../state/saves.js'
 import { useGame } from '../../state/useGame.js'
+import { SEASON_DAYS, seasonLabel } from '../../world/calendar.js'
 import { Button } from '../components/bits.jsx'
 import ClubBadge from '../components/ClubBadge.jsx'
 import Sheet from '../components/Sheet.jsx'
@@ -76,7 +77,9 @@ export default function StartScreen({ onNew }) {
               </div>
             ) : (
               <div className="flex items-center gap-1">
-                {s.broken ? (
+                {s.old ? (
+                  <p className="flex-1 px-1 text-mist">קריירה מגרסה קודמת במשבצת {s.slot}. אי אפשר להמשיך אותה, אבל אפשר לייצא או למחוק.</p>
+                ) : s.broken ? (
                   <p className="flex-1 px-1 text-mist">השמירה במשבצת {s.slot} פגומה ולא ניתנת לפתיחה.</p>
                 ) : (
                   <button type="button" onClick={() => open(s.slot)} className="flex min-w-0 flex-1 items-center gap-3 p-1 text-start">
@@ -84,7 +87,8 @@ export default function StartScreen({ onNew }) {
                     <span className="min-w-0">
                       <span className="block truncate text-lg font-bold">{s.club.name}</span>
                       <span className="block truncate text-sm text-mist">
-                        {s.managerName}, {s.round < 14 ? `מחזור ${s.round + 1}` : 'העונה הסתיימה'}
+                        {s.managerName}, <span className="num">{seasonLabel(s.year)}</span>
+                        {s.day >= SEASON_DAYS && ', העונה הסתיימה'}
                       </span>
                       <span className="num block text-sm text-mist">נשמר {formatStamp(s.savedAt)}</span>
                     </span>
@@ -106,7 +110,7 @@ export default function StartScreen({ onNew }) {
       {removing && (
         <Sheet title="מחיקת קריירה" onClose={() => setRemoving(null)}>
           <p className="mb-4">
-            {removing.club ? `הקריירה ב${removing.club.name} תימחק לצמיתות.` : 'השמירה הפגומה תימחק לצמיתות.'} אפשר לייצא גיבוי לפני כן.
+            {removing.club ? `הקריירה ב${removing.club.name} תימחק לצמיתות.` : removing.old ? 'הקריירה מהגרסה הקודמת תימחק לצמיתות.' : 'השמירה הפגומה תימחק לצמיתות.'} אפשר לייצא גיבוי לפני כן.
           </p>
           <div className="flex gap-2">
             <Button

@@ -28,7 +28,7 @@ export function computeStandings(clubIds, fixtures) {
   }
   return Object.values(rows).sort(
     (a, b) =>
-      b.points - a.points || b.gf - b.ga - (a.gf - a.ga) || b.gf - a.gf || a.clubId.localeCompare(b.clubId),
+      b.points - a.points || b.gf - b.ga - (a.gf - a.ga) || b.gf - a.gf || a.clubId.localeCompare(b.clubId, 'en', { numeric: true }),
   )
 }
 

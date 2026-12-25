@@ -14,7 +14,7 @@ const SPEEDS = [1, 2, 4]
 
 export default function MatchScreen({ onExit }) {
   const { career, dispatch } = useGame()
-  const [round] = useState(career.round)
+  const [day] = useState(career.day)
   const [engine] = useState(() => createUserMatch(career))
   const [result, setResult] = useState(null)
 
@@ -22,7 +22,7 @@ export default function MatchScreen({ onExit }) {
     const final = engine.result()
     setResult(final)
     // נשמר מיד בסיום, גם אם סוגרים את הדפדפן במסך הסיכום
-    dispatch({ type: 'FINISH_ROUND', round, result: final })
+    dispatch({ type: 'FINISH_DAY', day, result: final })
   }
 
   return result ? (
@@ -69,7 +69,18 @@ function LiveMatch({ engine, onFinish, onExit }) {
         {snap.awaiting && !drawer && (
           <div className="absolute inset-0 grid place-items-center overflow-y-auto bg-deep/70 p-4">
             <section aria-live="polite" className="w-full max-w-sm rounded-2xl bg-surface p-4">
-              {snap.awaiting === 'break' ? (
+              {snap.awaiting === 'shootout' ? (
+                <>
+                  <h2 className="text-center text-xl font-black">תיקו, הולכים לפנדלים</h2>
+                  <p className="mt-2 text-center text-mist">5 פנדלים לכל קבוצה, ואז אחד-אחד עד הכרעה. זורקים לפי יכולת הזריקה של מי שבמים.</p>
+                  <Button variant="primary" className="mt-4 w-full" onClick={() => resume()}>
+                    לפנדלים
+                  </Button>
+                  <Button className="mt-2 w-full" onClick={() => setDrawer('subs')}>
+                    חילופים
+                  </Button>
+                </>
+              ) : snap.awaiting === 'break' ? (
                 <>
                   <h2 className="text-center text-xl font-black">{snap.quarter === 3 ? 'מחצית' : `סוף רבע ${snap.quarter - 1}`}</h2>
                   <p className="num mt-2 flex items-center justify-center gap-2 text-3xl font-black">

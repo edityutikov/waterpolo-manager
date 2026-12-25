@@ -1,28 +1,47 @@
-import { advanceRound } from '../world/advanceRound.js'
-import { squadOf } from '../world/generateWorld.js'
+import { FOCUS_IDS } from '../world/training.js'
+import { advanceDay } from '../world/advanceDay.js'
 import { autoLineup, swapPlayers } from '../world/lineup.js'
+import { startNextSeason } from '../world/seasonEnd.js'
+import { squadOf } from '../world/squads.js'
+import { answerOffer, makeOffer, toggleListed } from '../world/transfers.js'
+import { promoteYouth } from '../world/youth.js'
 
 export const initialState = { slot: null, career: null }
 
-export function gameReducer(state, action) {
-  const { career } = state
+function careerReducer(career, action) {
   switch (action.type) {
-    case 'OPEN':
-      return { slot: action.slot, career: action.career }
-    case 'CLOSE':
-      return initialState
     case 'SWAP_PLAYERS': {
       const lineup = swapPlayers(career.lineup, action.a, action.b, squadOf(career, career.clubId))
-      return lineup ? { ...state, career: { ...career, lineup } } : state
+      return lineup ? { ...career, lineup } : career
     }
     case 'AUTO_LINEUP':
-      return { ...state, career: { ...career, lineup: autoLineup(squadOf(career, career.clubId)) } }
+      return { ...career, lineup: autoLineup(squadOf(career, career.clubId)) }
     case 'SET_TACTICS':
-      return { ...state, career: { ...career, tactics: { ...career.tactics, ...action.patch } } }
-    case 'FINISH_ROUND':
-      // round מונע סגירה כפולה של אותו מחזור
-      return action.round === career.round ? { ...state, career: advanceRound(career, action.result) } : state
+      return { ...career, tactics: { ...career.tactics, ...action.patch } }
+    case 'SET_FOCUS':
+      return FOCUS_IDS.includes(action.focus) ? { ...career, training: { ...career.training, focus: action.focus } } : career
+    case 'FINISH_DAY':
+      // day מונע סגירה כפולה של אותו מועד. result חסר כשאין למשתמש משחק.
+      return action.day === career.day ? advanceDay(career, action.result) : career
+    case 'NEXT_SEASON':
+      return action.year === career.year ? startNextSeason(career) : career
+    case 'MAKE_OFFER':
+      return makeOffer(career, action.playerId, action.amount)
+    case 'TOGGLE_LISTED':
+      return toggleListed(career, action.playerId)
+    case 'ANSWER_OFFER':
+      return answerOffer(career, action.offerId, action.accept)
+    case 'PROMOTE_YOUTH':
+      return promoteYouth(career, action.playerId)
     default:
-      return state
+      return career
   }
+}
+
+export function gameReducer(state, action) {
+  if (action.type === 'OPEN') return { slot: action.slot, career: action.career }
+  if (action.type === 'CLOSE') return initialState
+  if (!state.career) return state
+  const career = careerReducer(state.career, action)
+  return career === state.career ? state : { ...state, career }
 }

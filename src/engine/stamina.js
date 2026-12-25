@@ -13,7 +13,7 @@ export function eff(agent, attr) {
 }
 
 // מהירות שחייה מרבית במטר לשנייה (כ-1.5 עד 2.3)
-export const maxSpeed = (agent) => (1.25 + agent.p.attrs.swim * 0.0105) * fatigueFactor(agent.p.stamina)
+export const maxSpeed = (agent) => (1.47 + agent.p.attrs.swim * 0.0072) * fatigueFactor(agent.p.stamina)
 
 export function drainAgent(m, agent, speedRatio, dt) {
   const team = m.teams[agent.team]

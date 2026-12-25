@@ -17,10 +17,17 @@ export default function FixtureList({ fixtures, clubs, userClubId }) {
               <span className="truncate">{clubs[f.home].short}</span>
             </span>
             {result ? (
-              <span className="num flex items-center gap-1.5 font-bold">
-                <span className="w-6 text-center">{result.home}</span>
-                <span className="text-mist">:</span>
-                <span className="w-6 text-center">{result.away}</span>
+              <span className="num text-center">
+                <span className="flex items-center gap-1.5 font-bold">
+                  <span className="w-6 text-center">{result.home}</span>
+                  <span className="text-mist">:</span>
+                  <span className="w-6 text-center">{result.away}</span>
+                </span>
+                {result.shootout && (
+                  <span className="flex justify-center gap-1 text-xs font-normal text-mist">
+                    <span>{result.shootout[0]}</span>פנ׳<span>{result.shootout[1]}</span>
+                  </span>
+                )}
               </span>
             ) : (
               <span className="text-sm text-mist">נגד</span>

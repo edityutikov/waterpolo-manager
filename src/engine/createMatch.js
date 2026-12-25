@@ -1,21 +1,26 @@
-import { squadOf, userFixture } from '../world/generateWorld.js'
-import { autoLineup } from '../world/lineup.js'
-import { createRng, hashSeed } from '../world/rng.js'
+import { matchSeed } from '../world/advanceDay.js'
+import { isKnockout } from '../world/cups.js'
+import { autoLineup, matchSquad } from '../world/lineup.js'
+import { createRng } from '../world/rng.js'
+import { squadOf, userFixture } from '../world/squads.js'
 import { pickBaseTactics } from './coachAI.js'
 import { MatchEngine } from './matchEngine.js'
 
-// בונה את משחק המשתמש במחזור הנוכחי
+// בונה את משחק המשתמש במועד הנוכחי
 export function createUserMatch(career) {
   const fixture = userFixture(career)
-  const seed = hashSeed(career.seed, 'match', fixture.id)
+  const seed = matchSeed(career, fixture)
   const side = (clubId) => {
-    const players = squadOf(career, clubId)
+    const squad = squadOf(career, clubId)
     const mine = clubId === career.clubId
+    const lineup = mine ? career.lineup : autoLineup(squad)
+    const players = matchSquad(squad, lineup)
     return {
       club: career.clubs[clubId],
       players,
-      lineup: mine ? career.lineup : autoLineup(players),
+      lineup,
       tactics: mine ? career.tactics : pickBaseTactics(players, createRng(seed ^ 0x1234)),
+      ...(mine && { powerplay: career.training.powerplay, cohesion: career.training.cohesion }),
     }
   }
   return new MatchEngine({
@@ -23,5 +28,6 @@ export function createUserMatch(career) {
     away: side(fixture.away),
     seed,
     userTeam: fixture.home === career.clubId ? 0 : 1,
+    knockout: isKnockout(fixture),
   })
 }
