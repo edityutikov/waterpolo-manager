@@ -5,6 +5,7 @@ import { useGame } from '../../state/useGame.js'
 import { SEASON_DAYS, seasonLabel } from '../../world/calendar.js'
 import { Button } from '../components/bits.jsx'
 import ClubBadge from '../components/ClubBadge.jsx'
+import FullscreenButton from '../components/FullscreenButton.jsx'
 import MuteButton from '../components/MuteButton.jsx'
 import Sheet from '../components/Sheet.jsx'
 import { formatStamp } from '../format.js'
@@ -51,7 +52,10 @@ export default function StartScreen({ onNew }) {
         </h1>
         <div className="lane-rope my-5" />
         <p className="text-mist">אתה על שפת הבריכה. בחר קבוצה, הרכב וטקטיקה, ונהל את המשחק בזמן אמת.</p>
-        <MuteButton className="absolute right-0 bottom-3 grid size-11 place-items-center rounded-xl bg-surface" />
+        <div className="absolute right-0 bottom-3 flex gap-2">
+          <MuteButton className="grid size-11 place-items-center rounded-xl bg-surface" />
+          <FullscreenButton className="grid size-11 place-items-center rounded-xl bg-surface" />
+        </div>
       </div>
 
       <div className="scroll-thin flex min-h-0 flex-col overflow-y-auto py-3 *:shrink-0 before:m-auto after:m-auto">
