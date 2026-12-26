@@ -4,8 +4,8 @@ export const POOL = { W: 20, L: 25, GOAL_W: 3 }
 export const RULES = {
   QUARTERS: 4,
   QUARTER_SECONDS: 8 * 60,
-  SHOT_CLOCK: 30,
-  SHOT_CLOCK_SECOND: 20, // ריבאונד התקפי או הרחקה: לפחות 20 (לא מקצר שעון גבוה יותר)
+  SHOT_CLOCK: 28,
+  SHOT_CLOCK_SECOND: 18, // ריבאונד התקפי או הרחקה: לפחות 18 (לא מקצר שעון גבוה יותר)
   EXCLUSION_SECONDS: 20,
   MAX_FOULS: 3,
   TIMEOUTS: 2,

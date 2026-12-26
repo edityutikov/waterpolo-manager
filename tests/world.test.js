@@ -25,10 +25,10 @@ test('8 ליגות, 64 קבוצות: 10 בישראל, 6 במונטנגרו, 8 ב
   assert.equal(CLUBS.find((c) => c.name === 'פרו רקו').prestige, 97)
   for (const c of CLUBS) {
     const squad = squadOf(base, c.id)
-    assert.equal(squad.length, 13)
+    assert.equal(squad.length, 17)
     assert.equal(squad.filter((p) => p.position === 'GK').length, 2)
-    assert.equal(new Set(squad.map((p) => p.number)).size, 13)
-    assert.equal(new Set(squad.map((p) => p.name)).size, 13)
+    assert.equal(new Set(squad.map((p) => p.number)).size, 17)
+    assert.equal(new Set(squad.map((p) => p.name)).size, 17)
     for (const p of squad) assert.ok(p.age >= 17 && p.age <= 36 && p.potential >= p.overall && p.overall <= 99)
   }
 })
@@ -64,10 +64,14 @@ test('לוח עונה: 18 סופי שבוע, 4 מועדי גביע ו-6 אירו
   assert.equal(eventDate(2027, 0).getUTCDay(), 6)
 })
 
-test('הרכב: 13 רשומים, שוער מתחלף רק עם שוער', () => {
+test('הרכב: 15 רשומים (7 במים ו-8 בספסל עם שוער מחליף אחד), שוער מתחלף רק עם שוער', () => {
   const squad = squadOf(base, 'isr-1')
   assert.ok(isValidLineup(base.lineup, squad))
-  assert.equal(lineupIds(base.lineup).length, 13)
+  assert.equal(lineupIds(base.lineup).length, 15)
+  assert.equal(base.lineup.bench.length, 8)
+  assert.equal(base.lineup.bench.filter((id) => base.players[id].position === 'GK').length, 1)
+  const outside = squad.find((p) => !lineupIds(base.lineup).includes(p.id))
+  assert.ok(lineupIds(swapPlayers(base.lineup, base.lineup.starters.CF, outside.id, squad)).includes(outside.id))
   const { starters, bench } = base.lineup
   const benchField = bench.find((id) => base.players[id].position !== 'GK')
   const benchKeeper = bench.find((id) => base.players[id].position === 'GK')
@@ -112,9 +116,11 @@ test('שמירה, טעינה, גרסה קודמת וקובץ פגום', () => {
   assert.deepEqual(listSaves(store).map((s) => Boolean(s.empty)), [true, false, true])
   store.setItem('waterpolo-manager:save:3', '{"career":{}}')
   assert.equal(listSaves(store)[2].broken, true)
-  store.setItem('waterpolo-manager:save:1', '{"career":{"version":1}}')
-  assert.equal(listSaves(store)[0].old, true)
-  assert.throws(() => loadCareer(1, store), /גרסה אחרת/)
+  for (const version of [1, 2]) {
+    store.setItem('waterpolo-manager:save:1', JSON.stringify({ career: { version } }))
+    assert.equal(listSaves(store)[0].old, true)
+    assert.throws(() => loadCareer(1, store), /גרסה אחרת/)
+  }
 
   const corrupt = (fn) => {
     const c = structuredClone(base)
@@ -140,6 +146,11 @@ test('שמירה, טעינה, גרסה קודמת וקובץ פגום', () => {
     (c) => (c.seeds.isr[0] = 'hun-1'),
     (c) => delete c.youth,
     (c) => c.history.push({}),
+    (c) => (c.finance.wageCap = -1),
+    (c) => delete c.market.pending,
+    (c) => c.market.pending.push({ playerId: 'hun-1-p2', from: 'hun-1', to: 'hun-2', fee: 100 }),
+    (c) => c.market.pending.push({ playerId: 'x', from: 'isr-1', to: 'hun-2', fee: 100 }),
+    (c) => Object.values(c.players).forEach((p) => p.clubId === 'isr-2' && (p.nationality = 'hun')),
   ])
     assert.throws(corrupt(fn), String(fn))
 })

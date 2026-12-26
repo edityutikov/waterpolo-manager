@@ -7,10 +7,11 @@ import { leaguePrize, pay, prizeUnit } from './finance.js'
 import { openSeason } from './generateWorld.js'
 import { notify } from './inbox.js'
 import { repairLineup } from './lineup.js'
-import { createProspect, emptySeason, priceOf, withAttrs } from './players.js'
+import { FIELD_TEMPLATE, createProspect, emptySeason, priceOf, withAttrs } from './players.js'
 import { clamp, createRng, hashSeed } from './rng.js'
-import { MIN_FIELD, MIN_KEEPERS, leagueClubIds, squadOf } from './squads.js'
+import { MIN_FIELD, MIN_KEEPERS, SQUAD_SIZE, leagueClubIds, squadOf } from './squads.js'
 import { computeStandings, topScorers } from './standings.js'
+import { collectSales, movePlayers } from './transfers.js'
 
 export const isSeasonOver = (career) => career.day >= SEASON_DAYS
 
@@ -77,7 +78,7 @@ export function agePlayer(p, rng) {
   }
 }
 
-const TEMPLATE = ['GK', 'GK', 'CF', 'CF', 'CB', 'CB', 'LW', 'LW', 'RW', 'RW', 'LD', 'RD']
+const TEMPLATE = ['GK', 'GK', ...FIELD_TEMPLATE]
 const worth = (p) => p.overall * 0.7 + p.potential * 0.3
 
 // מה חסר לסגל כדי להיות חוקי ומאוזן. אצל המשתמש משלימים רק עד המינימום.
@@ -86,37 +87,47 @@ function missingPositions(squad, isUser) {
   const need = {}
   for (const pos of TEMPLATE) need[pos] = (need[pos] ?? 0) + 1
   const missing = Object.entries(need).flatMap(([pos, n]) => Array(Math.max(0, n - count(pos))).fill(pos))
-  if (!isUser) return squad.length + missing.length < MIN_KEEPERS + MIN_FIELD ? [...missing, 'LD'] : missing
+  if (!isUser) return missing
   const keepers = Array(Math.max(0, MIN_KEEPERS - count('GK'))).fill('GK')
   const short = MIN_FIELD - (squad.length - count('GK'))
   const field = [...missing.filter((pos) => pos !== 'GK'), 'LD', ...Array(MIN_FIELD).fill('RD')]
   return [...keepers, ...field.slice(0, Math.max(0, short))]
 }
 
-// סגל מחשב חוזר ל-13: הטובים בכל עמדה נשארים
-function trim(squad) {
-  const pool = [...squad].sort((a, b) => worth(b) - worth(a))
-  const keep = []
-  for (const pos of TEMPLATE) keep.push(...pool.splice(pool.findIndex((p) => p.position === pos), 1))
-  keep.push(pool.find((p) => p.position !== 'GK'))
+// סגל מחשב חוזר ל-17: מי שהגיע בעסקה ממתינה נשאר, ובשאר המקומות הטובים בכל עמדה
+function trim(squad, arrived) {
+  const keep = squad.filter((p) => arrived.has(p.id))
+  const covered = keep.map((p) => p.position)
+  const pool = squad.filter((p) => !arrived.has(p.id)).sort((a, b) => worth(b) - worth(a))
+  for (const pos of TEMPLATE) {
+    const taken = covered.indexOf(pos)
+    if (taken >= 0) covered.splice(taken, 1)
+    else keep.push(...pool.splice(pool.findIndex((p) => p.position === pos), 1))
+  }
   return new Set(keep.map((p) => p.id))
 }
 
-export function renewSquads(career, rng) {
+function ageSquads(career, rng) {
   const players = {}
   const retired = []
   for (const p of Object.values(career.players)) {
     if (rng.chance(retireChance(p.age + 1, p.overall))) retired.push(p)
     else players[p.id] = agePlayer(p, rng)
   }
+  return { players, retired }
+}
+
+// אחרי פרישות והעברות: כל סגל חוזר להיות מלא וחוקי. הצעירים שמצטרפים תמיד מקומיים.
+function fillSquads(career, aged, arrived, rng) {
+  const players = { ...aged }
   let { nextId } = career
   const joined = []
   for (const club of Object.values(career.clubs)) {
     const isUser = club.id === career.clubId
     const squad = squadOf({ players }, club.id)
     // קבוצות מחשב מרעננות את הסגל: השחקן החלש ביותר מפנה מקום לצעיר מבטיח
-    if (!isUser && squad.length >= MIN_KEEPERS + MIN_FIELD) {
-      const weakest = squad.filter((p) => p.position !== 'GK' && p.age >= 24).sort((a, b) => worth(a) - worth(b))[0]
+    if (!isUser && squad.length >= SQUAD_SIZE) {
+      const weakest = squad.filter((p) => p.position !== 'GK' && p.age >= 24 && !arrived.has(p.id)).sort((a, b) => worth(a) - worth(b))[0]
       if (weakest) {
         delete players[weakest.id]
         squad.splice(squad.indexOf(weakest), 1)
@@ -129,12 +140,12 @@ export function renewSquads(career, rng) {
       squad.push(p)
       if (isUser) joined.push(p)
     }
-    if (!isUser && squad.length > MIN_KEEPERS + MIN_FIELD) {
-      const keep = trim(squad)
+    if (!isUser && squad.length > SQUAD_SIZE) {
+      const keep = trim(squad, arrived)
       for (const p of squad) if (!keep.has(p.id)) delete players[p.id]
     }
   }
-  return { players, nextId, retired, joined }
+  return { players, nextId, joined }
 }
 
 // יוקרה זזה עד 2 נקודות לפי המיקום מול הציפיות, ותואר אירופי מוסיף
@@ -159,18 +170,26 @@ export function startNextSeason(career) {
   if (!isSeasonOver(career)) return career
   const rng = createRng(hashSeed(career.seed, career.year, 'rollover'))
   const tables = Object.fromEntries(LEAGUES.map((l) => [l.id, leagueTable(career, l.id)]))
-  const { players, nextId, retired, joined } = renewSquads(career, rng)
+  const { players: aged, retired } = ageSquads(career, rng)
+  // העברות ממתינות: מתבטלות ומוחזר הכסף אם השחקן פרש, ואחרת מתבצעות לפני השלמת הסגלים
+  const done = career.market.pending.filter((d) => aged[d.playerId])
+  const cancelled = career.market.pending.filter((d) => !aged[d.playerId])
+  let base = career
+  for (const d of cancelled) base = pay(base, d.to, 'buy', d.fee, career.players[d.playerId].name)
+  const { players, nextId, joined } = fillSquads(base, movePlayers(aged, done), new Set(done.map((d) => d.playerId)), rng)
   const mine = (list) => list.filter((p) => p.clubId === career.clubId)
   let next = openSeason({
-    ...career,
+    ...base,
     year: career.year + 1,
-    clubs: renewClubs(career, tables),
+    clubs: renewClubs(base, tables),
     players,
     nextId,
     seeds: Object.fromEntries(Object.entries(tables).map(([id, t]) => [id, t.map((r) => r.clubId)])),
     training: { ...career.training, powerplay: (career.training.powerplay + 50) / 2, cohesion: (career.training.cohesion + 50) / 2 },
-    market: { listed: career.market.listed.filter((id) => players[id]?.clubId === career.clubId), offers: [], talks: {} },
+    market: { listed: career.market.listed.filter((id) => players[id]?.clubId === career.clubId), offers: [], talks: {}, pending: [] },
   })
+  next = collectSales(next, done)
+  for (const d of cancelled) next = notify(next, 'transfer', `העסקה על ${career.players[d.playerId].name} בוטלה כי הוא פרש. דמי ההעברה הוחזרו.`)
   next.lineup = repairLineup(career.lineup, squadOf(next, career.clubId))
   for (const p of mine(retired)) next = notify(next, 'retire', `${p.name} פרש ממשחק בגיל ${p.age + 1}.`)
   for (const p of joined) next = notify(next, 'youth', `${p.name}, בן ${p.age}, צורף להשלמת הסגל.`)

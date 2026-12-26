@@ -5,6 +5,7 @@ import { useGame } from '../../state/useGame.js'
 import { average, formatMoney } from '../format.js'
 import { FlagStripe, StaminaBar } from './bits.jsx'
 import PlayerAvatar from './PlayerAvatar.jsx'
+import { ForeignTag, MoveTag } from './transferBits.jsx'
 
 const Fact = ({ label, children }) => (
   <div>
@@ -28,7 +29,11 @@ export default function PlayerCard({ player: p, children }) {
             <FlagStripe colors={nation.flag} />
             {nation.country}, גיל {p.age}
           </p>
-          <p className="text-sm font-semibold">{POSITION_LABELS[p.position]}</p>
+          <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">
+            {POSITION_LABELS[p.position]}
+            <ForeignTag player={p} />
+            <MoveTag playerId={p.id} />
+          </p>
         </div>
         <p className="num rounded-xl bg-deep px-3 py-1 text-3xl font-black text-buoy" aria-label={`דירוג כללי ${p.overall}`}>
           {p.overall}

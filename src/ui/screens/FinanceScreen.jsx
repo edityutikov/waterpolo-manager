@@ -1,8 +1,8 @@
 import { LEDGER_LABELS } from '../../data/labels.js'
 import { useGame } from '../../state/useGame.js'
-import { totalsByType, wageBill, weeklySponsor } from '../../world/finance.js'
+import { WAGE_RATE, committedWages, spendable, totalsByType, wageBill, wageCapRange, weeklySponsor } from '../../world/finance.js'
 import { squadOf } from '../../world/squads.js'
-import { Card, Column, Columns, Page, SectionTitle } from '../components/bits.jsx'
+import { Card, Column, Columns, Meter, Page, SectionTitle } from '../components/bits.jsx'
 import { formatDay, formatMoney } from '../format.js'
 
 const Amount = ({ value, className = '' }) => (
@@ -10,22 +10,63 @@ const Amount = ({ value, className = '' }) => (
 )
 
 export default function FinanceScreen() {
-  const { career } = useGame()
-  const { opening, ledger } = career.finance
+  const { career, dispatch } = useGame()
+  const { opening, ledger, transferBudget, wageCap } = career.finance
   const club = career.clubs[career.clubId]
   const totals = totalsByType(ledger)
   const sponsor = weeklySponsor(club)
   const wages = wageBill(squadOf(career, club.id))
+  const committed = committedWages(career)
+  const available = spendable(career)
+  const range = wageCapRange(career)
 
   return (
     <Page title="כספים">
       <Columns>
         <Column>
           <Card>
-            <p className="text-mist">בקופה</p>
+            <p className="text-mist">קופה כללית (יתרת המועדון)</p>
             <p className={`num text-3xl leading-tight font-black ${club.budget < 0 ? 'text-rope' : 'text-buoy'}`}>{formatMoney(club.budget)}</p>
             {club.budget < 0 && <p className="mt-2 text-rope">הקופה במינוס. אי אפשר לקנות שחקנים עד שהיא תחזור לפלוס.</p>}
             <p className="num mt-1 text-sm text-mist">בפתיחת העונה: {formatMoney(opening)}</p>
+          </Card>
+
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <Card>
+              <p className="text-sm text-mist">תקציב העברות</p>
+              <p className="num text-xl leading-tight font-black">{formatMoney(transferBudget)}</p>
+              {available < transferBudget && <p className="num text-xs text-buoy">זמין עכשיו לפי הקופה: {formatMoney(available)}</p>}
+            </Card>
+            <Card>
+              <p className="text-sm text-mist">תקציב משכורות (לשבוע)</p>
+              <p className="num text-xl leading-tight font-black">{formatMoney(wages)}</p>
+              <p className="num text-xs text-mist">מתוך תקרה של {formatMoney(wageCap)}</p>
+              <Meter value={(100 * committed) / Math.max(1, wageCap)} tone={committed > wageCap ? 'bg-rope' : 'bg-aqua'} className="mt-1" />
+              {committed !== wages && <p className="num mt-1 text-xs text-mist">אחרי ההעברות הממתינות: {formatMoney(committed)}</p>}
+            </Card>
+          </div>
+
+          <SectionTitle>המרה בין התקציבים</SectionTitle>
+          <Card>
+            <label htmlFor="wage-cap" className="flex justify-between gap-2 text-sm">
+              <span className="num">להעברות: {formatMoney(transferBudget)}</span>
+              <span className="num">תקרת שכר: {formatMoney(wageCap)}</span>
+            </label>
+            {/* RTL: גרירה שמאלה מגדילה את תקרת השכר, לכיוון הכיתוב שלה */}
+            <input
+              id="wage-cap"
+              type="range"
+              min={range.min}
+              max={range.max}
+              step={10}
+              value={wageCap}
+              disabled={range.min >= range.max}
+              onChange={(e) => dispatch({ type: 'SET_WAGE_CAP', wageCap: Number(e.target.value) })}
+              className="mt-2 h-11 w-full accent-buoy disabled:opacity-45"
+            />
+            <p className="num text-xs text-mist">
+              1 לשבוע בתקרה שווה {WAGE_RATE} בתקציב ההעברות (שכר של עונה). אי אפשר לרדת מתחת לשכר שכבר התחייבת אליו, ולא לעבור את מה שהקופה מכסה.
+            </p>
           </Card>
 
           <SectionTitle>בכל שבוע</SectionTitle>

@@ -30,6 +30,26 @@ export const dayOfStage = (type, stage) => CALENDAR.findIndex((e) => e.type === 
 // ליגות קצרות נפרסות על פני כל העונה, והמחזור האחרון תמיד בסוף השבוע האחרון
 export const leagueDay = (round, rounds) => dayOfWeek(Math.round((round * (LEAGUE_WEEKS - 1)) / (rounds - 1)))
 
+// חלונות העברות לפי סופי שבוע (0 = הראשון): 1-3 בפתיחת העונה ו-9-11 באמצעה.
+// מועד אמצע שבוע שייך לסוף השבוע שלפניו.
+export const TRANSFER_WINDOWS = [[0, 2], [8, 10]]
+
+const windowAt = (day) =>
+  day < SEASON_DAYS ? TRANSFER_WINDOWS.find(([from, to]) => CALENDAR[day].week >= from && CALENDAR[day].week <= to) : undefined
+
+export const isWindowOpen = (day) => Boolean(windowAt(day))
+
+// פתוח: כמה סופי שבוע נשארו, כולל הנוכחי. סגור: באיזה מועד ייפתח (null = בעונה הבאה).
+export function windowStatus(day) {
+  const current = windowAt(day)
+  if (current) {
+    const weekends = CALENDAR.filter((e, i) => i >= day && e.type === 'league' && e.week <= current[1]).length
+    return { open: true, weekends }
+  }
+  const next = day < SEASON_DAYS && TRANSFER_WINDOWS.find(([from]) => from > CALENDAR[day].week)
+  return { open: false, opensDay: next ? dayOfWeek(next[0]) : null }
+}
+
 export const restDays = (day) => (day + 1 < SEASON_DAYS ? CALENDAR[day + 1].offset - CALENDAR[day].offset : 7)
 
 // העונה נפתחת בשבת הראשונה מ-8 באוקטובר

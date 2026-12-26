@@ -1,20 +1,20 @@
 import { FIELD_SLOTS, SLOTS, positionFit } from '../data/positions.js'
 
 const readiness = (p) => 0.75 + 0.25 * Math.min(1, p.stamina / 80)
-const BENCH_FIELD = 5
+const BENCH_FIELD = 7 // בספסל: 7 שחקני שדה ושוער מחליף אחד
 
 export const slotScore = (player, slot) => player.overall * positionFit(player.position, slot) * readiness(player)
 const ownScore = (p) => slotScore(p, p.position)
 const isKeeper = (p) => p.position === 'GK'
 export const lineupIds = (lineup) => [...SLOTS.map((s) => lineup.starters[s]), ...lineup.bench]
 
-// 13 הרשומים למשחק מתוך הסגל
+// 15 הרשומים למשחק מתוך הסגל
 export function matchSquad(players, lineup) {
   const ids = new Set(lineupIds(lineup))
   return players.filter((p) => ids.has(p.id))
 }
 
-// הרכב: { starters: {GK: id, CF: id, ...}, bench: [שוער מחליף ו-5 שחקני שדה] }
+// הרכב: { starters: {GK: id, CF: id, ...}, bench: [7 שחקני שדה ושוער מחליף] }
 // keep: שיבוצים קיימים שנשמרים, והשאר מושלם מהטובים שנותרו
 export function autoLineup(players, keep = { starters: {}, bench: [] }) {
   const byId = new Map(players.map((p) => [p.id, p]))
@@ -57,7 +57,7 @@ export function isValidLineup(lineup, players) {
   return SLOTS.every((s) => positionFit(byId.get(lineup.starters[s]).position, s) > 0)
 }
 
-// החלפת מקומות בין שני שחקנים, כולל מי שמחוץ ל-13. מחזיר null אם ההחלפה לא חוקית או לא משנה דבר.
+// החלפת מקומות בין שני שחקנים, כולל מי שמחוץ לטופס המשחק. מחזיר null אם ההחלפה לא חוקית או לא משנה דבר.
 export function swapPlayers(lineup, idA, idB, players) {
   const current = lineupIds(lineup)
   if (!current.includes(idA) && !current.includes(idB)) return null

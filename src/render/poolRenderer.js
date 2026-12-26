@@ -3,6 +3,7 @@ import { drawActors } from './actorsRenderer.js'
 import { createCausticsTile } from './caustics.js'
 import { createEffects } from './effects.js'
 import { createProjection } from './projection.js'
+import { createReferees } from './referees.js'
 
 const GOAL_LEFT = (POOL.W - POOL.GOAL_W) / 2
 const GOAL_DEPTH = 1.1
@@ -14,6 +15,7 @@ export function createPoolRenderer(canvas) {
   const ctx = canvas.getContext('2d')
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const effects = createEffects(still)
+  const referees = createReferees(still)
   const light = [0.6, 23].map((t) => ctx.createPattern(createCausticsTile(t), 'repeat'))
   let view = null
   let dpr = 1
@@ -44,10 +46,12 @@ export function createPoolRenderer(canvas) {
     drawWater(ctx, view, light, still ? 0 : now)
     drawLines(ctx, view, still ? 0 : now)
     drawExclusionZones(ctx, view, engine, still ? 0 : now)
+    referees.update(engine, fx, now)
     effects.consume(fx, now)
     effects.drawUnder(ctx, view, now)
     drawActors(ctx, view, engine, alpha, still ? 0 : now)
     for (const y of [0, POOL.L]) drawGoal(ctx, view, y, effects.netShake(y, now))
+    referees.draw(ctx, view)
     effects.drawOver(ctx, view, now)
   }
 

@@ -1,6 +1,7 @@
 import { NAME_POOLS } from '../data/namePools.js'
 import { ATTRS, overallOf } from '../data/positions.js'
 import { clamp } from './rng.js'
+import { foreignCap, isForeign } from './squads.js'
 
 const BIAS = {
   GK: { swim: -14, shoot: -32, def: 5, pass: -2, str: 2 },
@@ -13,6 +14,10 @@ const BIAS = {
 }
 
 const NATIONS = Object.keys(NAME_POOLS)
+
+// 15 שחקני השדה בסגל חדש. 6 הראשונים הם הפותחים.
+const EACH = ['CF', 'CB', 'LW', 'RW', 'LD', 'RD']
+export const FIELD_TEMPLATE = [...EACH, ...EACH, 'CB', 'LD', 'RD']
 const roundTo = (v, step) => Math.round(v / step) * step
 
 // רמת השחקן הממוצעת במועדון לפי היוקרה שלו
@@ -29,8 +34,8 @@ export function priceOf({ overall, potential, age }) {
   }
 }
 
-function pickName(rng, club, used) {
-  const foreign = rng.chance(0.06 + club.prestige / 700)
+function pickName(rng, club, used, local) {
+  const foreign = !local && rng.chance(0.06 + club.prestige / 700)
   const nationality = foreign ? rng.pick(NATIONS.filter((n) => n !== club.leagueId)) : club.leagueId
   const pool = NAME_POOLS[nationality]
   let name
@@ -40,9 +45,9 @@ function pickName(rng, club, used) {
   return { name, nationality }
 }
 
-// base = רמה כללית רצויה. growth = כמה נקודות פוטנציאל מעל הדירוג הנוכחי.
-export function createPlayer(rng, { id, club, position, number, age, base, growth, used }) {
-  const { name, nationality } = pickName(rng, club, used)
+// base = רמה כללית רצויה. growth = כמה נקודות פוטנציאל מעל הדירוג הנוכחי. local = בלי זרים.
+export function createPlayer(rng, { id, club, position, number, age, base, growth, used, local = false }) {
+  const { name, nationality } = pickName(rng, club, used, local)
   const attrs = {}
   for (const key of ATTRS) attrs[key] = Math.round(clamp(base + BIAS[position][key] + rng.gauss() * 4, 8, 99))
   const overall = overallOf(attrs, position)
@@ -68,13 +73,12 @@ export function createPlayer(rng, { id, club, position, number, age, base, growt
 }
 
 export function generateRoster(club, rng) {
-  const extra = rng.chance(0.5) ? 'LD' : 'RD'
-  const field = ['CF', 'CB', 'LW', 'RW', 'LD', 'RD', 'CF', 'CB', 'LW', 'RW', extra]
   const used = new Set()
+  let foreigners = 0
   const make = (position, number, depth) => {
     const age = Math.round(clamp(25.5 + rng.gauss() * 4.8, 17, 36))
     const youth = age < 22 ? (22 - age) * 1.6 : 0
-    return createPlayer(rng, {
+    const player = createPlayer(rng, {
       id: `${club.id}-p${number}`,
       club,
       position,
@@ -83,10 +87,14 @@ export function generateRoster(club, rng) {
       base: levelOf(club.prestige) + rng.gauss() * 3.5 + (depth === 0 ? 3 : -3) - youth,
       growth: age < 28 ? (28 - age) * rng.range(0.4, 1.7) : 0,
       used,
+      local: foreigners >= foreignCap(club), // המכסה מלאה: מכאן רק מקומיים
     })
+    if (isForeign(player, club)) foreigners++
+    return player
   }
-  // כמו בכדורמים: כובעים 1 ו-13 לשוערים, 2-12 לשחקני שדה
-  return [make('GK', 1, 0), ...field.map((pos, i) => make(pos, i + 2, i < 6 ? 0 : 1)), make('GK', 13, 1)]
+  // כמו בכדורמים: כובעים 1 ו-13 לשוערים, 2-12 ו-14 ואילך לשחקני שדה
+  const field = FIELD_TEMPLATE.map((pos, i) => make(pos, i < 11 ? i + 2 : i + 3, i < 6 ? 0 : 1))
+  return [make('GK', 1, 0), ...field, make('GK', 13, 1)]
 }
 
 // מספר הכובע הפנוי הנמוך ביותר
@@ -109,6 +117,7 @@ export function createProspect(rng, { id, club, position, squad, age = rng.int(1
     base: levelOf(club.prestige) - 8 + (age - 19) * 1.5 + rng.gauss() * 3,
     growth: rng.range(4, 15),
     used: new Set(squad.map((p) => p.name)),
+    local: true,
   })
 }
 

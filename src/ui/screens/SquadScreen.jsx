@@ -5,10 +5,12 @@ import { SLOTS, positionFit } from '../../data/positions.js'
 import { useGame } from '../../state/useGame.js'
 import { lineupIds, swapPlayers } from '../../world/lineup.js'
 import { squadOf } from '../../world/squads.js'
+import { pendingDeal } from '../../world/transfers.js'
 import { Button, Column, Columns, Empty, Page, SectionTitle, Segmented, StaminaBar } from '../components/bits.jsx'
 import PlayerAvatar from '../components/PlayerAvatar.jsx'
 import PlayerCard from '../components/PlayerCard.jsx'
 import TacticsPicker from '../components/TacticsPicker.jsx'
+import { ForeignCount, ForeignTag, MoveTag } from '../components/transferBits.jsx'
 import { average } from '../format.js'
 
 // מיקום באחוזים על הבריכה לרוחב: תוקפים שמאלה, השער שלנו מימין. אותה כיווניות כמו במשחק החי.
@@ -26,8 +28,8 @@ export default function SquadScreen() {
   const { lineup } = career
   const registered = new Set(lineupIds(lineup))
   const groups = [
-    { title: 'ספסל', ids: lineup.bench },
-    { title: 'מחוץ ל-13', ids: squad.filter((p) => !registered.has(p.id)).sort((a, b) => b.overall - a.overall).map((p) => p.id) },
+    { title: `ספסל (${lineup.bench.length})`, ids: lineup.bench, bench: true },
+    { title: `מחוץ לטופס (${squad.length - registered.size})`, ids: squad.filter((p) => !registered.has(p.id)).sort((a, b) => b.overall - a.overall).map((p) => p.id) },
   ]
 
   const canSwap = (id) => selected && id !== selected && swapPlayers(lineup, selected, id, squad) !== null
@@ -94,10 +96,11 @@ export default function SquadScreen() {
                   style={{ left: `${SPOTS[slot][0]}%`, top: `${SPOTS[slot][1]}%` }}
                 >
                   <span
-                    className={`grid size-13 place-items-center rounded-full ${selected === p.id ? 'ring-4 ring-buoy' : canSwap(p.id) ? 'ring-3 ring-buoy' : ''}`}
+                    className={`relative grid size-13 place-items-center rounded-full ${selected === p.id ? 'ring-4 ring-buoy' : canSwap(p.id) ? 'ring-3 ring-buoy' : ''}`}
                     style={{ background: `conic-gradient(${ring(p.stamina)} ${p.stamina}%, #0a3247 0)` }}
                   >
                     <PlayerAvatar player={p} colors={colors} size={46} />
+                    {pendingDeal(career, p.id) && <span className="absolute -start-3 top-0 rounded bg-rope px-1 text-xs font-bold text-deep">עוזב</span>}
                   </span>
                   <span className="-mt-1.5 max-w-full rounded-md bg-deep/85 px-1.5 py-0.5 text-center leading-tight">
                     <span className="block truncate text-xs font-semibold">{p.name.split(' ').slice(1).join(' ')}</span>
@@ -124,18 +127,32 @@ export default function SquadScreen() {
               { id: 'tactics', name: 'טקטיקה' },
             ]}
           />
+          <p className="flex flex-wrap items-center gap-x-3 text-sm text-mist">
+            <span className="num">
+              בטופס המשחק: <b className="text-foam">{`\u2066${registered.size}/${squad.length}\u2069`}</b>
+            </span>
+            <ForeignCount />
+          </p>
           <Column key={view} className="flex-1">
             {view === 'tactics' && <TacticsPicker tactics={career.tactics} onChange={(patch) => dispatch({ type: 'SET_TACTICS', patch })} />}
             {view === 'card' && (shownId && career.players[shownId] ? <PlayerCard player={career.players[shownId]} /> : <Empty>לחץ על שחקן בבריכה או בספסל כדי לראות את הכרטיס שלו</Empty>)}
             {view === 'bench' &&
               groups
                 .filter((g) => g.ids.length > 0)
-                .map(({ title, ids }) => (
+                .map(({ title, ids, bench }) => (
                   <section key={title} className="mb-3">
                     <SectionTitle>{title}</SectionTitle>
                     <ul className="space-y-1.5">
                       {ids.map((id) => (
-                        <BenchRow key={id} player={career.players[id]} colors={colors} selected={selected === id} open={canSwap(id)} onClick={() => tap(id)} />
+                        <BenchRow
+                          key={id}
+                          player={career.players[id]}
+                          role={bench && career.players[id].position === 'GK' ? 'שוער מחליף' : null}
+                          colors={colors}
+                          selected={selected === id}
+                          open={canSwap(id)}
+                          onClick={() => tap(id)}
+                        />
                       ))}
                     </ul>
                   </section>
@@ -147,7 +164,7 @@ export default function SquadScreen() {
   )
 }
 
-function BenchRow({ player: p, colors, selected, open, onClick }) {
+function BenchRow({ player: p, role, colors, selected, open, onClick }) {
   const form = average(p.ratings)
   return (
     <li>
@@ -159,9 +176,13 @@ function BenchRow({ player: p, colors, selected, open, onClick }) {
       >
         <PlayerAvatar player={p} colors={colors} size={40} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate leading-tight font-bold">{p.name}</span>
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate leading-tight font-bold">{p.name}</span>
+            <ForeignTag player={p} />
+            <MoveTag playerId={p.id} />
+          </span>
           <span className="num block truncate text-xs text-mist">
-            {POSITION_LABELS[p.position]}, גיל {p.age}
+            {role ?? POSITION_LABELS[p.position]}, גיל {p.age}
             {form && `, יכולת ${form.toFixed(1)}`}
           </span>
         </span>

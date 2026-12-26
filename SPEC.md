@@ -218,3 +218,45 @@ Phase 3 is implemented. This section overrides the earlier ones where they diffe
 - A new version waits for the user's approval and is never offered during a match, because a match in progress is not saved.
 - `base: './'` keeps every path relative, so the build works under a GitHub Pages sub-path. `.github/workflows/deploy.yml` builds and publishes `dist` on every push to `master`.
 - iPhone does not support an orientation lock, so there the rotate screen is the solution. An app installed on iPhone keeps its saves apart from Safari; use export and import to move a career.
+
+## 9. Rules Update - Status and Decisions (built 2026-12-26)
+
+This section overrides the earlier ones where they differ.
+
+### Shot clock
+- 28 seconds. An offensive rebound or an exclusion raises it to at least 18 and never shortens a higher clock. An exclusion still lasts 20 seconds.
+- Measured over 400 matches: 11.8 goals and 8.2 steals per team per match, inside the targets of section 7.
+
+### Squads and match sheet
+- A generated squad has 17 players: 2 goalkeepers and 15 field players. A squad may hold up to 20 and never less than 2 goalkeepers and 13 field players.
+- 15 are registered for a match: 7 in the water and 8 on the bench, exactly one of them a reserve goalkeeper. The rest stay outside the match sheet.
+- AI squads stay at 17 (they may reach 19 by buying from the user and are trimmed at rollover). Sponsorship and prizes are derived from the wage level of 17 players.
+
+### Foreign players
+- A foreigner is a player whose nationality differs from the club's league. Cap for the whole squad: Israel and Greece 2; Italy, Croatia and Montenegro 3; Hungary, Spain and Serbia 4.
+- Generation stops creating foreigners once a club is at its cap. Youth candidates and the prospects that fill squads are always local.
+- A deal is checked against the squad as it will be after all pending transfers, for AI buyers too.
+
+### Transfer windows and pending transfers
+- Open on weekends 1-3 and 9-11, including the midweek date that follows each of them.
+- Talks and deals go on all season. In a window the player moves at once. Otherwise the deal is pending and happens when the next window opens (weekend 9, or the next season).
+- The buyer pays when the deal is agreed. The seller is paid when the player leaves.
+- A player with a pending deal cannot be bought, listed or sold again, and a deal cannot be cancelled by the user.
+- Squad size, wage cap and foreign cap include pending deals. Squad size is checked on the current squad as well (youth promotion).
+- At rollover: retirements first, then pending deals, then squad filling. A deal for a player who retired is cancelled and the fee is refunded. Arrivals are never cut in that rollover.
+- Youth promotion is immediate all season. It is limited by squad size and the two promotions a season, not by the wage cap.
+
+### Three budgets (user club only; AI clubs keep a single cash balance)
+- **Club cash:** the real balance. All income goes in, weekly wages and transfer fees go out.
+- **Transfer budget:** a purchase takes the fee from both the transfer budget and the cash. A sale returns 100% of the fee to both. An offer is limited by the lower of the two.
+- **Wage cap (weekly):** the wages of the squad after pending deals must fit in it for a new signing.
+- **Conversion slider:** 1 a week of wage cap equals 18 of transfer budget (the weekly wages of one season). The cap cannot go below committed wages, the transfer budget cannot be raised above the cash, and the cap cannot be raised beyond what the cash covers for a season.
+- **Each season opens with:** transfer budget = 60% of cash; wage cap = current wages + the lower of 25% of wages or 25% of cash divided by 18. With negative cash the transfer budget is 0 and the cap equals the wages.
+
+### Referees
+- `src/render/referees.js`, drawing only: two referees in white on the far and near deck. One leads the play and one trails, and they swap with the direction of attack.
+- On a foul, exclusion, penalty or goal (and any other whistle) the nearer one stops for a moment and raises a hand. The engine now emits a silent `foul` effect for an ordinary foul.
+- The deck margin on the far side grew from 1.9 m to 2.8 m to fit the referee.
+
+### Saves
+- `SAVE_VERSION` is 3. Older saves are not opened or migrated. They stay listed as a previous version and can be exported or deleted.

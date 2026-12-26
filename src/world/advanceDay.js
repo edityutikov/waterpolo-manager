@@ -6,7 +6,7 @@ import { clamp, createRng, hashSeed } from './rng.js'
 import { closeSeason } from './seasonEnd.js'
 import { squadOf, userFixture } from './squads.js'
 import { trainWeek } from './training.js'
-import { weeklyOffers } from './transfers.js'
+import { executeTransfers, weeklyOffers } from './transfers.js'
 
 export const matchSeed = (career, fixture) => hashSeed(career.seed, career.year, 'match', fixture.id)
 
@@ -91,5 +91,6 @@ export function advanceDay(career, userResult) {
   next = CALENDAR[career.day].type === 'league' ? settleWeek(next) : settleCups(next)
   next = rest(next)
   if (career.day === SEASON_DAYS - 1) next = closeSeason(next)
-  return { ...next, day: career.day + 1 }
+  // אם המועד הבא פותח חלון העברות, העסקאות הממתינות מתבצעות לפני המשחק
+  return executeTransfers({ ...next, day: career.day + 1 })
 }

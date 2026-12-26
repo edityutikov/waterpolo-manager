@@ -81,14 +81,17 @@ function defenderAction(m, h, near, d, side) {
     return true
   }
   // עבירה רגילה: זריקה חופשית, הכדור מוגן לרגע
-  if (rng.chance(0.1 * intensity.foul)) m.ball.protectedUntil = m.time + 1.6
+  if (rng.chance(0.1 * intensity.foul)) {
+    m.ball.protectedUntil = m.time + 1.6
+    m.addFx('foul', def.x, def.y) // לסימון של השופט. בלי צליל ובלי אפקט מים
+  }
   return false
 }
 
 function shootThreshold(m, h, dist) {
   const sc = Math.min(m.shotClock, m.clock)
   const tactic = ATTACK[m.teams[h.team].tactics.attack]
-  let t = sc > 20 ? 0.44 : sc > 12 ? 0.33 : sc > 6 ? 0.21 : sc > 2.6 ? 0.13 : 0
+  let t = sc > RULES.SHOT_CLOCK_SECOND ? 0.44 : sc > 12 ? 0.33 : sc > 6 ? 0.21 : sc > 2.6 ? 0.13 : 0
   if (dist > 5) t /= tactic.outside
   if (manAdvantage(m, h.team) > 0 && sc > 6) t += 0.07 // ביתרון מספרי מחפשים את הזריקה הנכונה
   return t

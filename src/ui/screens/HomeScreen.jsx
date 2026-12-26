@@ -11,7 +11,9 @@ import { computeStandings } from '../../world/standings.js'
 import { Button, Card, Column, Columns, FormDots, SectionTitle, StaminaBar } from '../components/bits.jsx'
 import ClubBadge from '../components/ClubBadge.jsx'
 import FixtureList from '../components/FixtureList.jsx'
+import PendingList from '../components/PendingList.jsx'
 import StandingsTable from '../components/StandingsTable.jsx'
+import { WindowStatus } from '../components/transferBits.jsx'
 import { average, formatDay, formatMoney } from '../format.js'
 
 export default function HomeScreen({ onPlay, onGo, onLeave }) {
@@ -75,6 +77,17 @@ export default function HomeScreen({ onPlay, onGo, onLeave }) {
               {offers === 1 ? 'הצעת רכש אחת מחכה לתשובה' : `${offers} הצעות רכש מחכות לתשובה`}
               <ChevronLeft size={20} aria-hidden="true" />
             </button>
+          )}
+
+          <button type="button" onClick={() => onGo('market')} className="mt-2 flex min-h-11 w-full items-center gap-2 rounded-2xl bg-surface px-3 text-start text-sm active:bg-raised">
+            <WindowStatus className="flex-1" />
+            <ChevronLeft size={16} aria-hidden="true" className="shrink-0 text-mist" />
+          </button>
+          {career.market.pending.length > 0 && (
+            <>
+              <SectionTitle>העברות ממתינות</SectionTitle>
+              <PendingList />
+            </>
           )}
 
           <div className="mt-2 grid grid-cols-2 gap-2">

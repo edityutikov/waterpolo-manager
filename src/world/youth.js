@@ -2,7 +2,7 @@ import { SLOTS } from '../data/positions.js'
 import { notify } from './inbox.js'
 import { createPlayer, freeNumber, levelOf } from './players.js'
 import { createRng, hashSeed } from './rng.js'
-import { SQUAD_MAX, squadOf } from './squads.js'
+import { SQUAD_MAX, futureSquadOf, squadOf } from './squads.js'
 
 export const YOUTH_CANDIDATES = 4
 export const YOUTH_PROMOTIONS = 2
@@ -24,6 +24,7 @@ export function createYouth(career) {
       base: levelOf(club.prestige) - 11 + rng.gauss() * 3,
       growth: rng.range(8, 24),
       used,
+      local: true,
     })
   })
   return { candidates, promoted: 0 }
@@ -32,7 +33,8 @@ export function createYouth(career) {
 // null = אפשר להעלות
 export function promoteBlock(career) {
   if (career.youth.promoted >= YOUTH_PROMOTIONS) return `כבר העלית ${YOUTH_PROMOTIONS} שחקנים העונה`
-  if (squadOf(career, career.clubId).length >= SQUAD_MAX) return `הסגל מלא (${SQUAD_MAX} שחקנים)`
+  const size = Math.max(squadOf(career, career.clubId).length, futureSquadOf(career, career.clubId).length)
+  if (size >= SQUAD_MAX) return `הסגל מלא (${SQUAD_MAX} שחקנים, כולל העברות ממתינות)`
   return null
 }
 

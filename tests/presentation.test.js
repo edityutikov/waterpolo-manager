@@ -8,6 +8,7 @@ import { CLUBS } from '../src/data/clubs.js'
 import { createUserMatch } from '../src/engine/createMatch.js'
 import { POOL } from '../src/engine/rules.js'
 import { createProjection } from '../src/render/projection.js'
+import { REFEREE_HEIGHT, SIGNAL_SECONDS, createReferees, refereeTargets } from '../src/render/referees.js'
 import { make } from './helpers.js'
 
 test('היטל הבריכה: הכול בתוך המסך, לרוחב, ובלי שיקוף', () => {
@@ -76,6 +77,7 @@ test('צלילי המשחק: משרוקית, צופר, תשואות והתזה',
   assert.deepEqual(names([{ type: 'shotClock' }]), ['horn'])
   assert.deepEqual(names([{ type: 'quarterEnd' }]), ['horn'])
   assert.deepEqual(names([{ type: 'steal' }]), [])
+  assert.deepEqual(names([], [{ type: 'foul', size: 1 }]), []) // עבירה רגילה שקטה: רק השופט מסמן
   assert.deepEqual(soundsFor([{ type: 'goalFar', team: 0 }], [], 0)[1], ['crowd', { happy: true }])
   assert.deepEqual(soundsFor([{ type: 'goal', team: 1 }], [], 0)[1], ['crowd', { happy: false }])
   const fx = [{ type: 'splash', size: 0.5 }, { type: 'goal', size: 1.6 }, { type: 'whistle', size: 1 }]
@@ -124,5 +126,61 @@ test('manifest: עברית, רוחב, נתיבים יחסיים ואייקוני
     assert.ok(!icon.src.startsWith('/'), 'נתיב מוחלט נשבר בתת-תיקייה')
     const png = readFileSync(new URL(icon.src, root))
     assert.equal(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`, icon.sizes)
+  }
+})
+
+const fakeEngine = (y, possession, dir = -1) => ({ ball: { x: 10, y }, possession, teams: [{ dir }, { dir: -dir }] })
+
+test('שופטים: מוביל לפני הכדור ואחורי מאחוריו, והתפקידים מתחלפים עם כיוון ההתקפה', () => {
+  assert.deepEqual(refereeTargets(fakeEngine(12, null)), [12, 12])
+  const up = refereeTargets(fakeEngine(12, 0)) // תוקפים לכיוון y=0: העליון מוביל
+  assert.deepEqual(up, [9, 17])
+  const down = refereeTargets(fakeEngine(12, 1)) // כיוון הפוך: התחתון מוביל
+  assert.deepEqual(down, [7, 15])
+  for (const t of [refereeTargets(fakeEngine(0, 0)), refereeTargets(fakeEngine(POOL.L, 1))]) assert.ok(t.every((y) => y >= 1 && y <= POOL.L - 1))
+})
+
+test('שופטים: מחוץ למים, זזים בצורה חלקה, והקרוב לאירוע עוצר לרגע', () => {
+  const refs = createReferees(false)
+  const [top, bottom] = refs.refs
+  assert.ok(top.x > POOL.W && bottom.x < 0)
+  const engine = fakeEngine(2, 0)
+  const tick = (now, fx = []) => refs.update(engine, fx, now)
+  tick(0)
+  let before = top.y
+  for (let t = 0.05; t < 1; t += 0.05) {
+    tick(t)
+    assert.ok(Math.abs(top.y - before) <= 4.5 * 0.05 + 1e-9, 'בלי קפיצות')
+    before = top.y
+  }
+  assert.ok(top.y < POOL.L / 2)
+  tick(1, [{ type: 'whistle', x: 18, y: 5 }]) // ליד הדופן העליונה
+  assert.ok(top.until === 1 + SIGNAL_SECONDS && bottom.until === 0)
+  const stopped = top.y
+  tick(1.1)
+  assert.equal(top.y, stopped)
+  tick(1.2, [{ type: 'splash', x: 1, y: 5 }])
+  assert.equal(bottom.until, 0)
+  tick(1.3, [{ type: 'foul', x: 1, y: 5 }])
+  assert.ok(bottom.until > 1.3)
+  for (let t = 1.4; t < 4; t += 0.05) tick(t)
+  assert.ok(top.y < stopped)
+})
+
+test('המנוע מסמן גם עבירה רגילה, והשופטים נשארים בתוך המסך', () => {
+  const m = createUserMatch(make())
+  let fouls = 0
+  for (let i = 0; i < 60000 && m.phase !== 'finished'; i++) {
+    if (m.awaiting) m.resume()
+    m.step()
+    fouls += m.fx.splice(0).filter((f) => f.type === 'foul').length
+  }
+  assert.ok(fouls > 0)
+  for (const [w, h] of [[590, 318], [560, 258], [1056, 828]]) {
+    const v = createProjection(w, h)
+    for (const ref of createReferees(false).refs) {
+      const feet = v.Y(ref.x)
+      assert.ok(feet - REFEREE_HEIGHT * v.unit >= 0 && feet <= h, `שופט בתוך ${w}x${h}`)
+    }
   }
 })

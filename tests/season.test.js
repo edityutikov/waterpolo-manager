@@ -83,7 +83,7 @@ test('מעבר עונה רק בסיום, פעם אחת, וסגל שהתרוקן 
   const old = structuredClone(end)
   for (const p of squadOf(old, 'hun-1')) p.age = 41
   const fresh = startNextSeason(old)
-  assert.equal(squadOf(fresh, 'hun-1').length, 13)
+  assert.equal(squadOf(fresh, 'hun-1').length, 15) // אצל המשתמש משלימים רק עד המינימום
   assert.ok(isLegalSquad(squadOf(fresh, 'hun-1')))
   parseImport(JSON.stringify({ career: fresh }))
 })

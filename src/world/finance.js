@@ -1,10 +1,13 @@
+import { LEAGUE_WEEKS } from './calendar.js'
 import { levelOf } from './players.js'
+import { SQUAD_SIZE, futureSquadOf } from './squads.js'
 
 const round100 = (v) => Math.round(v / 100) * 100
+const floor10 = (v) => Math.floor(v / 10) * 10
 
 export const wageBill = (squad) => squad.reduce((s, p) => s + p.salary, 0)
 // סך השכר השבועי הצפוי למועדון ביוקרה נתונה. ממנו נגזרות ההכנסות והמענקים.
-const typicalWages = (prestige) => 13 * 450 * Math.pow(levelOf(prestige) / 50, 4)
+const typicalWages = (prestige) => SQUAD_SIZE * 450 * Math.pow(levelOf(prestige) / 50, 4)
 
 export const weeklySponsor = (club) => round100(typicalWages(club.prestige) * 0.78)
 
@@ -35,13 +38,18 @@ const EURO_WIN = [15000, 15000, 15000, 40000, 60000, 200000]
 export const euroPrize = (stage, outcome) =>
   outcome === 'win' ? EURO_WIN[stage] : outcome === 'draw' ? 7000 : stage === 5 ? 80000 : 0
 
-// תנועה כספית. אצל המשתמש נרשמת גם ביומן.
+// תנועה בקופה. אצל המשתמש נרשמת גם ביומן, וקנייה ומכירה משנות גם את תקציב ההעברות.
 export function pay(career, clubId, type, amount, note = '') {
   if (!amount) return career
   const club = career.clubs[clubId]
   const next = { ...career, clubs: { ...career.clubs, [clubId]: { ...club, budget: club.budget + amount } } }
   if (clubId === career.clubId) {
-    next.finance = { ...career.finance, ledger: [...career.finance.ledger, { day: career.day, type, amount, note }] }
+    const transfer = type === 'buy' || type === 'sell' ? amount : 0
+    next.finance = {
+      ...career.finance,
+      transferBudget: career.finance.transferBudget + transfer,
+      ledger: [...career.finance.ledger, { day: career.day, type, amount, note }],
+    }
   }
   return next
 }
@@ -50,4 +58,43 @@ export function totalsByType(ledger) {
   const totals = {}
   for (const e of ledger) totals[e.type] = (totals[e.type] ?? 0) + e.amount
   return totals
+}
+
+// ---------- תקציבים (לקבוצת המשתמש בלבד) ----------
+
+// שער ההמרה: 1 לשבוע בתקרת השכר שווה לשכר של עונה שלמה בתקציב ההעברות
+export const WAGE_RATE = LEAGUE_WEEKS
+
+// חלוקה בפתיחת עונה: 60% מהקופה להעברות, ומרווח מעל השכר הקיים
+export function seasonBudgets(treasury, bill) {
+  const cash = Math.max(0, treasury)
+  return {
+    transferBudget: Math.floor((cash * 0.6) / 100) * 100,
+    wageCap: bill + floor10(Math.min(bill * 0.25, (cash * 0.25) / WAGE_RATE)),
+  }
+}
+
+// כמה אפשר להציע עכשיו: תקציב ההעברות, אבל לא יותר ממה שיש בקופה
+export const spendable = (career) => Math.max(0, Math.min(career.finance.transferBudget, career.clubs[career.clubId].budget))
+
+// שכר שבועי שכבר התחייבנו אליו, כולל העברות ממתינות
+export const committedWages = (career) => wageBill(futureSquadOf(career, career.clubId))
+
+// הגבולות של סליידר ההמרה. אפשר להחזיר להעברות רק עד גובה הקופה ולא מתחת לשכר שהתחייבנו אליו,
+// ולהגדיל את התקרה רק כל עוד הקופה מכסה עונה שלמה של המרווח. הגבולות לא משתנים תוך כדי גרירה.
+export function wageCapRange(career) {
+  const { wageCap, transferBudget } = career.finance
+  const cash = Math.max(0, career.clubs[career.clubId].budget)
+  const committed = committedWages(career)
+  return {
+    min: Math.min(wageCap, Math.max(committed, wageCap - floor10(Math.max(0, cash - transferBudget) / WAGE_RATE))),
+    max: Math.max(wageCap, floor10(Math.min(wageCap + transferBudget / WAGE_RATE, committed + cash / WAGE_RATE))),
+  }
+}
+
+export function setWageCap(career, wageCap) {
+  const { min, max } = wageCapRange(career)
+  if (!Number.isInteger(wageCap) || wageCap < min || wageCap > max) return career
+  const transferBudget = career.finance.transferBudget - (wageCap - career.finance.wageCap) * WAGE_RATE
+  return { ...career, finance: { ...career.finance, wageCap, transferBudget } }
 }

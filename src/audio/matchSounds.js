@@ -11,7 +11,7 @@ export function soundsFor(events, fx, userTeam) {
       list.push(['whistle', {}], ['crowd', { happy: e.team === userTeam }])
     }
   }
-  const splash = fx.filter((f) => f.type !== 'whistle').sort((a, b) => b.size - a.size)[0]
+  const splash = fx.filter((f) => f.type === 'splash' || f.type === 'goal').sort((a, b) => b.size - a.size)[0]
   if (splash) list.push(['splash', { size: splash.size }])
   return list
 }

@@ -2,7 +2,7 @@ import { CLUBS } from '../data/clubs.js'
 import { DEFAULT_TACTICS } from '../data/labels.js'
 import { LEAGUES } from '../data/leagues.js'
 import { openingCupFixtures } from './cups.js'
-import { EURO_ENTRY, pay } from './finance.js'
+import { EURO_ENTRY, pay, seasonBudgets, wageBill } from './finance.js'
 import { autoLineup } from './lineup.js'
 import { generateRoster } from './players.js'
 import { createRng, hashSeed } from './rng.js'
@@ -10,10 +10,10 @@ import { createSchedule } from './schedule.js'
 import { leagueClubIds, squadOf } from './squads.js'
 import { createYouth } from './youth.js'
 
-export const SAVE_VERSION = 2
+export const SAVE_VERSION = 3
 export const FIRST_YEAR = 2026
 
-// פתיחת עונה: לוח ליגות, הגרלות גביעים, דור נוער ויומן כספים חדש. נדרש career.seeds.
+// פתיחת עונה: לוח ליגות, הגרלות גביעים, דור נוער, יומן כספים ותקציבים חדשים. נדרש career.seeds.
 export function openSeason(career) {
   const seed = hashSeed(career.seed, career.year)
   let next = {
@@ -21,12 +21,13 @@ export function openSeason(career) {
     day: 0,
     fixtures: LEAGUES.flatMap((l) => createSchedule(l.id, leagueClubIds(career, l.id), seed)),
     youth: createYouth(career),
-    finance: { opening: career.clubs[career.clubId].budget, ledger: [] },
+    finance: { opening: career.clubs[career.clubId].budget, ledger: [], transferBudget: 0, wageCap: 0 },
   }
   next.fixtures = [...next.fixtures, ...openingCupFixtures(next)]
   const entrants = new Set(next.fixtures.filter((f) => f.comp === 'euro').flatMap((f) => [f.home, f.away]))
   for (const id of entrants) next = pay(next, id, 'prize', EURO_ENTRY, 'השתתפות בליגת האלופות')
-  return next
+  const budgets = seasonBudgets(next.clubs[next.clubId].budget, wageBill(squadOf(next, next.clubId)))
+  return { ...next, finance: { ...next.finance, ...budgets } }
 }
 
 // customClub (אופציונלי): { replaceId, name, colors } - מחליף מועדון קיים בליגה הישראלית
@@ -59,7 +60,7 @@ export function createCareer({ seed, managerName, clubId, customClub }) {
     lineup: autoLineup(squadOf({ players }, clubId)),
     tactics: { ...DEFAULT_TACTICS },
     training: { focus: 'fitness', powerplay: 50, cohesion: 50 },
-    market: { listed: [], offers: [], talks: {} },
+    market: { listed: [], offers: [], talks: {}, pending: [] },
     inbox: [],
     history: [],
   })

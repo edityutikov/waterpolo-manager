@@ -7,7 +7,7 @@ import { CUP_FINAL, EURO_FINAL, cupStageSize, isKnockout } from '../world/cups.j
 import { SAVE_VERSION } from '../world/generateWorld.js'
 import { isValidLineup } from '../world/lineup.js'
 import { leagueRounds } from '../world/schedule.js'
-import { isLegalSquad, leagueClubIds, squadOf } from '../world/squads.js'
+import { SQUAD_MAX, foreignCap, foreignCount, futureSquads, isLegalSquad, leagueClubIds, squadOf } from '../world/squads.js'
 import { FOCUS_IDS } from '../world/training.js'
 
 export const SLOT_IDS = [1, 2, 3]
@@ -80,10 +80,21 @@ function validHistory(h, clubs) {
   )
 }
 
+// עסקה ממתינה: השחקן עדיין אצל המוכרת, אחת הצדדים הוא המשתמש, ואין שתיים על אותו שחקן
+function validPending(list, c) {
+  const club = (id) => Object.hasOwn(c.clubs, id)
+  return (
+    isList(list, 60, (d) =>
+      isObject(d) && Object.hasOwn(c.players, d.playerId) && c.players[d.playerId].clubId === d.from &&
+      club(d.from) && club(d.to) && d.from !== d.to && (d.from === c.clubId || d.to === c.clubId) && isInt(d.fee, 1, 1e10),
+    ) && new Set(list.map((d) => d.playerId)).size === list.length
+  )
+}
+
 function validMarket(m, c) {
   const mine = (id) => Object.hasOwn(c.players, id) && c.players[id].clubId === c.clubId
   return (
-    isObject(m) && isList(m.listed, 18, mine) &&
+    isObject(m) && isList(m.listed, SQUAD_MAX, mine) &&
     isList(m.offers, 40, (o) => isObject(o) && isText(o.id, 60) && mine(o.playerId) && o.clubId !== c.clubId && Object.hasOwn(c.clubs, o.clubId) && isInt(o.amount, 1, 1e10) && isInt(o.expires, 0, 100)) &&
     isObject(m.talks) &&
     Object.entries(m.talks).every(
@@ -114,6 +125,10 @@ export function validateCareer(c) {
   }
   check(Object.entries(c.players).every(([id, p]) => validPlayer(p, id) && Object.hasOwn(c.clubs, p.clubId)))
   check(CLUBS.every((club) => isLegalSquad(squadOf(c, club.id))))
+  check(isObject(c.market) && validPending(c.market.pending, c))
+  const future = futureSquads(c)
+  check(isLegalSquad(future[c.clubId]))
+  check(CLUBS.every(({ id }) => [squadOf(c, id), future[id]].every((s) => foreignCount(s, c.clubs[id]) <= foreignCap(c.clubs[id]))))
   for (const l of LEAGUES) {
     const ids = leagueClubIds(c, l.id)
     check(isList(c.seeds[l.id], ids.length, (id) => ids.includes(id)) && new Set(c.seeds[l.id]).size === ids.length)
@@ -123,7 +138,7 @@ export function validateCareer(c) {
   check(has(ATTACK_TACTICS, c.tactics.attack) && has(DEFENSE_TACTICS, c.tactics.defense) && has(INTENSITIES, c.tactics.intensity))
   check(FOCUS_IDS.includes(c.training.focus) && isNum(c.training.powerplay, 0, 100) && isNum(c.training.cohesion, 0, 100))
   check(isInt(c.youth.promoted, 0, 2) && isList(c.youth.candidates, 4, (p) => validPlayer(p, p?.id) && p.clubId === c.clubId && !Object.hasOwn(c.players, p.id)))
-  check(isMoney(c.finance.opening))
+  check(isMoney(c.finance.opening) && isNum(c.finance.transferBudget, 0, 1e11) && isNum(c.finance.wageCap, 0, 1e11))
   check(isList(c.finance.ledger, 1000, (e) => isObject(e) && isInt(e.day, 0, SEASON_DAYS) && Object.hasOwn(LEDGER_LABELS, e.type) && isMoney(e.amount) && typeof e.note === 'string' && e.note.length <= 80))
   check(validMarket(c.market, c))
   check(isList(c.inbox, 40, (m) => isObject(m) && isInt(m.year, 2000, 3000) && isInt(m.day, 0, SEASON_DAYS) && isText(m.kind, 20) && isText(m.text, 200)))

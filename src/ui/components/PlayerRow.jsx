@@ -2,6 +2,7 @@ import { POSITION_LABELS } from '../../data/labels.js'
 import { useGame } from '../../state/useGame.js'
 import ClubBadge from './ClubBadge.jsx'
 import PlayerAvatar from './PlayerAvatar.jsx'
+import { ForeignTag, MoveTag } from './transferBits.jsx'
 
 // שורת שחקן ברשימה. action = כפתור נפרד בסוף השורה. club = הצגת סמל המועדון.
 export default function PlayerRow({ player: p, club, detail, side, action, selected, onClick }) {
@@ -11,7 +12,11 @@ export default function PlayerRow({ player: p, club, detail, side, action, selec
       <button type="button" aria-pressed={selected} onClick={onClick} className="flex min-h-13 min-w-0 flex-1 items-center gap-2.5 px-2.5 py-1 text-start active:bg-raised">
         <PlayerAvatar player={p} colors={career.clubs[p.clubId].colors} size={40} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate leading-tight font-bold">{p.name}</span>
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate leading-tight font-bold">{p.name}</span>
+            <ForeignTag player={p} />
+            <MoveTag playerId={p.id} />
+          </span>
           <span className="num block truncate text-xs text-mist">
             {POSITION_LABELS[p.position]}, גיל {p.age}
             {detail && `, ${detail}`}

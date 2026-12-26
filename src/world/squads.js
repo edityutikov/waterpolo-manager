@@ -1,8 +1,29 @@
-export const SQUAD_MAX = 18
+import { LEAGUE_BY_ID } from '../data/leagues.js'
+
+export const SQUAD_SIZE = 17 // סגל בייצור העולם, וקבוצות המחשב נשארות בו
+export const SQUAD_MAX = 20
+export const MATCH_SQUAD = 15 // רשומים למשחק: 7 במים ו-8 בספסל
 export const MIN_KEEPERS = 2
-export const MIN_FIELD = 11
+export const MIN_FIELD = MATCH_SQUAD - MIN_KEEPERS
 
 export const squadOf = (career, clubId) => Object.values(career.players).filter((p) => p.clubId === clubId)
+
+// כל הסגלים אחרי שההעברות הממתינות יתבצעו, במעבר אחד על השחקנים
+export function futureSquads(career) {
+  const moves = new Map((career.market?.pending ?? []).map((d) => [d.playerId, d.to]))
+  const squads = Object.fromEntries(Object.keys(career.clubs).map((id) => [id, []]))
+  for (const p of Object.values(career.players)) squads[moves.get(p.id) ?? p.clubId].push(p)
+  return squads
+}
+
+export function futureSquadOf(career, clubId) {
+  const moves = new Map((career.market?.pending ?? []).map((d) => [d.playerId, d.to]))
+  return Object.values(career.players).filter((p) => (moves.get(p.id) ?? p.clubId) === clubId)
+}
+
+export const isForeign = (player, club) => player.nationality !== club.leagueId
+export const foreignCap = (club) => LEAGUE_BY_ID[club.leagueId].foreignCap
+export const foreignCount = (players, club) => players.filter((p) => isForeign(p, club)).length
 
 export const leagueClubIds = (career, leagueId) =>
   Object.values(career.clubs).filter((c) => c.leagueId === leagueId).map((c) => c.id)

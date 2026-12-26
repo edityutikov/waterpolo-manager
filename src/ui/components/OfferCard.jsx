@@ -1,7 +1,9 @@
 import { Minus, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useGame } from '../../state/useGame.js'
-import { MAX_ATTEMPTS, offerBlock } from '../../world/transfers.js'
+import { isWindowOpen } from '../../world/calendar.js'
+import { committedWages, spendable } from '../../world/finance.js'
+import { MAX_ATTEMPTS, offerBlock, pendingDeal } from '../../world/transfers.js'
 import { formatMoney } from '../format.js'
 import { Button } from './bits.jsx'
 import PlayerCard from './PlayerCard.jsx'
@@ -13,11 +15,14 @@ export default function OfferCard({ playerId }) {
   const { career, dispatch } = useGame()
   const player = career.players[playerId]
   const club = career.clubs[player.clubId]
-  const { budget } = career.clubs[career.clubId]
+  const budget = spendable(career)
+  const wageRoom = career.finance.wageCap - committedWages(career)
+  const open = isWindowOpen(career.day)
   const talk = career.market.talks[playerId]
   const active = talk && !talk.closedUntil ? talk : null
   const [amount, setAmount] = useState(active?.counter ?? player.value)
   const signed = player.clubId === career.clubId
+  const agreed = pendingDeal(career, playerId)?.to === career.clubId
   const blocked = offerBlock(career, player)
   const step = stepOf(player.value)
   const change = (delta) => setAmount(Math.max(step, amount + delta))
@@ -29,13 +34,21 @@ export default function OfferCard({ playerId }) {
         {signed ? (
           <>
             <p className="text-lg font-bold text-kelp">{player.name} חתם אצלך!</p>
-            <p className="mt-1 text-mist">הוא מחכה מחוץ ל-13. אפשר לשבץ אותו במסך הסגל.</p>
+            <p className="mt-1 text-mist">הוא מחכה מחוץ לטופס המשחק. אפשר לשבץ אותו במסך הסגל.</p>
+          </>
+        ) : agreed ? (
+          <>
+            <p className="text-lg font-bold text-kelp">העסקה סוכמה!</p>
+            <p className="mt-1 text-mist">{player.name} יצטרף בחלון ההעברות הבא. דמי ההעברה כבר ירדו מהתקציב.</p>
           </>
         ) : (
           <>
-            <p className="mb-2 flex justify-between gap-2 text-sm text-mist">
+            <p className="mb-2 flex flex-wrap justify-between gap-x-2 text-sm text-mist">
               <span>{club.name}</span>
-              <span className="num">בקופה: {formatMoney(budget)}</span>
+              <span className="num">זמין להעברות: {formatMoney(budget)}</span>
+              <span className="num w-full">
+                שכר שבועי {formatMoney(player.salary)}, פנוי בתקרה {formatMoney(Math.max(0, wageRoom))}
+              </span>
             </p>
             {blocked ? (
               <p className="rounded-xl bg-raised px-3 py-2">{blocked}.</p>
@@ -53,6 +66,7 @@ export default function OfferCard({ playerId }) {
                     {active.attempts === MAX_ATTEMPTS - 1 ? 'נשאר ניסיון אחרון.' : `נשארו ${MAX_ATTEMPTS - active.attempts} ניסיונות.`}
                   </p>
                 )}
+                {!open && <p className="mb-2 text-sm text-mist">החלון סגור: אם תסגרו עסקה, השחקן יצטרף בחלון הבא ודמי ההעברה ירדו מיד.</p>}
                 <div className="flex items-center gap-2">
                   <button type="button" aria-label="הורדת הסכום" onClick={() => change(-step)} className="grid size-11 place-items-center rounded-xl bg-raised">
                     <Minus size={20} />
@@ -63,7 +77,7 @@ export default function OfferCard({ playerId }) {
                   </button>
                 </div>
                 <Button variant="primary" className="mt-2 w-full" disabled={amount > budget} onClick={() => offer(amount)}>
-                  {amount > budget ? 'אין מספיק כסף בקופה' : 'הגשת הצעה'}
+                  {amount > budget ? 'אין מספיק תקציב' : 'הגשת הצעה'}
                 </Button>
                 {active?.counter && active.counter <= budget && active.counter !== amount && (
                   <Button className="mt-2 w-full" onClick={() => offer(active.counter)}>

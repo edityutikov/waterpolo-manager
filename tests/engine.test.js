@@ -38,7 +38,7 @@ test('משחק שלם: חוקיות בכל רגע, ותוצאה עקבית', () 
   while (m.phase !== 'finished') {
     m.step()
     dirs.add(`${m.quarter}:${m.teams[0].dir}`)
-    assert.ok(m.shotClock >= 0 && m.shotClock <= 30 && m.clock >= 0 && m.clock <= 480)
+    assert.ok(m.shotClock >= 0 && m.shotClock <= RULES.SHOT_CLOCK && m.clock >= 0 && m.clock <= 480)
     for (const t of m.teams) {
       const water = m.agents.filter((a) => a.team === t.idx)
       assert.ok(water.length <= 7 && new Set(water.map((a) => a.p.id)).size === water.length)
@@ -59,29 +59,30 @@ test('אותו seed נותן אותו משחק', () => {
   assert.deepEqual(runHeadless(options(5)).result(), runHeadless(options(5)).result())
 })
 
-test('שעון זריקה: 30 שניות ואז איבוד כדור', () => {
+test('שעון התקפה: 28 שניות ואז איבוד כדור', () => {
+  assert.deepEqual([RULES.SHOT_CLOCK, RULES.SHOT_CLOCK_SECOND, RULES.EXCLUSION_SECONDS], [28, 18, 20])
   const m = live()
   const team = m.possession
-  m.shotClock = 30
-  run(m, 29.5)
+  m.shotClock = 28
+  run(m, 27.5)
   assert.equal(m.possession, team)
   run(m, 0.6)
   assert.equal(m.possession, 1 - team)
-  assert.equal(m.shotClock, 30)
-  assert.ok(m.events.some((e) => e.type === 'shotClock'))
+  assert.equal(m.shotClock, 28)
+  assert.ok(m.events.some((e) => e.type === 'shotClock' && e.text.startsWith('28 ')))
 })
 
-test('ריבאונד התקפי והרחקה: לפחות 20, בלי לקצר שעון גבוה יותר', () => {
+test('ריבאונד התקפי והרחקה: לפחות 18, בלי לקצר שעון גבוה יותר', () => {
   const m = live()
   m.shotClock = 7
   m.gain(m.ball.holder, { rebound: true })
-  assert.equal(m.shotClock, 20)
-  m.shotClock = 26
+  assert.equal(m.shotClock, 18)
+  m.shotClock = 19
   m.gain(m.ball.holder, { rebound: true })
-  assert.equal(m.shotClock, 26)
+  assert.equal(m.shotClock, 19)
   m.shotClock = 4
   m.callExclusion(defender(m), m.ball.holder)
-  assert.equal(m.shotClock, 20)
+  assert.equal(m.shotClock, 18)
 })
 
 test('הרחקה: 20 שניות משחק ואז חזרה למים', () => {
@@ -90,7 +91,7 @@ test('הרחקה: 20 שניות משחק ואז חזרה למים', () => {
   m.callExclusion(d, m.ball.holder)
   untilLive(m)
   const start = m.clock
-  m.shotClock = 30
+  m.shotClock = 28
   run(m, 19.5)
   assert.equal(d.state, 'excluded')
   run(m, 2)
@@ -129,7 +130,7 @@ test('אישית שלישית: דגל אדום, מחליף נכנס, השחקן 
   m.callExclusion(d, m.ball.holder)
   assert.ok(m.events.some((e) => e.type === 'foulOut'))
   untilLive(m)
-  m.shotClock = 30
+  m.shotClock = 28
   run(m, 22)
   assert.notEqual(d.p.id, out.id)
   assert.equal(d.state, 'play')
@@ -212,10 +213,10 @@ test('כושר: מי שמשחק מתעייף, מי שעל הספסל מתאוש�
 })
 
 test('חטיפות ושערים בטווח הריאליסטי', () => {
-  const stats = [11, 12, 13, 14, 15, 16].flatMap((seed) => runHeadless(options(seed)).teams.map((t) => [t.score, t.stats.steals]))
+  const stats = [11, 12, 13, 14, 15, 16, 17, 18].flatMap((seed) => runHeadless(options(seed)).teams.map((t) => [t.score, t.stats.steals]))
   const mean = (i) => stats.reduce((s, x) => s + x[i], 0) / stats.length
-  assert.ok(mean(0) > 8 && mean(0) < 15, `שערים ${mean(0)}`)
-  assert.ok(mean(1) > 5 && mean(1) < 12, `חטיפות ${mean(1)}`)
+  assert.ok(mean(0) > 9 && mean(0) < 14, `שערים ${mean(0)}`)
+  assert.ok(mean(1) > 6 && mean(1) < 11, `חטיפות ${mean(1)}`)
 })
 
 test('הכרעת פנדלים: עצירה מוקדמת ומוות פתאומי', () => {

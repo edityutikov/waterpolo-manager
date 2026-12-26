@@ -1,14 +1,18 @@
 import { useMemo, useState } from 'react'
 import { useGame } from '../../state/useGame.js'
-import { SQUAD_MAX, squadOf } from '../../world/squads.js'
-import { searchPlayers, sellBlock } from '../../world/transfers.js'
+import { isWindowOpen } from '../../world/calendar.js'
+import { committedWages, spendable } from '../../world/finance.js'
+import { MIN_FIELD, MIN_KEEPERS, SQUAD_MAX, futureSquadOf, squadOf } from '../../world/squads.js'
+import { buyerBlock, pendingDeal, searchPlayers, sellBlock } from '../../world/transfers.js'
 import { YOUTH_PROMOTIONS, promoteBlock } from '../../world/youth.js'
 import { Button, Card, Column, Columns, Empty, Page, Segmented } from '../components/bits.jsx'
 import ClubBadge from '../components/ClubBadge.jsx'
 import OfferCard from '../components/OfferCard.jsx'
+import PendingList from '../components/PendingList.jsx'
 import PlayerCard from '../components/PlayerCard.jsx'
 import PlayerFilters from '../components/PlayerFilters.jsx'
 import PlayerRow from '../components/PlayerRow.jsx'
+import { ForeignCount, WindowStatus } from '../components/transferBits.jsx'
 import { formatMoney } from '../format.js'
 
 const PAGE = 30
@@ -17,17 +21,17 @@ const Price = ({ children }) => <span className="num block text-xs text-mist">{c
 
 export default function MarketScreen() {
   const { career, dispatch } = useGame()
-  const { offers } = career.market
+  const { offers, pending } = career.market
   const [view, setView] = useState(offers.length ? 'sell' : 'buy')
-  const size = squadOf(career, career.clubId).length
+  const size = futureSquadOf(career, career.clubId).length
 
   return (
     <Page
       title="העברות ונוער"
       actions={
         <>
-          <p className="num min-w-0 flex-1 truncate text-sm text-mist">
-            בקופה <b className="text-foam">{formatMoney(career.clubs[career.clubId].budget)}</b>, סגל <b className="text-foam">{size}</b> מתוך {SQUAD_MAX}
+          <p className="min-w-0 flex-1 text-sm text-mist">
+            <WindowStatus />
           </p>
           <Segmented
             compact
@@ -37,14 +41,28 @@ export default function MarketScreen() {
             options={[
               { id: 'buy', name: 'קנייה' },
               { id: 'sell', name: offers.length ? `מכירה (${offers.length})` : 'מכירה' },
+              { id: 'pending', name: pending.length ? `ממתינות (${pending.length})` : 'ממתינות' },
               { id: 'youth', name: 'נוער' },
             ]}
           />
         </>
       }
     >
+      <p className="flex shrink-0 flex-wrap items-center gap-x-4 text-sm text-mist">
+        <span className="num whitespace-nowrap">
+          להעברות: <b className="text-foam">{formatMoney(spendable(career))}</b>
+        </span>
+        <span className="num whitespace-nowrap">
+          שכר: <b className="text-foam">{formatMoney(committedWages(career))}</b> מתוך {formatMoney(career.finance.wageCap)}
+        </span>
+        <span className="num whitespace-nowrap">
+          סגל: <b className="text-foam">{`\u2066${size}/${SQUAD_MAX}\u2069`}</b>
+        </span>
+        <ForeignCount />
+      </p>
       <Columns className="grid-cols-[1.15fr_1fr]">
         {view === 'buy' && <Buy career={career} />}
+        {view === 'pending' && <Pending career={career} />}
         {view === 'sell' && <Sell career={career} dispatch={dispatch} />}
         {view === 'youth' && <Youth career={career} dispatch={dispatch} />}
       </Columns>
@@ -97,6 +115,20 @@ function Buy({ career }) {
   )
 }
 
+function Pending({ career }) {
+  const [openId, setOpenId] = useState(null)
+  const open = career.market.pending.some((d) => d.playerId === openId)
+  return (
+    <>
+      <Column>
+        <p className="mb-2 text-xs text-mist">עסקאות שסוכמו כשהחלון היה סגור. הן מתבצעות אוטומטית כשהחלון הבא נפתח, ואי אפשר לבטל אותן.</p>
+        {career.market.pending.length > 0 ? <PendingList onSelect={setOpenId} selectedId={openId} /> : <Empty>אין העברות ממתינות</Empty>}
+      </Column>
+      <Column key={openId}>{open ? <PlayerCard player={career.players[openId]} /> : <Empty>בחר עסקה כדי לראות את הכרטיס של השחקן</Empty>}</Column>
+    </>
+  )
+}
+
 function Sell({ career, dispatch }) {
   const [details, setDetails] = useState(null)
   const { offers, listed } = career.market
@@ -105,11 +137,15 @@ function Sell({ career, dispatch }) {
   return (
     <>
       <Column>
-        <p className="mb-2 text-xs text-mist">הצעות על שחקנים ברשימת המכירה מגיעות בסופי שבוע. בסגל חייבים להישאר 2 שוערים ו-11 שחקני שדה.</p>
+        <p className="mb-2 text-xs text-mist">
+          הצעות על שחקנים ברשימת המכירה מגיעות בסופי שבוע. בסגל חייבים להישאר {MIN_KEEPERS} שוערים ו-{MIN_FIELD} שחקני שדה.
+          {!isWindowOpen(career.day) && ' החלון סגור: שחקן שתמכור יישאר עד החלון הבא, והכסף ייכנס כשיעזוב.'}
+        </p>
         <Card flush>
           <ul>
             {squad.map((p) => {
               const on = listed.includes(p.id)
+              const sold = Boolean(pendingDeal(career, p.id))
               return (
                 <PlayerRow
                   key={p.id}
@@ -120,12 +156,13 @@ function Sell({ career, dispatch }) {
                   action={
                     <button
                       type="button"
+                      disabled={sold}
                       aria-pressed={on}
                       aria-label={`${on ? 'הסרה מרשימת המכירה' : 'הוספה לרשימת המכירה'}: ${p.name}`}
                       onClick={() => dispatch({ type: 'TOGGLE_LISTED', playerId: p.id })}
-                      className={`me-3 min-h-11 w-20 shrink-0 rounded-xl text-sm font-semibold ${on ? 'bg-buoy text-deep' : 'bg-raised'}`}
+                      className={`me-3 min-h-11 w-20 shrink-0 rounded-xl text-sm font-semibold disabled:opacity-45 ${on ? 'bg-buoy text-deep' : 'bg-raised'}`}
                     >
-                      {on ? 'למכירה' : 'לא למכירה'}
+                      {sold ? 'סוכם' : on ? 'למכירה' : 'לא למכירה'}
                     </button>
                   }
                 />
@@ -140,7 +177,8 @@ function Sell({ career, dispatch }) {
             {offers.map((o) => {
               const p = career.players[o.playerId]
               const buyer = career.clubs[o.clubId]
-              const blocked = sellBlock(career, p)
+              const short = sellBlock(career, p)
+              const blocked = short ? `${short}. צרף מחליף כדי לקבל את ההצעה` : buyerBlock(career, o)
               return (
                 <li key={o.id} className="rounded-2xl bg-surface p-3 ring-1 ring-buoy">
                   <p className="flex items-center gap-2">
@@ -152,7 +190,7 @@ function Sell({ career, dispatch }) {
                   <p className="num mt-2">
                     <b className="text-xl text-buoy">{formatMoney(o.amount)}</b> <span className="text-sm text-mist">השווי: {formatMoney(p.value)}</span>
                   </p>
-                  {blocked && <p className="mt-2 text-sm text-rope">{blocked}. צרף מחליף כדי לקבל את ההצעה.</p>}
+                  {blocked && <p className="mt-2 text-sm text-rope">{blocked}.</p>}
                   <div className="mt-2 flex gap-2">
                     <Button
                       variant="primary"

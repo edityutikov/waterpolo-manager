@@ -1,5 +1,6 @@
 import { FOCUS_IDS } from '../world/training.js'
 import { advanceDay } from '../world/advanceDay.js'
+import { setWageCap } from '../world/finance.js'
 import { autoLineup, swapPlayers } from '../world/lineup.js'
 import { startNextSeason } from '../world/seasonEnd.js'
 import { squadOf } from '../world/squads.js'
@@ -25,6 +26,8 @@ function careerReducer(career, action) {
       return action.day === career.day ? advanceDay(career, action.result) : career
     case 'NEXT_SEASON':
       return action.year === career.year ? startNextSeason(career) : career
+    case 'SET_WAGE_CAP':
+      return setWageCap(career, action.wageCap)
     case 'MAKE_OFFER':
       return makeOffer(career, action.playerId, action.amount)
     case 'TOGGLE_LISTED':
