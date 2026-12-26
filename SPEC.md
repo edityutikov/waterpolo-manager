@@ -216,5 +216,5 @@ Phase 3 is implemented. This section overrides the earlier ones where they diffe
 ### PWA
 - `vite-plugin-pwa` generates the service worker. The manifest and icons are static files in `public`.
 - A new version waits for the user's approval and is never offered during a match, because a match in progress is not saved.
-- `base: './'` keeps every path relative, so the build works under a GitHub Pages sub-path. No deployment workflow is included.
+- `base: './'` keeps every path relative, so the build works under a GitHub Pages sub-path. `.github/workflows/deploy.yml` builds and publishes `dist` on every push to `master`.
 - iPhone does not support an orientation lock, so there the rotate screen is the solution. An app installed on iPhone keeps its saves apart from Safari; use export and import to move a career.

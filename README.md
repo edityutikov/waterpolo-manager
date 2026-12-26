@@ -12,4 +12,4 @@
 
 ## העלאה ל-GitHub Pages
 
-כל הנתיבים יחסיים, ולכן מספיק לפרסם את תוכן `dist` אחרי `npm run build`, גם תחת תת-תיקייה. ה-Service Worker פועל רק ב-build (לא ב-`npm run dev`), ודורש HTTPS או localhost.
+כל push ל-`master` בונה את הפרויקט ומפרסם את `dist` אוטומטית (`.github/workflows/deploy.yml`). בהגדרות ה-repo, תחת Pages, המקור צריך להיות GitHub Actions. כל הנתיבים יחסיים, ולכן המשחק עובד גם תחת תת-תיקייה. ה-Service Worker פועל רק ב-build (לא ב-`npm run dev`), ודורש HTTPS או localhost.
