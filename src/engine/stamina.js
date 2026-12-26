@@ -1,3 +1,4 @@
+import { BODY_EFFECT, massOf } from '../data/physique.js'
 import { positionFit } from '../data/positions.js'
 import { ATTACK, DEFENSE, INTENSITY } from './rules.js'
 
@@ -12,8 +13,10 @@ export function eff(agent, attr) {
   )
 }
 
-// מהירות שחייה מרבית במטר לשנייה (כ-1.5 עד 2.3)
-export const maxSpeed = (agent) => (1.47 + agent.p.attrs.swim * 0.0072) * fatigueFactor(agent.p.stamina)
+// מהירות שחייה מרבית במטר לשנייה (כ-1.5 עד 2.3). משקל מאט. לשוער אין תכונת שחייה.
+const KEEPER_SWIM = 50
+export const maxSpeed = ({ p }) =>
+  (1.47 + (p.attrs.speed ?? KEEPER_SWIM) * 0.0072) * (1 - massOf(p) * BODY_EFFECT.speed) * fatigueFactor(p.stamina)
 
 export function drainAgent(m, agent, speedRatio, dt) {
   const team = m.teams[agent.team]
@@ -21,7 +24,8 @@ export function drainAgent(m, agent, speedRatio, dt) {
   let rate = agent.slot === 'GK' ? 0.006 : 0.012 + 0.075 * speedRatio * speedRatio
   rate *= INTENSITY[team.tactics.intensity].drain
   rate *= defending ? DEFENSE[team.tactics.defense].drain : ATTACK[team.tactics.attack].drain
-  rate *= 1.3 - agent.p.attrs.swim / 230
+  rate *= 1.3 - (agent.p.attrs.endurance ?? KEEPER_SWIM) / 230
+  rate *= 1 + massOf(agent.p) * BODY_EFFECT.drain
   rate *= 1 + Math.max(0, agent.p.age - 28) * 0.015
   agent.p.stamina = Math.max(0, agent.p.stamina - rate * dt)
 }

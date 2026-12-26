@@ -70,7 +70,7 @@ export default function MatchSummary({ engine, faces, result, userTeam, onDone }
             <ul>
               {players.map((p) => (
                 <li key={p.id} className="flex min-h-11 items-center gap-3 border-t border-line px-3 first:border-t-0">
-                  <PlayerAvatar player={{ ...faces[p.id], number: p.number }} colors={engine.teams[userTeam].club.colors} size={36} />
+                  <PlayerAvatar player={{ ...faces[p.id], number: p.number }} side={userTeam === 0 ? 'home' : 'away'} size={36} />
                   <span className="min-w-0 flex-1 truncate font-semibold">{p.name}</span>
                   <span className="num shrink-0 text-sm text-mist">{p.position === 'GK' ? `${p.stat.saves} הצלות` : `${p.stat.goals} שע׳, ${p.stat.assists} ביש׳`}</span>
                   <span className={`num w-10 text-center font-black ${p.rating >= 7.5 ? 'text-kelp' : p.rating < 5.5 ? 'text-rope' : ''}`}>{p.rating.toFixed(1)}</span>

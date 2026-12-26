@@ -20,7 +20,7 @@ export function createUserMatch(career) {
       players,
       lineup,
       tactics: mine ? career.tactics : pickBaseTactics(players, createRng(seed ^ 0x1234)),
-      ...(mine && { powerplay: career.training.powerplay, cohesion: career.training.cohesion }),
+      ...(mine && { powerplay: career.training.powerplay, mandown: career.training.mandown, cohesion: career.training.cohesion }),
     }
   }
   return new MatchEngine({

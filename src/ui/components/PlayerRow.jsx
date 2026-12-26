@@ -2,6 +2,8 @@ import { POSITION_LABELS } from '../../data/labels.js'
 import { useGame } from '../../state/useGame.js'
 import ClubBadge from './ClubBadge.jsx'
 import PlayerAvatar from './PlayerAvatar.jsx'
+import Flag from './Flag.jsx'
+import { InjuryTag } from './playerTags.jsx'
 import { ForeignTag, MoveTag } from './transferBits.jsx'
 
 // שורת שחקן ברשימה. action = כפתור נפרד בסוף השורה. club = הצגת סמל המועדון.
@@ -13,8 +15,10 @@ export default function PlayerRow({ player: p, club, detail, side, action, selec
         <PlayerAvatar player={p} colors={career.clubs[p.clubId].colors} size={40} />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5">
+            <Flag nation={p.nationality} />
             <span className="truncate leading-tight font-bold">{p.name}</span>
             <ForeignTag player={p} />
+            <InjuryTag injury={p.injury} />
             <MoveTag playerId={p.id} />
           </span>
           <span className="num block truncate text-xs text-mist">

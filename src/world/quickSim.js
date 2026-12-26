@@ -6,7 +6,7 @@ import { clamp, createRng } from './rng.js'
 const SCORER_WEIGHT = { CF: 1.25, CB: 0.6, LW: 1, RW: 1, LD: 1.15, RD: 1.15 }
 
 // כויל מול המנוע המלא (ראה tests/calibrate.js)
-export const BASE_GOALS = 11.3
+export const BASE_GOALS = 11.5
 export const GAP_FACTOR = 0.031
 export const HOME_BONUS = 1.03
 
@@ -22,11 +22,11 @@ function simSide(rng, squad, lineup, lambda) {
   const starters = new Set(FIELD_SLOTS.map((s) => lineup.starters[s]))
   const players = {}
   for (const p of squad) players[p.id] = { goals: 0, assists: 0, saves: 0, exclusions: 0, played: true }
-  const weight = (p) => SCORER_WEIGHT[p.position] * Math.pow(p.attrs.shoot / 50, 2) * (starters.has(p.id) ? 1 : 0.4)
+  const weight = (p) => SCORER_WEIGHT[p.position] * Math.pow((p.attrs.power + p.attrs.technique) / 100, 2) * (starters.has(p.id) ? 1 : 0.4)
   for (let i = 0; i < goals; i++) {
     const scorer = rng.weighted(field, weight)
     players[scorer.id].goals++
-    if (rng.chance(0.6)) players[rng.weighted(field.filter((p) => p !== scorer), (p) => p.attrs.pass).id].assists++
+    if (rng.chance(0.6)) players[rng.weighted(field.filter((p) => p !== scorer), (p) => p.attrs.passing).id].assists++
   }
   for (let i = rng.poisson(8); i > 0; i--) {
     const p = rng.weighted(field, (x) => (starters.has(x.id) ? 1 : 0.5))

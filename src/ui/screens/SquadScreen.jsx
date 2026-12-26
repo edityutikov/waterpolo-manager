@@ -4,9 +4,11 @@ import { POSITION_LABELS } from '../../data/labels.js'
 import { SLOTS, positionFit } from '../../data/positions.js'
 import { useGame } from '../../state/useGame.js'
 import { lineupIds, swapPlayers } from '../../world/lineup.js'
-import { squadOf } from '../../world/squads.js'
+import { isForeign, squadOf } from '../../world/squads.js'
 import { pendingDeal } from '../../world/transfers.js'
 import { Button, Column, Columns, Empty, Page, SectionTitle, Segmented, StaminaBar } from '../components/bits.jsx'
+import Flag from '../components/Flag.jsx'
+import { HandMark, InjuryTag } from '../components/playerTags.jsx'
 import PlayerAvatar from '../components/PlayerAvatar.jsx'
 import PlayerCard from '../components/PlayerCard.jsx'
 import TacticsPicker from '../components/TacticsPicker.jsx'
@@ -20,15 +22,18 @@ const ring = (v) => (v > 60 ? '#5be08f' : v > 35 ? '#ffd23f' : '#ff6b63')
 
 export default function SquadScreen() {
   const { career, dispatch } = useGame()
-  const [view, setView] = useState('bench')
+  const [view, setView] = useState('squad')
   const [selected, setSelected] = useState(null)
   const [shownId, setShownId] = useState(null)
   const squad = squadOf(career, career.clubId)
-  const { colors } = career.clubs[career.clubId]
+  const club = career.clubs[career.clubId]
+  const { colors } = club
   const { lineup } = career
   const registered = new Set(lineupIds(lineup))
+  // כל הסגל בשלוש קבוצות: מי שבמים, מי שעל הספסל, ומי שלא רשום (כולל פצועים)
   const groups = [
-    { title: `ספסל (${lineup.bench.length})`, ids: lineup.bench, bench: true },
+    { title: `הרכב פותח (${SLOTS.length})`, ids: SLOTS.map((s) => lineup.starters[s]), roleOf: (id) => POSITION_LABELS[SLOTS.find((s) => lineup.starters[s] === id)] },
+    { title: `ספסל (${lineup.bench.length})`, ids: lineup.bench, roleOf: (id) => career.players[id].position === 'GK' && 'שוער מחליף' },
     { title: `מחוץ לטופס (${squad.length - registered.size})`, ids: squad.filter((p) => !registered.has(p.id)).sort((a, b) => b.overall - a.overall).map((p) => p.id) },
   ]
 
@@ -49,7 +54,11 @@ export default function SquadScreen() {
       actions={
         <>
           <p aria-live="polite" className={`min-w-0 flex-1 truncate text-sm ${selected ? 'text-buoy' : 'text-mist'}`}>
-            {selected ? `בחר שחקן להחלפה עם ${career.players[selected].name}` : 'לחץ על שחקן ואז על מחליף'}
+            {!selected
+              ? 'לחץ על שחקן ואז על מחליף'
+              : career.players[selected].injury
+                ? `${career.players[selected].name} פצוע ולא יכול להיכנס לטופס`
+                : `בחר שחקן להחלפה עם ${career.players[selected].name}`}
           </p>
           {selected && (
             <Button className="shrink-0 px-3 text-sm" onClick={() => setView('card')}>
@@ -101,9 +110,14 @@ export default function SquadScreen() {
                   >
                     <PlayerAvatar player={p} colors={colors} size={46} />
                     {pendingDeal(career, p.id) && <span className="absolute -start-3 top-0 rounded bg-rope px-1 text-xs font-bold text-deep">עוזב</span>}
+                    {isForeign(p, club) && <span className="absolute -end-3 top-0 rounded bg-deep px-1 text-xs font-bold text-aqua">זר</span>}
+                    <HandMark hand={p.hand} className="absolute -end-4 top-6" />
                   </span>
-                  <span className="-mt-1.5 max-w-full rounded-md bg-deep/85 px-1.5 py-0.5 text-center leading-tight">
-                    <span className="block truncate text-xs font-semibold">{p.name.split(' ').slice(1).join(' ')}</span>
+                  <span className="relative -mt-1.5 max-w-full rounded-md bg-deep/85 px-1.5 py-0.5 text-center leading-tight">
+                    <span className="flex items-center justify-center gap-1">
+                      <Flag nation={p.nationality} className="w-4" />
+                      <span className="truncate text-xs font-semibold">{p.name.split(' ').slice(1).join(' ')}</span>
+                    </span>
                     <span className="num flex items-center justify-center gap-1 text-xs">
                       <span className={`whitespace-nowrap ${positionFit(p.position, slot) < 1 ? 'text-buoy' : 'text-mist'}`}>{POSITION_LABELS[slot]}</span>
                       <b>{p.overall}</b>
@@ -122,7 +136,7 @@ export default function SquadScreen() {
             value={view}
             onChange={setView}
             options={[
-              { id: 'bench', name: 'ספסל' },
+              { id: 'squad', name: 'סגל' },
               { id: 'card', name: 'כרטיס שחקן' },
               { id: 'tactics', name: 'טקטיקה' },
             ]}
@@ -133,21 +147,21 @@ export default function SquadScreen() {
             </span>
             <ForeignCount />
           </p>
-          <Column key={view} className="flex-1">
+          <Column key={view === 'card' ? shownId : view} className="flex-1">
             {view === 'tactics' && <TacticsPicker tactics={career.tactics} onChange={(patch) => dispatch({ type: 'SET_TACTICS', patch })} />}
-            {view === 'card' && (shownId && career.players[shownId] ? <PlayerCard player={career.players[shownId]} /> : <Empty>לחץ על שחקן בבריכה או בספסל כדי לראות את הכרטיס שלו</Empty>)}
-            {view === 'bench' &&
+            {view === 'card' && (shownId && career.players[shownId] ? <PlayerCard player={career.players[shownId]} /> : <Empty>לחץ על שחקן בבריכה או ברשימה כדי לראות את הכרטיס שלו</Empty>)}
+            {view === 'squad' &&
               groups
                 .filter((g) => g.ids.length > 0)
-                .map(({ title, ids, bench }) => (
+                .map(({ title, ids, roleOf }) => (
                   <section key={title} className="mb-3">
                     <SectionTitle>{title}</SectionTitle>
                     <ul className="space-y-1.5">
                       {ids.map((id) => (
-                        <BenchRow
+                        <SquadRow
                           key={id}
                           player={career.players[id]}
-                          role={bench && career.players[id].position === 'GK' ? 'שוער מחליף' : null}
+                          role={roleOf?.(id)}
                           colors={colors}
                           selected={selected === id}
                           open={canSwap(id)}
@@ -164,7 +178,7 @@ export default function SquadScreen() {
   )
 }
 
-function BenchRow({ player: p, role, colors, selected, open, onClick }) {
+function SquadRow({ player: p, role, colors, selected, open, onClick }) {
   const form = average(p.ratings)
   return (
     <li>
@@ -177,12 +191,15 @@ function BenchRow({ player: p, role, colors, selected, open, onClick }) {
         <PlayerAvatar player={p} colors={colors} size={40} />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5">
+            <Flag nation={p.nationality} />
             <span className="truncate leading-tight font-bold">{p.name}</span>
+            <HandMark hand={p.hand} />
             <ForeignTag player={p} />
+            <InjuryTag injury={p.injury} />
             <MoveTag playerId={p.id} />
           </span>
           <span className="num block truncate text-xs text-mist">
-            {role ?? POSITION_LABELS[p.position]}, גיל {p.age}
+            {role || POSITION_LABELS[p.position]}, גיל {p.age}
             {form && `, יכולת ${form.toFixed(1)}`}
           </span>
         </span>

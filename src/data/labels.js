@@ -9,12 +9,32 @@ export const POSITION_LABELS = {
 }
 
 export const ATTR_LABELS = {
-  swim: 'שחייה',
-  shoot: 'זריקה',
-  def: 'הגנה',
-  pass: 'מסירה וראיית משחק',
-  str: 'כוח ומיקום',
+  speed: 'מהירות שחייה',
+  endurance: 'סיבולת',
+  strength: 'כוח פיזי',
+  power: 'עוצמת זריקה',
+  technique: 'דיוק וטכניקה',
+  passing: 'מסירה וראיית משחק',
+  marking: 'שמירה וחטיפה',
+  blocking: 'מיקום וחסימה',
+  composure: 'קור רוח ומשמעת',
+  reflexes: 'רפלקסים',
+  angles: 'מיקום וזוויות',
+  reach: 'עלייה במים',
+  oneOnOne: 'עצירת 1 על 1 ופנדלים',
+  outlet: 'הוצאת מתפרצת',
 }
+
+const FIELD_GROUPS = [
+  { title: 'פיזי', keys: ['speed', 'endurance', 'strength'] },
+  { title: 'התקפה', keys: ['power', 'technique', 'passing'] },
+  { title: 'הגנה ומנטלי', keys: ['marking', 'blocking', 'composure'] },
+]
+const KEEPER_GROUPS = [{ title: 'שוער', keys: ['reflexes', 'angles', 'reach', 'oneOnOne', 'outlet', 'composure'] }]
+export const attrGroups = (position) => (position === 'GK' ? KEEPER_GROUPS : FIELD_GROUPS)
+export const attrLabel = (key, position) => (key === 'composure' && position === 'GK' ? 'קור רוח' : ATTR_LABELS[key])
+
+export const HAND_LABELS = { right: 'ימין', left: 'שמאל' }
 
 export const ATTACK_TACTICS = [
   { id: 'normal', name: 'רגיל', hint: 'משחק מאוזן, זריקה כשיש מצב' },
@@ -45,11 +65,14 @@ export const SET_PLAYS = [
 export const DEFAULT_TACTICS = { attack: 'normal', defense: 'press', intensity: 'balanced' }
 
 export const TRAINING_FOCUSES = [
-  { id: 'fitness', name: 'שחייה וכושר', hint: 'שחייה וכוח. מי ששוחה טוב מתעייף לאט יותר' },
-  { id: 'shooting', name: 'קליעות', hint: 'זריקה ומעט מסירה. שוערים משתפרים בהצלות' },
-  { id: 'defense', name: 'הגנה', hint: 'הגנה וכוח, ולשוערים הצלות' },
-  { id: 'powerplay', name: 'מצבי 6 על 5', hint: 'זריקה ומסירה, וסיום טוב יותר ביתרון מספרי' },
-  { id: 'tactics', name: 'טקטיקה', hint: 'מסירה והגנה, וכל הקבוצה מסיימת טוב יותר' },
+  { id: 'shooting', name: 'זריקות', hint: 'עוצמה ודיוק. לשוערים: רפלקסים ו-1 על 1' },
+  { id: 'swimming', name: 'שחייה', hint: 'מהירות וסיבולת. לשוערים: עלייה במים' },
+  { id: 'strength', name: 'כושר וכוח', hint: 'כוח וסיבולת. לשוערים: עלייה במים' },
+  { id: 'attack', name: 'התקפה', hint: 'מסירה וטכניקה. לשוערים: הוצאת מתפרצת' },
+  { id: 'defense', name: 'הגנה', hint: 'שמירה וחסימה. לשוערים: מיקום וזוויות' },
+  { id: 'powerplay', name: 'אחד יותר (6 על 5)', hint: 'מסירה וזריקה, ומעלה את התרגול ביתרון מספרי' },
+  { id: 'mandown', name: 'אחד פחות (5 על 6)', hint: 'חסימה ושמירה, ומעלה את התרגול בחיסרון מספרי' },
+  { id: 'tactics', name: 'טקטיקה', hint: 'קור רוח ומסירה, וכל הקבוצה מסיימת טוב יותר' },
 ]
 
 export const LEDGER_LABELS = {

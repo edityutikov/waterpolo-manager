@@ -1,16 +1,19 @@
 import { NAME_POOLS } from '../data/namePools.js'
-import { ATTRS, overallOf } from '../data/positions.js'
+import { MAX_LEFTIES, NATURAL, createPhysique } from '../data/physique.js'
+import { WEIGHTS, attrsOf, overallOf } from '../data/positions.js'
 import { clamp } from './rng.js'
 import { foreignCap, isForeign } from './squads.js'
 
+const WING = { speed: 6, endurance: 3, strength: -6, power: 0, technique: 3, passing: 0, marking: -2, blocking: -4, composure: 0 }
+const DRIVER = { speed: 2, endurance: 1, strength: -4, power: 5, technique: 2, passing: 3, marking: -2, blocking: -1, composure: 0 }
 const BIAS = {
-  GK: { swim: -14, shoot: -32, def: 5, pass: -2, str: 2 },
-  CF: { swim: -7, shoot: 3, def: -5, pass: -2, str: 8 },
-  CB: { swim: -1, shoot: -6, def: 6, pass: -3, str: 5 },
-  LW: { swim: 6, shoot: 2, def: -3, pass: 0, str: -7 },
-  RW: { swim: 6, shoot: 2, def: -3, pass: 0, str: -7 },
-  LD: { swim: 2, shoot: 4, def: -2, pass: 3, str: -6 },
-  RD: { swim: 2, shoot: 4, def: -2, pass: 3, str: -6 },
+  GK: { reflexes: 3, angles: 2, reach: 2, oneOnOne: 1, outlet: -3, composure: 0 },
+  CF: { speed: -7, endurance: -3, strength: 8, power: 2, technique: 3, passing: -2, marking: -5, blocking: -4, composure: 0 },
+  CB: { speed: -2, endurance: 1, strength: 6, power: -4, technique: -5, passing: -3, marking: 6, blocking: 5, composure: 1 },
+  LW: WING,
+  RW: WING,
+  LD: DRIVER,
+  RD: DRIVER,
 }
 
 const NATIONS = Object.keys(NAME_POOLS)
@@ -45,11 +48,23 @@ function pickName(rng, club, used, local) {
   return { name, nationality }
 }
 
+// הדגש הטבעי של הלאום, אחרי קיזוז ההשפעה שלו על הדירוג הכללי בעמדה
+function naturalBias(nationality, position) {
+  const natural = NATURAL[nationality]
+  if (!natural || position === 'GK') return () => 0
+  const shift = Object.entries(natural).reduce((s, [key, v]) => s + v * WEIGHTS[position][key], 0)
+  return (key) => (natural[key] ?? 0) - shift
+}
+
+const leftiesIn = (squad) => squad.filter((p) => p.hand === 'left').length
+
 // base = רמה כללית רצויה. growth = כמה נקודות פוטנציאל מעל הדירוג הנוכחי. local = בלי זרים.
-export function createPlayer(rng, { id, club, position, number, age, base, growth, used, local = false }) {
+export function createPlayer(rng, { id, club, position, number, age, base, growth, used, local = false, canBeLefty }) {
   const { name, nationality } = pickName(rng, club, used, local)
+  const physique = createPhysique(rng, { nationality, position, canBeLefty })
+  const natural = naturalBias(nationality, position)
   const attrs = {}
-  for (const key of ATTRS) attrs[key] = Math.round(clamp(base + BIAS[position][key] + rng.gauss() * 4, 8, 99))
+  for (const key of attrsOf(position)) attrs[key] = Math.round(clamp(base + BIAS[position][key] + natural(key) + rng.gauss() * 4, 8, 99))
   const overall = overallOf(attrs, position)
   const potential = Math.round(clamp(overall + growth, overall, 99))
   return {
@@ -60,6 +75,7 @@ export function createPlayer(rng, { id, club, position, number, age, base, growt
     age,
     nationality,
     position,
+    ...physique,
     overall,
     potential,
     startOverall: overall, // הדירוג בפתיחת העונה, להצגת ההתקדמות
@@ -67,6 +83,7 @@ export function createPlayer(rng, { id, club, position, number, age, base, growt
     stamina: rng.int(94, 100),
     morale: rng.int(60, 80),
     attrs,
+    injury: null, // { type, weeks }
     ratings: [],
     season: emptySeason(),
   }
@@ -75,6 +92,7 @@ export function createPlayer(rng, { id, club, position, number, age, base, growt
 export function generateRoster(club, rng) {
   const used = new Set()
   let foreigners = 0
+  let lefties = 0
   const make = (position, number, depth) => {
     const age = Math.round(clamp(25.5 + rng.gauss() * 4.8, 17, 36))
     const youth = age < 22 ? (22 - age) * 1.6 : 0
@@ -88,8 +106,10 @@ export function generateRoster(club, rng) {
       growth: age < 28 ? (28 - age) * rng.range(0.4, 1.7) : 0,
       used,
       local: foreigners >= foreignCap(club), // המכסה מלאה: מכאן רק מקומיים
+      canBeLefty: lefties < MAX_LEFTIES,
     })
     if (isForeign(player, club)) foreigners++
+    if (player.hand === 'left') lefties++
     return player
   }
   // כמו בכדורמים: כובעים 1 ו-13 לשוערים, 2-12 ו-14 ואילך לשחקני שדה
@@ -118,12 +138,13 @@ export function createProspect(rng, { id, club, position, squad, age = rng.int(1
     growth: rng.range(4, 15),
     used: new Set(squad.map((p) => p.name)),
     local: true,
+    canBeLefty: leftiesIn(squad) < MAX_LEFTIES,
   })
 }
 
 // שינוי תכונות עם חישוב מחדש של הדירוג. הפוטנציאל אף פעם לא נמוך מהדירוג.
 export function withAttrs(p, attrs) {
-  const clean = Object.fromEntries(ATTRS.map((k) => [k, Math.round(clamp(attrs[k], 8, 99) * 100) / 100]))
+  const clean = Object.fromEntries(attrsOf(p.position).map((k) => [k, Math.round(clamp(attrs[k], 8, 99) * 100) / 100]))
   const overall = overallOf(clean, p.position)
   return { ...p, attrs: clean, overall, potential: Math.max(p.potential, overall) }
 }

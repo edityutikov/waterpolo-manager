@@ -57,14 +57,6 @@ export function Segmented({ options, value, onChange, label, compact = false }) 
   )
 }
 
-export const FlagStripe = ({ colors }) => (
-  <span aria-hidden="true" className="inline-flex h-3.5 w-5 shrink-0 overflow-hidden rounded-[3px] ring-1 ring-line">
-    {colors.map((c, i) => (
-      <span key={i} className="flex-1" style={{ background: c }} />
-    ))}
-  </span>
-)
-
 const FORM = { W: ['נ', 'bg-kelp text-deep', 'ניצחון'], D: ['ת', 'bg-mist text-deep', 'תיקו'], L: ['ה', 'bg-rope text-deep', 'הפסד'] }
 
 export const FormDots = ({ form }) => (

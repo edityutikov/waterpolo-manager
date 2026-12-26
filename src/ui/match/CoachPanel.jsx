@@ -33,6 +33,7 @@ export default function CoachPanel({ snap, engine, userTeam, faces, refresh, tab
         ) : (
           <SubsPanel
             team={team}
+            side={userTeam === 0 ? 'home' : 'away'}
             faces={faces}
             stopped={stopped}
             onSub={(out, inn, mode) => act(() => engine.requestSub(userTeam, out, inn, mode))}

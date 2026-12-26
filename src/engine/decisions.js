@@ -1,6 +1,8 @@
 import { clamp } from '../world/rng.js'
 import { hyp, isActive, manAdvantage, nearestOpponent, toAttack } from './movement.js'
 import { ATTACK, DEFENSE, FOULS, INTENSITY, RULES, SHOOTING, TURNOVERS } from './rules.js'
+import { HAND } from '../data/hands.js'
+import { blockEdge, duel, duelGuard, handFactor, isClutch, passing, quickRelease, saveSkill, shotOverGuard, shotSkill } from './skills.js'
 import { eff } from './stamina.js'
 
 const activeSetPlay = (team, type) => team.setPlay?.active && team.setPlay.type === type
@@ -16,17 +18,23 @@ export function goalChance(m, a) {
   let q = clamp(SHOOTING.base - SHOOTING.perMeter * dist, 0.02, 0.62)
   q *= 0.5 + 0.5 * (d / (dist || 1)) // זווית
   q *= 0.5 + 0.5 * clamp((near.dist - 0.95) / 1.9, 0, 1) // לחץ
-  if (near.dist < 2.6) q *= Math.exp((eff(a, 'str') * 0.5 + eff(a, 'swim') * 0.5 - eff(near.agent, 'def')) * SHOOTING.marking)
-  if (a.slot === 'CF' && near.dist < 2.2 && manAdvantage(m, a.team) <= 0) {
+  if (near.dist < 2.6) q *= Math.exp(shotOverGuard(a, near.agent) * SHOOTING.marking)
+  const adv = manAdvantage(m, a.team)
+  if (a.slot === 'CF' && near.dist < 2.2 && adv <= 0) {
     q *= 0.72 // גב לשער עם שומר צמוד
     if (m.teams[1 - a.team].tactics.defense === 'double') q *= 0.96
   }
-  q *= Math.exp((eff(a, 'shoot') - eff(keeper, 'def')) * SHOOTING.skill)
-  if (manAdvantage(m, a.team) > 0 && d < 9) q *= activeSetPlay(team, 'powerplay') ? 1.4 : 1.18
-  if (manAdvantage(m, a.team) > 0) q *= 1 + (team.powerplay - 50) / 400 // אימוני 6 על 5
+  const far = dist > 5
+  q *= Math.exp((shotSkill(a, far) - saveSkill(keeper, far, near.dist > 2.2)) * SHOOTING.skill)
+  q *= handFactor(a, adv > 0)
+  if (isClutch(m)) q *= Math.exp((eff(a, 'composure') - eff(keeper, 'composure')) * SHOOTING.nerve)
+  if (adv > 0) {
+    if (d < 9) q *= activeSetPlay(team, 'powerplay') ? 1.4 : 1.18
+    q *= 1 + (team.powerplay - m.teams[1 - a.team].mandown) / 400 // תרגול 6 על 5 מול תרגול 5 על 6
+  }
   q *= 1 + (team.cohesion - 50) / 900 // אימוני טקטיקה
   q *= INTENSITY[m.teams[1 - a.team].tactics.intensity].shot
-  if (dist > 5) {
+  if (far) {
     q *= DEFENSE[m.teams[1 - a.team].tactics.defense].outside
     if (team.tactics.attack === 'outside') q *= 1.3
     if (activeSetPlay(team, 'outside')) q *= 1.3
@@ -39,10 +47,11 @@ function passSuccess(m, from, to) {
   const opp = m.teams[1 - from.team]
   const dist = hyp(from.x - to.x, from.y - to.y)
   const near = nearestOpponent(m, to)
-  let p = TURNOVERS.passBase - dist * TURNOVERS.passDistance + (Math.min(eff(from, 'pass'), 70) - 70) / 3000
+  let p = TURNOVERS.passBase - dist * TURNOVERS.passDistance + (Math.min(passing(from), 90) - 70) / 3000
   if (near.dist < 1.5) p -= TURNOVERS.passPressure * INTENSITY[opp.tactics.intensity].steal * DEFENSE[opp.tactics.defense].steal
   if (to.slot === 'CF' && manAdvantage(m, from.team) <= 0) {
-    p += -TURNOVERS.passToCenter + DEFENSE[opp.tactics.defense].centerPass * TURNOVERS.centerTactic + (eff(to, 'str') - eff(near.agent ?? to, 'def')) / 900
+    p += -TURNOVERS.passToCenter + DEFENSE[opp.tactics.defense].centerPass * TURNOVERS.centerTactic + (duel(to) - duelGuard(near.agent ?? to)) / 900
+    if (quickRelease(from)) p += HAND.centerPass
     if (activeSetPlay(team, 'center')) p += 0.05
   }
   return clamp(p, 0.35, 0.997)
@@ -60,7 +69,8 @@ function defenderAction(m, h, near, d, side) {
 
   let foul = inside ? FOULS.inside : d < 9 ? FOULS.set : FOULS.transition
   foul *= intensity.foul * tactic.foul
-  foul *= clamp(1 + (eff(h, 'str') - eff(def, 'def')) / 130, 0.6, 1.6)
+  foul *= clamp(1 + (duel(h) - duelGuard(def)) / 130, 0.6, 1.6)
+  foul *= clamp(1 - (eff(def, 'composure') - eff(h, 'composure')) / 250, 0.8, 1.2) // משמעת
   foul *= 1 + Math.max(0, 50 - def.p.stamina) / 90 // מגן עייף מושך ומחזיק
   if (activeSetPlay(m.teams[h.team], 'center')) foul *= 1.25
   if (adv > 0) foul *= adv > 1 ? 0 : 0.3
@@ -72,7 +82,7 @@ function defenderAction(m, h, near, d, side) {
 
   let steal = inside ? TURNOVERS.stealInside : d < 9 ? TURNOVERS.stealSet : TURNOVERS.stealTransition
   steal *= intensity.steal * tactic.steal
-  steal *= clamp(1 + (eff(def, 'def') - eff(h, inside ? 'str' : 'pass')) / 130, 0.6, 1.5)
+  steal *= clamp(1 + (eff(def, 'marking') - (inside ? duel(h) : passing(h))) / 130, 0.6, 1.5)
   if (rng.chance(steal)) {
     def.p.stats.steals++
     m.say('steal', { player: def.p, other: h.p, team: def.team })
@@ -101,6 +111,7 @@ function bestPass(m, h) {
   const team = m.teams[h.team]
   const tactic = ATTACK[team.tactics.attack]
   const here = toAttack(team, h.x, h.y)
+  const blur = 0.17 * clamp(1.3 - passing(h) / 220, 0.75, 1.25) // ראיית משחק: פחות טעויות בבחירת המסירה
   let best = null
   for (const a of m.agents) {
     if (a.team !== h.team || a === h || a.slot === 'GK' || !isActive(a)) continue
@@ -108,9 +119,9 @@ function bestPass(m, h) {
     const gap = hyp(a.x - h.x, a.y - h.y)
     if (gap > 14 || gap < 1.6) continue
     const p = passSuccess(m, h, a)
-    let v = goalChance(m, a) + m.rng.next() * 0.17
+    let v = goalChance(m, a) + m.rng.next() * blur
     if (a.slot === 'CF' && at.d < 4.5) v += tactic.center + (activeSetPlay(team, 'center') ? 0.2 : 0)
-    if (here.d > 10) v += clamp((here.d - at.d) * 0.02, -0.2, 0.2)
+    if (here.d > 10) v += clamp((here.d - at.d) * 0.02, -0.2, 0.2) * (h.slot === 'GK' ? 0.4 + passing(h) / 100 : 1) // הוצאת מתפרצת
     if (a === m.lastPasser) v -= 0.05
     v *= p * p
     if (!best || v > best.v) best = { a, v, p }
@@ -121,11 +132,11 @@ function bestPass(m, h) {
 export function decide(m, h) {
   const { rng, ball } = m
   const team = m.teams[h.team]
-  ball.decisionT = 0.9 + rng.next() * 0.9
+  ball.decisionT = (0.9 + rng.next() * 0.9) * (quickRelease(h) ? HAND.release : 1)
 
   if (h.slot === 'GK') {
     const outlet = bestPass(m, h)
-    if (outlet) m.startPass(h, outlet.a, Math.max(outlet.p, 0.985))
+    if (outlet) m.startPass(h, outlet.a, clamp(Math.max(outlet.p, 0.985) + (passing(h) - 60) / 4000, 0.96, 0.998))
     return
   }
 
@@ -149,12 +160,16 @@ export function decide(m, h) {
 }
 
 // תוצאת הזריקה נקבעת ברגע השחרור, והכדור טס לנקודה המתאימה
-export function shotOutcome(m, shooter, q, isPenalty) {
+export function shotOutcome(m, shooter, q, { isPenalty = false, lob = false } = {}) {
   const { rng } = m
   if (rng.chance(q)) return 'goal'
   if (isPenalty) return rng.weighted(['save', 'post', 'miss'], (o) => ({ save: 6, post: 2, miss: 2 })[o])
   const near = nearestOpponent(m, shooter)
-  const block = near.dist < 1.8 ? 0.2 : 0.07
+  let block = near.dist < 1.8 ? 0.2 : 0.07
+  if (near.agent) block *= clamp(Math.exp(blockEdge(near.agent, shooter) * SHOOTING.block), 0.4, 2.2)
+  if (manAdvantage(m, shooter.team) > 0) block *= 1 + (m.teams[1 - shooter.team].mandown - 50) / 100 // תרגול 5 על 6
+  if (quickRelease(shooter)) block *= HAND.block
+  if (lob) block = 0
   return rng.weighted(['save', 'rebound', 'corner', 'miss', 'post', 'block'], (o) =>
     ({ save: 0.38, rebound: 0.1, corner: 0.09, miss: 0.23, post: 0.07, block })[o],
   )

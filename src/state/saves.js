@@ -1,14 +1,16 @@
 import { CLUBS } from '../data/clubs.js'
+import { MAX_SESSIONS, MIN_SESSIONS } from '../data/training.js'
 import { ATTACK_TACTICS, DEFENSE_TACTICS, INTENSITIES, LEDGER_LABELS } from '../data/labels.js'
 import { LEAGUES } from '../data/leagues.js'
-import { ATTRS, SLOTS } from '../data/positions.js'
+import { SLOTS, attrsOf } from '../data/positions.js'
 import { CALENDAR, SEASON_DAYS, dayOfStage } from '../world/calendar.js'
 import { CUP_FINAL, EURO_FINAL, cupStageSize, isKnockout } from '../world/cups.js'
 import { SAVE_VERSION } from '../world/generateWorld.js'
-import { isValidLineup } from '../world/lineup.js'
+import { INJURIES, MAX_WEEKS } from '../world/injuries.js'
+import { canField, isValidLineup } from '../world/lineup.js'
 import { leagueRounds } from '../world/schedule.js'
 import { SQUAD_MAX, foreignCap, foreignCount, futureSquads, isLegalSquad, leagueClubIds, squadOf } from '../world/squads.js'
-import { FOCUS_IDS } from '../world/training.js'
+import { DRILLS, FOCUS_IDS } from '../world/training.js'
 
 export const SLOT_IDS = [1, 2, 3]
 const keyOf = (slot) => `waterpolo-manager:save:${slot}`
@@ -30,7 +32,9 @@ function validPlayer(p, id) {
     ['overall', 'potential', 'startOverall'].every((k) => isNum(p[k], 1, 99)) &&
     ['stamina', 'morale'].every((k) => isNum(p[k], 0, 100)) &&
     ['salary', 'value'].every((k) => isNum(p[k], 0, 1e10)) &&
-    isObject(p.attrs) && ATTRS.every((k) => isNum(p.attrs[k], 1, 99)) &&
+    isObject(p.attrs) && attrsOf(p.position).every((k) => isNum(p.attrs[k], 1, 99)) &&
+    ['left', 'right'].includes(p.hand) && isInt(p.height, 150, 230) && isInt(p.weight, 50, 160) &&
+    (p.injury === null || (isObject(p.injury) && Object.hasOwn(INJURIES, p.injury.type) && isInt(p.injury.weeks, 1, MAX_WEEKS))) &&
     isList(p.ratings, 5, (r) => isNum(r, 0, 10)) &&
     isObject(p.season) && ['apps', 'goals', 'assists', 'saves', 'exclusions'].every((k) => isInt(p.season[k], 0, 1e5))
   )
@@ -124,7 +128,7 @@ export function validateCareer(c) {
     check(isList(club.colors, 2, (x) => HEX.test(x)) && club.colors.length === 2)
   }
   check(Object.entries(c.players).every(([id, p]) => validPlayer(p, id) && Object.hasOwn(c.clubs, p.clubId)))
-  check(CLUBS.every((club) => isLegalSquad(squadOf(c, club.id))))
+  check(CLUBS.every((club) => isLegalSquad(squadOf(c, club.id)) && canField(squadOf(c, club.id))))
   check(isObject(c.market) && validPending(c.market.pending, c))
   const future = futureSquads(c)
   check(isLegalSquad(future[c.clubId]))
@@ -136,7 +140,7 @@ export function validateCareer(c) {
   check(isList(c.fixtures, 1000, (f) => validFixture(f, c)) && validCompetitions(c))
   check(isValidLineup(c.lineup, squadOf(c, c.clubId)))
   check(has(ATTACK_TACTICS, c.tactics.attack) && has(DEFENSE_TACTICS, c.tactics.defense) && has(INTENSITIES, c.tactics.intensity))
-  check(FOCUS_IDS.includes(c.training.focus) && isNum(c.training.powerplay, 0, 100) && isNum(c.training.cohesion, 0, 100))
+  check(FOCUS_IDS.includes(c.training.focus) && isInt(c.training.sessions, MIN_SESSIONS, MAX_SESSIONS) && Object.keys(DRILLS).every((k) => isNum(c.training[k], 0, 100)))
   check(isInt(c.youth.promoted, 0, 2) && isList(c.youth.candidates, 4, (p) => validPlayer(p, p?.id) && p.clubId === c.clubId && !Object.hasOwn(c.players, p.id)))
   check(isMoney(c.finance.opening) && isNum(c.finance.transferBudget, 0, 1e11) && isNum(c.finance.wageCap, 0, 1e11))
   check(isList(c.finance.ledger, 1000, (e) => isObject(e) && isInt(e.day, 0, SEASON_DAYS) && Object.hasOwn(LEDGER_LABELS, e.type) && isMoney(e.amount) && typeof e.note === 'string' && e.note.length <= 80))

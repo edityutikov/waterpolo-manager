@@ -1,6 +1,6 @@
 import { startingBudget } from '../data/clubs.js'
 import { LEAGUES } from '../data/leagues.js'
-import { ATTRS } from '../data/positions.js'
+import { attrsOf } from '../data/positions.js'
 import { SEASON_DAYS, seasonLabel } from './calendar.js'
 import { cupRun, cupWinner } from './cups.js'
 import { leaguePrize, pay, prizeUnit } from './finance.js'
@@ -9,6 +9,7 @@ import { notify } from './inbox.js'
 import { repairLineup } from './lineup.js'
 import { FIELD_TEMPLATE, createProspect, emptySeason, priceOf, withAttrs } from './players.js'
 import { clamp, createRng, hashSeed } from './rng.js'
+import { DRILLS } from './training.js'
 import { MIN_FIELD, MIN_KEEPERS, SQUAD_SIZE, leagueClubIds, squadOf } from './squads.js'
 import { computeStandings, topScorers } from './standings.js'
 import { collectSales, movePlayers } from './transfers.js'
@@ -56,6 +57,9 @@ export function closeSeason(career) {
 
 export const retireChance = (age, overall) => (age < 33 ? 0 : age >= 40 ? 1 : clamp((age - 32) * 0.16 + (60 - overall) * 0.004, 0.05, 0.95))
 
+// תכונות שנשחקות מהר יותר עם הגיל
+const DECLINE = { speed: 1.5, endurance: 1.3, reflexes: 1.3 }
+
 // שינוי טבעי בין עונות: צעירים מתקרבים לפוטנציאל, ותיקים יורדים (קודם בשחייה)
 export function agePlayer(p, rng) {
   const age = p.age + 1
@@ -65,12 +69,13 @@ export function agePlayer(p, rng) {
     age <= 30 ? rng.range(-0.8, 0.4) :
     -(age - 29) * rng.range(0.25, 0.7)
   const attrs = {}
-  for (const key of ATTRS) attrs[key] = p.attrs[key] + change * (key === 'swim' && change < 0 ? 1.5 : 1)
+  for (const key of attrsOf(p.position)) attrs[key] = p.attrs[key] + change * (change < 0 ? (DECLINE[key] ?? 1) : 1)
   const next = withAttrs({ ...p, age, potential: age >= 29 ? 1 : p.potential }, attrs)
   return {
     ...next,
     ...priceOf(next),
     startOverall: next.overall,
+    injury: null, // הפגרה מספיקה להחלמה
     stamina: 100,
     morale: Math.round((p.morale + 70) / 2),
     ratings: [],
@@ -185,7 +190,7 @@ export function startNextSeason(career) {
     players,
     nextId,
     seeds: Object.fromEntries(Object.entries(tables).map(([id, t]) => [id, t.map((r) => r.clubId)])),
-    training: { ...career.training, powerplay: (career.training.powerplay + 50) / 2, cohesion: (career.training.cohesion + 50) / 2 },
+    training: { ...career.training, ...Object.fromEntries(Object.keys(DRILLS).map((k) => [k, (career.training[k] + 50) / 2])) },
     market: { listed: career.market.listed.filter((id) => players[id]?.clubId === career.clubId), offers: [], talks: {}, pending: [] },
   })
   next = collectSales(next, done)

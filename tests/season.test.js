@@ -62,12 +62,12 @@ test('גיל: צעירים עולים, ותיקים יורדים ובעיקר ב
   const p = { ...squadOf(end, 'hun-1')[4], overall: 70, potential: 88 }
   const mean = (age) => {
     const rng = createRng(3)
-    return Array.from({ length: 50 }, () => agePlayer({ ...p, age }, rng)).reduce((s, x) => s + x.attrs.shoot - p.attrs.shoot, 0) / 50
+    return Array.from({ length: 50 }, () => agePlayer({ ...p, age }, rng)).reduce((s, x) => s + x.attrs.power - p.attrs.power, 0) / 50
   }
   assert.ok(mean(19) > 1)
   assert.ok(mean(33) < -1)
   const old = agePlayer({ ...p, age: 34 }, createRng(1))
-  assert.ok(p.attrs.swim - old.attrs.swim > p.attrs.shoot - old.attrs.shoot)
+  assert.ok(p.attrs.speed - old.attrs.speed > p.attrs.power - old.attrs.power)
   assert.equal(retireChance(32, 80), 0)
   assert.ok(retireChance(33, 70) > 0 && retireChance(37, 70) > retireChance(34, 70))
   assert.equal(retireChance(40, 90), 1)

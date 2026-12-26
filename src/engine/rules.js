@@ -44,7 +44,8 @@ export const TURNOVERS = {
 }
 
 // איכות הזריקה: סיכוי הבסיס ליד השער, הירידה לכל מטר, והשפעת הפער מול השוער ומול השומר הקרוב
-export const SHOOTING = { base: 0.7, perMeter: 0.058, skill: 0.012, marking: 0.008 }
+// nerve: פער קור הרוח ברגעי הכרעה. block, lob: יתרון החוסם, ויתרון הזורק בלוב.
+export const SHOOTING = { base: 0.675, perMeter: 0.058, skill: 0.012, marking: 0.008, nerve: 0.005, block: 0.02, lob: 0.008, lobRate: 0.16 }
 
 // סיכוי להרחקה בכל החלטה של המחזיק: ליד השער, בהתקפה מסודרת, במעבר
 export const FOULS = { inside: 0.078, set: 0.014, transition: 0.003 }

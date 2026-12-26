@@ -5,6 +5,10 @@ export const SQUAD_MAX = 20
 export const MATCH_SQUAD = 15 // רשומים למשחק: 7 במים ו-8 בספסל
 export const MIN_KEEPERS = 2
 export const MIN_FIELD = MATCH_SQUAD - MIN_KEEPERS
+export const MIN_FIT = 13 // כשירים בכל רגע, ולפחות שוער אחד מביניהם
+
+export const isFit = (p) => !p.injury
+export const hasEnoughFit = (fit) => fit.length >= MIN_FIT && fit.some((p) => p.position === 'GK')
 
 export const squadOf = (career, clubId) => Object.values(career.players).filter((p) => p.clubId === clubId)
 

@@ -1,6 +1,5 @@
 import { memo, useId } from 'react'
-import { avatarOf } from '../../art/avatar.js'
-import { inkOn } from '../../art/crest.js'
+import { avatarOf, capOf } from '../../art/avatar.js'
 
 const mix = (hex, other, k) => `color-mix(in srgb, ${hex} ${Math.round((1 - k) * 100)}%, ${other})`
 
@@ -18,12 +17,12 @@ function Beard({ kind, color, w, jaw }) {
   )
 }
 
-// פורטרט שחקן: פנים קבועות לפי המזהה, כובע כדורמים בצבעי המועדון
-export default memo(function PlayerAvatar({ player, colors, size = 40 }) {
+// פורטרט שחקן: פנים קבועות לפי המזהה, וכובע לפי התפקיד. side = 'home' או 'away' במשחק חי.
+export default memo(function PlayerAvatar({ player, colors, side, size = 40 }) {
   const id = useId()
-  const { id: playerId, nationality, age, number } = player
+  const { id: playerId, nationality, age, number, position } = player
   const f = avatarOf({ id: playerId, nationality, age })
-  const [main, second] = colors
+  const { fill: main, text, trim: second } = capOf({ position, colors, side })
   const w = f.width
   const hair = f.grey ? mix(f.hair, '#b9bec2', f.grey * 0.8) : f.hair
   const shade = mix(f.skin, '#5a2c18', 0.22)
@@ -67,7 +66,7 @@ export default memo(function PlayerAvatar({ player, colors, size = 40 }) {
             <circle cx={32 + s * (w + 0.4)} cy="34" r="1.2" fill={second} />
           </g>
         ))}
-        <text x="32" y="15.6" textAnchor="middle" dominantBaseline="central" fontSize="12.5" fontWeight="700" fill={inkOn(main)} stroke={main} strokeWidth="2" paintOrder="stroke">
+        <text x="32" y="15.6" textAnchor="middle" dominantBaseline="central" fontSize="12.5" fontWeight="700" fill={text} stroke={main} strokeWidth="2" paintOrder="stroke">
           {number}
         </text>
       </g>

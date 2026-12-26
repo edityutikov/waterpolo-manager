@@ -40,13 +40,13 @@ export function runCoachAI(m, team) {
   }
 }
 
-// טקטיקת בסיס ליריב לפי הסגל: סנטר חזק ← משחק לסנטר, קלעים ← מרחוק, מהירים ← מתפרצות
+// טקטיקת בסיס ליריב לפי הסגל: סנטר חזק ← משחק לסנטר, זורקים ← מרחוק, מהירים ← מתפרצות
 export function pickBaseTactics(players, rng) {
   const top = (pos, attr) => Math.max(...players.filter((p) => pos.includes(p.position)).map((p) => p.attrs[attr]))
   const options = [
-    { attack: 'center', v: top(['CF'], 'str') - 4 },
-    { attack: 'outside', v: top(['LD', 'RD', 'CB'], 'shoot') },
-    { attack: 'counter', v: top(['LW', 'RW'], 'swim') - 2 },
+    { attack: 'center', v: top(['CF'], 'strength') - 4 },
+    { attack: 'outside', v: top(['LD', 'RD', 'CB'], 'power') },
+    { attack: 'counter', v: top(['LW', 'RW'], 'speed') - 2 },
     { attack: 'normal', v: 0 },
   ]
   options[3].v = (options[0].v + options[1].v + options[2].v) / 3 + 1

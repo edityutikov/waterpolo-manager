@@ -18,7 +18,8 @@ export default function StartScreen({ onNew }) {
   const [error, setError] = useState('')
   const [removing, setRemoving] = useState(null)
   const fileInput = useRef(null)
-  const importSlot = useRef(null)
+  const taken = saves.filter((s) => !s.empty)
+  const freeSlot = saves.find((s) => s.empty)?.slot
 
   const open = (slot) => {
     try {
@@ -34,7 +35,7 @@ export default function StartScreen({ onNew }) {
     if (!file) return
     try {
       if (file.size > MAX_IMPORT_BYTES) throw new Error('הקובץ גדול מדי לשמירה של המשחק')
-      saveCareer(importSlot.current, parseImport(await file.text()))
+      saveCareer(freeSlot, parseImport(await file.text()))
       setError('')
       setSaves(listSaves())
     } catch (e) {
@@ -65,29 +66,13 @@ export default function StartScreen({ onNew }) {
           </p>
         )}
 
-        <ul className="space-y-2.5">
-          {saves.map((s) => (
-            <li key={s.slot} className="rounded-2xl bg-surface p-3">
-              {s.empty ? (
-                <div className="flex gap-2">
-                  <Button variant="primary" className="flex-1" onClick={() => onNew(s.slot)}>
-                    <Plus size={20} aria-hidden="true" />
-                    קריירה חדשה
-                  </Button>
-                  <Button
-                    onClick={() => {
-                      importSlot.current = s.slot
-                      fileInput.current.click()
-                    }}
-                  >
-                    <Upload size={18} aria-hidden="true" />
-                    ייבוא
-                  </Button>
-                </div>
-              ) : (
+        {taken.length > 0 && (
+          <ul className="mb-2.5 space-y-2.5">
+            {taken.map((s) => (
+              <li key={s.slot} className="rounded-2xl bg-surface p-3">
                 <div className="flex items-center gap-1">
                   {s.old ? (
-                    <p className="flex-1 px-1 text-mist">קריירה מגרסה קודמת במשבצת {s.slot}. אי אפשר להמשיך אותה, אבל אפשר לייצא או למחוק.</p>
+                    <p className="flex-1 px-1 text-mist">קריירה מגרסה קודמת (משבצת {s.slot}). אפשר רק לייצא או למחוק.</p>
                   ) : s.broken ? (
                     <p className="flex-1 px-1 text-mist">השמירה במשבצת {s.slot} פגומה ולא ניתנת לפתיחה.</p>
                   ) : (
@@ -110,10 +95,24 @@ export default function StartScreen({ onNew }) {
                     <Trash2 size={20} />
                   </button>
                 </div>
-              )}
-            </li>
-          ))}
-        </ul>
+              </li>
+            ))}
+          </ul>
+        )}
+        {freeSlot ? (
+          <div className="flex gap-2">
+            <Button variant="primary" className="flex-1" onClick={() => onNew(freeSlot)}>
+              <Plus size={20} aria-hidden="true" />
+              קריירה חדשה
+            </Button>
+            <Button onClick={() => fileInput.current.click()}>
+              <Upload size={18} aria-hidden="true" />
+              ייבוא
+            </Button>
+          </div>
+        ) : (
+          <p className="rounded-xl border border-dashed border-line px-3 py-2 text-center text-sm text-mist">המשבצות מלאות. מחק שמירה כדי לפתוח חדשה.</p>
+        )}
       </div>
       <input ref={fileInput} type="file" accept="application/json,.json" onChange={importFile} className="hidden" aria-label="קובץ גיבוי" />
 

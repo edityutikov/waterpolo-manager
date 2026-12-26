@@ -1,23 +1,32 @@
-// שבע העמדות בבריכה. למשחק נרשמים 13 שחקנים: 2 שוערים ו-11 שחקני שדה.
+import { handFit } from './hands.js'
+
+// שבע העמדות בבריכה
 export const SLOTS = ['GK', 'CF', 'CB', 'LW', 'RW', 'LD', 'RD']
 export const FIELD_SLOTS = SLOTS.slice(1)
-export const ATTRS = ['swim', 'shoot', 'def', 'pass', 'str']
 
-// משקל כל תכונה בציון הכללי. אצל שוער "הגנה" היא יכולת ההצלה.
+// 9 תכונות לשחקן שדה, ו-6 אחרות לשוער. קור רוח משותף לשניהם.
+export const FIELD_ATTRS = ['speed', 'endurance', 'strength', 'power', 'technique', 'passing', 'marking', 'blocking', 'composure']
+export const KEEPER_ATTRS = ['reflexes', 'angles', 'reach', 'oneOnOne', 'outlet', 'composure']
+export const attrsOf = (position) => (position === 'GK' ? KEEPER_ATTRS : FIELD_ATTRS)
+
+const WING = { speed: 0.2, endurance: 0.1, strength: 0.07, power: 0.12, technique: 0.19, passing: 0.14, marking: 0.08, blocking: 0.05, composure: 0.05 }
+const DRIVER = { speed: 0.13, endurance: 0.09, strength: 0.07, power: 0.19, technique: 0.15, passing: 0.17, marking: 0.09, blocking: 0.06, composure: 0.05 }
+
+// משקל כל תכונה בציון הכללי. גובה, משקל ויד חזקה משפיעים רק במשחק עצמו.
 export const WEIGHTS = {
-  GK: { swim: 0.05, shoot: 0.02, def: 0.58, pass: 0.13, str: 0.22 },
-  CF: { swim: 0.1, shoot: 0.27, def: 0.1, pass: 0.15, str: 0.38 },
-  CB: { swim: 0.15, shoot: 0.12, def: 0.38, pass: 0.13, str: 0.22 },
-  LW: { swim: 0.28, shoot: 0.27, def: 0.15, pass: 0.2, str: 0.1 },
-  RW: { swim: 0.28, shoot: 0.27, def: 0.15, pass: 0.2, str: 0.1 },
-  LD: { swim: 0.22, shoot: 0.28, def: 0.17, pass: 0.23, str: 0.1 },
-  RD: { swim: 0.22, shoot: 0.28, def: 0.17, pass: 0.23, str: 0.1 },
+  GK: { reflexes: 0.28, angles: 0.24, reach: 0.16, oneOnOne: 0.14, outlet: 0.08, composure: 0.1 },
+  CF: { speed: 0.05, endurance: 0.07, strength: 0.3, power: 0.1, technique: 0.19, passing: 0.11, marking: 0.05, blocking: 0.05, composure: 0.08 },
+  CB: { speed: 0.08, endurance: 0.09, strength: 0.2, power: 0.08, technique: 0.06, passing: 0.1, marking: 0.2, blocking: 0.13, composure: 0.06 },
+  LW: WING,
+  RW: WING,
+  LD: DRIVER,
+  RD: DRIVER,
 }
 
 export function overallOf(attrs, position) {
   const w = WEIGHTS[position]
   let sum = 0
-  for (const key of ATTRS) sum += attrs[key] * w[key]
+  for (const key of attrsOf(position)) sum += attrs[key] * w[key]
   return Math.max(1, Math.min(99, Math.round(sum)))
 }
 
@@ -32,3 +41,6 @@ export function positionFit(position, slot) {
   if (PERIMETER.has(position) && PERIMETER.has(slot)) return 0.94
   return 0.88
 }
+
+// כמה השחקן מתאים לעמדה, כולל היד החזקה. לבחירת הרכב בלבד.
+export const slotFit = (player, slot) => positionFit(player.position, slot) * handFit(player.hand, slot)

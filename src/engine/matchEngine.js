@@ -2,10 +2,13 @@ import { SLOTS, positionFit } from '../data/positions.js'
 import { clamp, createRng } from '../world/rng.js'
 import { runCoachAI } from './coachAI.js'
 import { describe } from './commentary.js'
+import { HAND } from '../data/hands.js'
+import { bodyOf } from '../data/physique.js'
 import { decide, goalChance, isFouledOut, shotOutcome } from './decisions.js'
 import { hyp, isActive, manAdvantage, moveAgents, nearestOpponent, startLinePosition, toWorld, updateTargets } from './movement.js'
-import { DEAD_TIME, DT, POOL, RULES, TURNOVERS, shootoutDecided } from './rules.js'
-import { BENCH_RECOVERY, eff, fatigueFactor, maxSpeed, recover } from './stamina.js'
+import { DEAD_TIME, DT, POOL, RULES, SHOOTING, TURNOVERS, shootoutDecided } from './rules.js'
+import { lobEdge, penaltySave, penaltyShot, quickRelease } from './skills.js'
+import { BENCH_RECOVERY, fatigueFactor, maxSpeed, recover } from './stamina.js'
 
 const newStats = () => ({ goals: 0, shots: 0, assists: 0, saves: 0, steals: 0, seconds: 0 })
 
@@ -51,6 +54,7 @@ export class MatchEngine {
       nextSetPlay: null,
       pendingSubs: [],
       powerplay: t.powerplay ?? 50, // רמת אימון 0-100, 50 = ממוצע
+      mandown: t.mandown ?? 50,
       cohesion: t.cohesion ?? 50,
       isAI: idx !== userTeam,
       lockTactics: t.lockTactics ?? false, // לכיול: המאמן האוטומטי לא משנה טקטיקה
@@ -62,6 +66,8 @@ export class MatchEngine {
         position: p.position,
         overall: p.overall,
         age: p.age,
+        hand: p.hand,
+        ...bodyOf(p),
         attrs: p.attrs,
         stamina: p.stamina,
         morale: p.morale,
@@ -244,7 +250,7 @@ export class MatchEngine {
     s.started = true
     const list = this.agents
       .filter((a) => a.team === s.turn && isActive(a) && a.slot !== 'GK')
-      .sort((a, b) => eff(b, 'shoot') - eff(a, 'shoot'))
+      .sort((a, b) => penaltyShot(b) - penaltyShot(a))
     this.penalty = { shooter: list[s.shots[s.turn].length % list.length] }
     Object.assign(this.ball, { mode: 'held', holder: this.penalty.shooter, flight: null })
     this.phase = 'penalty'
@@ -331,7 +337,7 @@ export class MatchEngine {
     b.holder = agent
     b.flight = null
     b.reboundTeam = null
-    b.decisionT = 0.45 + this.rng.next() * 0.45
+    b.decisionT = (0.45 + this.rng.next() * 0.45) * (quickRelease(agent) ? HAND.release : 1)
     if (agent.team !== this.possession) {
       const team = this.teams[agent.team]
       const other = this.teams[1 - agent.team]
@@ -393,10 +399,12 @@ export class MatchEngine {
   startShot(shooter, q, isPenalty = false) {
     const team = this.teams[shooter.team]
     const rng = this.rng
-    const outcome = shotOutcome(this, shooter, q, isPenalty)
     const goalY = team.dir < 0 ? 0 : POOL.L
     const keeper = this.agents.find((a) => a.team !== shooter.team && a.slot === 'GK')
     const blocker = nearestOpponent(this, shooter).agent
+    const lob = !isPenalty && rng.chance(SHOOTING.lobRate)
+    const chance = lob ? clamp(q * Math.exp(lobEdge(shooter, keeper) * SHOOTING.lob), 0.02, 0.88) : q
+    const outcome = shotOutcome(this, shooter, chance, { isPenalty, lob })
     const sign = rng.chance(0.5) ? 1 : -1
     const to = {
       goal: { x: 10 + sign * rng.range(0.35, 1.3), y: goalY + team.dir * 0.6 },
@@ -408,7 +416,6 @@ export class MatchEngine {
       block: { x: (shooter.x + blocker.x) / 2, y: (shooter.y + blocker.y) / 2 },
     }[outcome]
     const dist = hyp(shooter.x - to.x, shooter.y - to.y)
-    const lob = !isPenalty && outcome !== 'block' && rng.chance(0.16)
     shooter.p.stats.shots++
     team.stats.shots++
     this.addFx('splash', shooter.x, shooter.y, 0.6)
@@ -540,7 +547,7 @@ export class MatchEngine {
     }
     const shooter = this.agents
       .filter((a) => a.team === victim.team && isActive(a) && a.slot !== 'GK')
-      .sort((a, b) => eff(b, 'shoot') - eff(a, 'shoot'))[0]
+      .sort((a, b) => penaltyShot(b) - penaltyShot(a))[0]
     this.penalty = { shooter }
     Object.assign(this.ball, { mode: 'held', holder: shooter, flight: null })
     this.phase = 'penalty'
@@ -550,7 +557,7 @@ export class MatchEngine {
   shootPenalty() {
     const { shooter } = this.penalty
     const keeper = this.agents.find((a) => a.team !== shooter.team && a.slot === 'GK')
-    const q = clamp(0.76 + (eff(shooter, 'shoot') - eff(keeper, 'def')) / 260, 0.5, 0.92)
+    const q = clamp(0.76 + (penaltyShot(shooter) - penaltySave(keeper)) / 260, 0.5, 0.92)
     if (this.shootout) {
       this.phase = 'shootout'
       this.timer = Infinity // עד שהכדור נוחת

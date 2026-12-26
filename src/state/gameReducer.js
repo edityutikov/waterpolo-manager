@@ -1,3 +1,4 @@
+import { loadOf } from '../data/training.js'
 import { FOCUS_IDS } from '../world/training.js'
 import { advanceDay } from '../world/advanceDay.js'
 import { setWageCap } from '../world/finance.js'
@@ -21,6 +22,8 @@ function careerReducer(career, action) {
       return { ...career, tactics: { ...career.tactics, ...action.patch } }
     case 'SET_FOCUS':
       return FOCUS_IDS.includes(action.focus) ? { ...career, training: { ...career.training, focus: action.focus } } : career
+    case 'SET_SESSIONS':
+      return Number.isInteger(action.sessions) && loadOf(action.sessions) ? { ...career, training: { ...career.training, sessions: action.sessions } } : career
     case 'FINISH_DAY':
       // day מונע סגירה כפולה של אותו מועד. result חסר כשאין למשתמש משחק.
       return action.day === career.day ? advanceDay(career, action.result) : career

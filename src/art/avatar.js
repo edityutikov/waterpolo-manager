@@ -1,5 +1,29 @@
 import { createRng, hashSeed } from '../world/rng.js'
 
+const CAPS = {
+  field: { fill: '#f7fbfd', text: '#0b2230', trim: '#8fa5b0' },
+  away: { fill: '#2a62dd', text: '#ffffff', trim: '#0d2c78' },
+  keeper: { fill: '#e8414a', text: '#ffffff', trim: '#7f1319' },
+}
+
+const channel = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+function contrastOnWhite(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => channel(parseInt(hex.slice(i, i + 2), 16) / 255))
+  return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05)
+}
+
+// כובע הפורטרט. side: 'home' ו-'away' במשחק חי, ובלי side במסכי הניהול (לבן עם צבעי המועדון).
+export function capOf({ position, colors, side }) {
+  if (position === 'GK') return CAPS.keeper
+  if (side === 'away') return CAPS.away
+  if (side === 'home' || !colors) return CAPS.field
+  return {
+    fill: CAPS.field.fill,
+    text: colors.find((c) => contrastOnWhite(c) >= 4.5) ?? CAPS.field.text,
+    trim: colors.find((c) => contrastOnWhite(c) >= 1.3) ?? CAPS.field.trim,
+  }
+}
+
 const SKIN = ['#f6d3b8', '#edbf9b', '#dfa67d', '#c98a5f', '#a86b44', '#7b4a2e']
 const HAIR = ['#1b1512', '#3a261a', '#5e3c22', '#8a5a2f', '#b98a4a', '#d8b46a']
 const EYES = ['#4a2f1c', '#6b4a24', '#4d6b3a', '#3f6f94', '#5b7f8f']

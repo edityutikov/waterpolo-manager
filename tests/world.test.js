@@ -116,7 +116,7 @@ test('שמירה, טעינה, גרסה קודמת וקובץ פגום', () => {
   assert.deepEqual(listSaves(store).map((s) => Boolean(s.empty)), [true, false, true])
   store.setItem('waterpolo-manager:save:3', '{"career":{}}')
   assert.equal(listSaves(store)[2].broken, true)
-  for (const version of [1, 2]) {
+  for (const version of [1, 2, 3]) {
     store.setItem('waterpolo-manager:save:1', JSON.stringify({ career: { version } }))
     assert.equal(listSaves(store)[0].old, true)
     assert.throws(() => loadCareer(1, store), /גרסה אחרת/)
@@ -135,13 +135,20 @@ test('שמירה, טעינה, גרסה קודמת וקובץ פגום', () => {
     (c) => (c.clubId = 'constructor'),
     (c) => (c.clubs['isr-1'].colors[0] = 'url(x)'),
     (c) => (c.clubs['isr-1'].budget = null),
-    (c) => (c.players['isr-1-p1'].attrs.def = '80'),
+    (c) => (c.players['isr-1-p1'].attrs.reflexes = '80'),
     (c) => delete c.players['hun-1-p1'],
     (c) => (c.lineup.starters.GK = c.lineup.starters.CF),
     (c) => c.fixtures.pop(),
     (c) => (c.day = 5),
     (c) => (c.tactics.attack = 'x'),
     (c) => (c.training.focus = 'x'),
+    (c) => (c.training.sessions = 11),
+    (c) => delete c.training.mandown,
+    (c) => (c.players['isr-1-p2'].hand = 'x'),
+    (c) => delete c.players['isr-1-p2'].height,
+    (c) => (c.players['hun-1-p2'].injury = { type: 'x', weeks: 1 }),
+    (c) => (c.players['hun-1-p2'].injury = { type: 'finger', weeks: 9 }),
+    (c) => (c.players[c.lineup.starters.CF].injury = { type: 'finger', weeks: 1 }),
     (c) => c.market.listed.push('hun-1-p1'),
     (c) => (c.seeds.isr[0] = 'hun-1'),
     (c) => delete c.youth,

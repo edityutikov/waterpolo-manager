@@ -4,7 +4,7 @@ import { notify } from './inbox.js'
 import { repairLineup } from './lineup.js'
 import { createProspect, freeNumber, levelOf } from './players.js'
 import { createRng, hashSeed } from './rng.js'
-import { MIN_FIELD, MIN_KEEPERS, SQUAD_MAX, SQUAD_SIZE, foreignCap, foreignCount, futureSquadOf, futureSquads, isForeign, squadOf } from './squads.js'
+import { MIN_FIELD, MIN_FIT, MIN_KEEPERS, SQUAD_MAX, SQUAD_SIZE, foreignCap, foreignCount, futureSquadOf, futureSquads, hasEnoughFit, isFit, isForeign, squadOf } from './squads.js'
 
 export const MAX_ATTEMPTS = 3
 const COOLDOWN = 6 // מועדים עד שאפשר לחזור לשולחן
@@ -121,7 +121,7 @@ export function collectSales(career, deals) {
 function refill(career, clubId, position) {
   const squad = squadOf(career, clubId)
   const keepers = squad.filter((p) => p.position === 'GK').length
-  if (squad.length >= SQUAD_SIZE && keepers >= MIN_KEEPERS && squad.length - keepers >= MIN_FIELD) return career
+  if (squad.length >= SQUAD_SIZE && keepers >= MIN_KEEPERS && squad.length - keepers >= MIN_FIELD && hasEnoughFit(squad.filter(isFit))) return career
   const id = `n${career.nextId}`
   const rng = createRng(hashSeed(career.seed, 'prospect', id))
   const prospect = createProspect(rng, { id, club: career.clubs[clubId], position, squad, age: rng.int(19, 23) })
@@ -148,8 +148,10 @@ export function sellBlock(career, player) {
   if (pendingDeal(career, player.id)) return 'כבר סוכמה העברה של השחקן'
   const squad = futureSquadOf(career, career.clubId)
   const keepers = squad.filter((p) => p.position === 'GK').length
-  if (player.position === 'GK') return keepers <= MIN_KEEPERS ? `חייבים להישאר ${MIN_KEEPERS} שוערים בסגל` : null
-  return squad.length - keepers <= MIN_FIELD ? `חייבים להישאר ${MIN_FIELD} שחקני שדה בסגל` : null
+  if (player.position === 'GK' && keepers <= MIN_KEEPERS) return `חייבים להישאר ${MIN_KEEPERS} שוערים בסגל`
+  if (player.position !== 'GK' && squad.length - keepers <= MIN_FIELD) return `חייבים להישאר ${MIN_FIELD} שחקני שדה בסגל`
+  if (isFit(player) && !hasEnoughFit(squad.filter((p) => p.id !== player.id && isFit(p)))) return `יש יותר מדי פצועים: חייבים להישאר ${MIN_FIT} כשירים, כולל שוער`
+  return null
 }
 
 function clubBlock(buyer, squad, player, amount) {

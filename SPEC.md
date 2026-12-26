@@ -106,7 +106,7 @@ Each league has 8 teams (64 clubs total), playing a double round-robin (14 match
 
 \- Competitions (ליגות וטבלאות): Switch between all 8 leagues to view standings, fixtures, results, and top scorers.
 
-\- Training (אימונים): Weekly team focus (שחייה וכושר, קליעות, הגנה, מצבי 6 על 5, טקטיקה) improving player attributes over the season.
+\- Training (אימונים): Weekly team focus (זריקות, שחייה, כושר וכוח, התקפה, הגנה, אחד יותר, אחד פחות, טקטיקה) improving player attributes over the season.
 
 \- Transfers \& Youth (העברות ונוער): Search/filter players across all 8 leagues, submit transfer offers, sell players, and promote youth players once a season.
 
@@ -260,3 +260,72 @@ This section overrides the earlier ones where they differ.
 
 ### Saves
 - `SAVE_VERSION` is 3. Older saves are not opened or migrated. They stay listed as a previous version and can be exported or deleted.
+
+## 10. Player Profile, Training Load and Injuries - Status and Decisions (built 2026-12-26)
+
+This section overrides the earlier ones where they differ.
+
+### Start screen
+- Only existing saves have a card: active, previous version or damaged. All of them take a slot.
+- One `+ קריירה חדשה` button and one `ייבוא` button use the first free slot. With 3 saves both are hidden and a short message asks to delete one.
+
+### Caps, flags and squad list
+- **Management screens:** field players wear a white cap with a thin stripe and a number in the club color (dark navy when the contrast with white is below 4.5:1). Goalkeepers wear red.
+- **Live match and its summary:** home white, away blue, goalkeepers of both sides red, in the pool and in the portraits (`capOf` in `src/art/avatar.js`).
+- **Squad tab:** three groups: starting seven, bench, outside the match sheet. The numbers in the titles follow the injuries. Foreign players, the flag and the strong hand are marked in the pool too.
+- **Flags:** `Flag.jsx` draws SVG flags from `leagues.js`, so right-to-left text cannot mirror them. A flag is shown next to every player in the squad, market, youth and training lists and on the player card. The live substitution panel has no flags because of its width.
+
+### Attributes
+- Field player (9): speed, endurance, strength / power, technique, passing / marking, blocking, composure.
+- Goalkeeper (6): reflexes, angles, reach, oneOnOne, outlet, composure.
+- `WEIGHTS` in `positions.js` turns them into the overall rating. Height, weight and hand are not part of the rating. They act only in the match, in the quick simulation and in the recommended lineup (hand only).
+- `src/engine/skills.js` maps attributes and body to every match situation:
+
+| Situation | Attacker | Defender or goalkeeper |
+|---|---|---|
+| Shot from outside 5 m | power, technique, height | angles, reach, reflexes, height |
+| Close shot | technique, power, strength | reflexes, angles, oneOnOne (more when the shooter is free) |
+| Center's shot | technique, strength, power | as a close shot |
+| Penalty | technique, composure, power | oneOnOne, composure |
+| Lob | technique | reach, height |
+| Steal | passing, or strength and weight near the goal | marking |
+| Block | technique, height | blocking, height |
+| Exclusion and 2 m duel | strength, weight | marking, strength, weight, composure |
+| Swimming and fatigue | speed, endurance, minus weight | same |
+| Goalkeeper's outlet pass | outlet | - |
+| Last 4 seconds of a clock, or last 3 minutes within 2 goals | composure | composure |
+
+### Strong hand
+- Left-handers: 36% of right wings and right drivers, 7% of the rest, about 13% overall. At most 3 in a generated squad. Transfers are not limited.
+- Left-hander on the right side: +6% shot quality, 12% faster release, 15% fewer blocks, a safer pass to the center, and another +4% shot quality on 6 on 5. On the left side: -6%.
+- Right-hander: no change on the left, -4% on the right wing, -2% at right driver.
+
+### Body
+- Ranges by nationality and position are in `src/data/physique.js`. About 5% of players are outside them by up to half a range. Center backs are in the upper part and wings in the lower part.
+- The stored height and weight are those of an adult. A 16 year old is 4 cm and 9 kg below them, and the gap closes at 22 (`bodyOf`).
+- Israeli field players: +3 speed and endurance, -3 strength, corrected so the overall rating does not change.
+- 10 kg are worth 4 points in duels, 1.5% of the swimming speed and 6% more fatigue.
+
+### Training
+- 8 focuses: shooting, swimming, strength, attack, defense, powerplay, mandown, tactics. Goalkeepers have their own weights.
+- 3 drill levels (50-100): 6 on 5, 5 on 6 and tactics. The 5 on 6 drill lowers the rival's shot quality on a power play and raises blocks.
+- 3 to 10 sessions a week (`src/data/training.js`). The default is 6, and AI clubs always train 6.
+
+| Sessions | Load | Progress | Recovery a week | Morale a week | Weekly injury risk |
+|---|---|---|---|---|---|
+| 3 / 4 | light | 60% / 75% | 62 / 58 | +1 | 0.4% / 0.6% |
+| 5 / 6 | normal | 90% / 100% | 55 / 52 | 0 | 0.8% / 0.9% |
+| 7 / 8 | intense | 112% / 124% | 47 / 42 | -1 | 1.4% / 2% |
+| 9 / 10 | extreme | 134% / 142% | 36 / 30 | -3 | 3% / 4% |
+
+### Injuries
+- Shoulder (2-3 weeks), finger (1-2) and muscle strain (1-3). They happen after a match (0.5% for each player who took part) or in the training week, never during a live match. Risk is 1.5 times higher below 40 stamina and 1.25 times higher from age 30. AI clubs have them too.
+- A week is removed at every weekend, before new injuries are added. The off-season heals everyone.
+- An injured player leaves the match sheet at once and does not train. The bench gets shorter when there are fewer than 15 fit players. A recovered player returns only to an empty place on the bench.
+- An injury is cancelled if it would leave a club with fewer than 13 fit players or without a fit goalkeeper, now or after its pending transfers. A sale that would do that is blocked. An injured player may be sold or bought.
+
+### Engine balance
+- Measured over 759 random matches: 11.2 goals and 7.9 steals per team per match. `quickSim` matches the full engine within half a goal in every range of strength gap.
+
+### Saves
+- `SAVE_VERSION` is 4. Careers of versions 1-3 are listed as a previous version and can only be exported or deleted. The migration planned for the next round should cover version 3 as well as version 2.

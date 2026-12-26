@@ -150,14 +150,15 @@ test('אימונים: המיקוד קובע מה משתפר, וצעירים מת
   }
   const young = season({ ...p, age: 18 }, 'shooting')
   const old = season({ ...p, age: 32 }, 'shooting')
-  assert.ok(young.attrs.shoot - p.attrs.shoot > 3)
-  assert.equal(young.attrs.swim, p.attrs.swim)
-  assert.ok(old.attrs.shoot - p.attrs.shoot < 0.5)
+  assert.ok(young.attrs.power - p.attrs.power > 3)
+  assert.equal(young.attrs.speed, p.attrs.speed)
+  assert.ok(old.attrs.power - p.attrs.power < 0.5)
   assert.ok(ageRate(18) > ageRate(24) && ageRate(24) > ageRate(30))
-  assert.ok(season({ ...p, age: 18 }, 'fitness').attrs.swim > p.attrs.swim)
+  assert.ok(season({ ...p, age: 18 }, 'swimming').attrs.speed > p.attrs.speed)
 
-  const c = trainWeek({ ...make(), training: { focus: 'powerplay', powerplay: 50, cohesion: 80 } })
+  const c = trainWeek({ ...make(), training: { focus: 'powerplay', sessions: 6, powerplay: 50, mandown: 90, cohesion: 80 } })
   assert.equal(c.training.powerplay, 56)
+  assert.equal(c.training.mandown, 88.5)
   assert.equal(c.training.cohesion, 78.5)
 })
 

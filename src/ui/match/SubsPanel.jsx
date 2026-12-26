@@ -5,11 +5,11 @@ import { positionFit } from '../../data/positions.js'
 import { StaminaBar } from '../components/bits.jsx'
 import PlayerAvatar from '../components/PlayerAvatar.jsx'
 
-function SubRow({ player: p, face, colors, note, selected, disabled, onClick, children }) {
+function SubRow({ player: p, face, side, note, selected, disabled, onClick, children }) {
   return (
     <li className={`flex items-center rounded-lg ${selected ? 'bg-raised ring-2 ring-buoy' : 'bg-raised/60'} ${disabled ? 'opacity-45' : ''}`}>
       <button type="button" disabled={disabled} aria-pressed={selected} onClick={onClick} className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 px-1.5 text-start">
-        <PlayerAvatar player={{ ...face, number: p.number }} colors={colors} size={34} />
+        <PlayerAvatar player={{ ...face, number: p.number }} side={side} size={34} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm leading-tight font-bold">{p.name}</span>
           <span className="block truncate text-xs leading-tight text-mist">{note}</span>
@@ -30,10 +30,9 @@ function SubRow({ player: p, face, colors, note, selected, disabled, onClick, ch
 }
 
 // חילוף בשתי לחיצות: מי יוצא, ואז מי נכנס
-export default function SubsPanel({ team, faces, onSub, onCancel, stopped }) {
+export default function SubsPanel({ team, side, faces, onSub, onCancel, stopped }) {
   const [outId, setOutId] = useState(null)
   const [mode, setMode] = useState('fly')
-  const { colors } = team.club
   const byId = Object.fromEntries(team.bench.map((p) => [p.id, p]))
   const pendingFor = (x) => byId[x.subIn ?? team.pendingSubs.find((s) => s.outId === x.player.id)?.inId]
   const out = team.pool.find((x) => x.player.id === outId)
@@ -61,7 +60,7 @@ export default function SubsPanel({ team, faces, onSub, onCancel, stopped }) {
               key={x.slot}
               player={x.player}
               face={faces[x.player.id]}
-              colors={colors}
+              side={side}
               selected={outId === x.player.id}
               onClick={() => setOutId(outId === x.player.id ? null : x.player.id)}
               note={
@@ -96,7 +95,7 @@ export default function SubsPanel({ team, faces, onSub, onCancel, stopped }) {
                 key={p.id}
                 player={p}
                 face={faces[p.id]}
-                colors={colors}
+                side={side}
                 note={POSITION_LABELS[p.position]}
                 onClick={() => {
                   onSub(outId, p.id, mode)
