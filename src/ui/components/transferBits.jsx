@@ -4,7 +4,7 @@ import { foreignCap, foreignCount, futureSquadOf, isForeign } from '../../world/
 import { pendingDeal } from '../../world/transfers.js'
 import { formatDay } from '../format.js'
 
-const Tag = ({ tone, children }) => <span className={`shrink-0 rounded px-1.5 text-xs leading-5 font-bold whitespace-nowrap ${tone}`}>{children}</span>
+export const Tag = ({ tone, children }) => <span className={`shrink-0 rounded px-1.5 text-xs leading-5 font-bold whitespace-nowrap ${tone}`}>{children}</span>
 
 // "מצטרף בחלון הבא" / "עוזב בחלון הבא" לשחקן שיש עליו העברה ממתינה
 export function MoveTag({ playerId }) {
@@ -14,10 +14,10 @@ export function MoveTag({ playerId }) {
   return deal.to === career.clubId ? <Tag tone="bg-kelp text-deep">מצטרף בחלון הבא</Tag> : <Tag tone="bg-rope text-deep">עוזב בחלון הבא</Tag>
 }
 
-// זר ביחס למדינת הליגה של הקבוצה שלי
-export function ForeignTag({ player }) {
+// זר ביחס למדינת הליגה של club. בלי club: של הקבוצה שלי.
+export function ForeignTag({ player, club }) {
   const { career } = useGame()
-  return isForeign(player, career.clubs[career.clubId]) ? <Tag tone="bg-deep text-aqua">זר</Tag> : null
+  return isForeign(player, club ?? career.clubs[career.clubId]) ? <Tag tone="bg-deep text-aqua">זר</Tag> : null
 }
 
 // מכסת הזרים של הקבוצה שלי, כולל העברות ממתינות

@@ -26,7 +26,7 @@ const VIEWS = [
   { id: 'scorers', name: 'כובשים' },
 ]
 
-export default function CompetitionsScreen() {
+export default function CompetitionsScreen({ onClub }) {
   const { career } = useGame()
   const [comp, setComp] = useState('league')
   const [leagueId, setLeagueId] = useState(career.clubs[career.clubId].leagueId)
@@ -52,20 +52,20 @@ export default function CompetitionsScreen() {
           {comp === 'euro' && <p className="text-sm text-mist">16 קבוצות, שתי הבכירות מכל ליגה. שתיים עולות מכל בית לרבע הגמר, ומשם לפיינל-פור.</p>}
         </Column>
         <div className="flex min-h-0 min-w-0 flex-col gap-2">
-          {comp === 'league' && <LeagueView key={leagueId} career={career} leagueId={leagueId} />}
+          {comp === 'league' && <LeagueView key={leagueId} career={career} leagueId={leagueId} onClub={onClub} />}
           {comp === 'cup' && (
             <Column className="flex-1">
-              <CupBracket career={career} comp="cup" leagueId={leagueId} stages={[0, 1, 2, 3].slice(firstCupStage(career.seeds[leagueId].length))} />
+              <CupBracket career={career} comp="cup" leagueId={leagueId} stages={[0, 1, 2, 3].slice(firstCupStage(career.seeds[leagueId].length))} onClub={onClub} />
             </Column>
           )}
-          {comp === 'euro' && <EuroView career={career} />}
+          {comp === 'euro' && <EuroView career={career} onClub={onClub} />}
         </div>
       </Columns>
     </Page>
   )
 }
 
-function LeagueView({ career, leagueId }) {
+function LeagueView({ career, leagueId, onClub }) {
   const [view, setView] = useState('table')
   const { ids, fixtures, table, scorers } = useMemo(() => {
     const clubIds = leagueClubIds(career, leagueId)
@@ -87,7 +87,7 @@ function LeagueView({ career, leagueId }) {
       <Column key={view} className="flex-1">
         {view === 'table' && (
           <Card className="px-2 py-1">
-            <StandingsTable rows={table} clubs={career.clubs} userClubId={career.clubId} showForm />
+            <StandingsTable rows={table} clubs={career.clubs} userClubId={career.clubId} onClub={onClub} showForm />
           </Card>
         )}
 
@@ -119,7 +119,7 @@ function LeagueView({ career, leagueId }) {
                 <ChevronLeft size={22} />
               </button>
             </div>
-            <FixtureList fixtures={games} clubs={career.clubs} userClubId={career.clubId} />
+            <FixtureList fixtures={games} clubs={career.clubs} userClubId={career.clubId} onClub={onClub} />
           </Card>
         )}
 
@@ -154,7 +154,7 @@ function LeagueView({ career, leagueId }) {
   )
 }
 
-function EuroView({ career }) {
+function EuroView({ career, onClub }) {
   const tables = useMemo(() => groupTables(career.fixtures), [career.fixtures])
   const [part, setPart] = useState(career.fixtures.some((f) => f.comp === 'euro' && f.round === 3) ? 'knockout' : 'groups')
   return (
@@ -174,12 +174,12 @@ function EuroView({ career }) {
         {part === 'groups' && (
           <div className="grid grid-cols-2 gap-3">
             {tables.map((rows, i) => (
-              <GroupTable key={i} index={i} rows={rows} clubs={career.clubs} userClubId={career.clubId} />
+              <GroupTable key={i} index={i} rows={rows} clubs={career.clubs} userClubId={career.clubId} onClub={onClub} />
             ))}
           </div>
         )}
-        {part === 'games' && <CupBracket career={career} comp="euro" stages={[0, 1, 2]} />}
-        {part === 'knockout' && <CupBracket career={career} comp="euro" stages={[3, 4, 5]} />}
+        {part === 'games' && <CupBracket career={career} comp="euro" stages={[0, 1, 2]} onClub={onClub} />}
+        {part === 'knockout' && <CupBracket career={career} comp="euro" stages={[3, 4, 5]} onClub={onClub} />}
       </Column>
     </>
   )

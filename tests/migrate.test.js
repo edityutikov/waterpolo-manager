@@ -1,0 +1,212 @@
+// המרת קריירות אמיתיות מגרסאות 2 ו-3. הקבצים ב-fixtures נוצרו עם הקוד של הגרסאות עצמן, אחרי עונה ו-11 מועדים.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { gunzipSync } from 'node:zlib'
+import { MAX_LEFTIES } from '../src/data/physique.js'
+import { attrsOf, overallOf } from '../src/data/positions.js'
+import { migrateCareer } from '../src/state/migrate.js'
+import { SLOT_IDS, listSaves, loadCareer, parseImport, saveCareer } from '../src/state/saves.js'
+import { seasonBudgets, wageBill } from '../src/world/finance.js'
+import { startNextSeason } from '../src/world/seasonEnd.js'
+import { foreignCount, isForeign, squadOf } from '../src/world/squads.js'
+import { offerBlock, sellBlock } from '../src/world/transfers.js'
+import { promoteBlock, promoteYouth } from '../src/world/youth.js'
+import { mine, playDay, playSeason, valid } from './helpers.js'
+
+const read = (v) => gunzipSync(readFileSync(new URL(`./fixtures/save-${v}.json.gz`, import.meta.url))).toString()
+const text = { v2: read('v2'), v3: read('v3') }
+const old = { v2: JSON.parse(text.v2).career, v3: JSON.parse(text.v3).career }
+const now = { v2: parseImport(text.v2), v3: parseImport(text.v3) }
+const KEY = 'waterpolo-manager:save:1'
+const memory = (entries = {}) => {
+  const data = new Map(Object.entries(entries))
+  return { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: (k) => data.delete(k) }
+}
+// כל מספר בשמירה סופי. NaN הופך ב-JSON ל-null, ולכן נבדק לפני כן.
+function finite(value, path = '') {
+  if (typeof value === 'number') assert.ok(Number.isFinite(value), path)
+  else if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) finite(v, `${path}.${k}`)
+}
+
+for (const v of ['v2', 'v3']) {
+  test(`${v}: ממשיכים מאותה נקודה, בלי לאבד דבר`, () => {
+    const [a, b] = [old[v], now[v]]
+    assert.equal(b.version, 4)
+    for (const key of ['seed', 'managerName', 'clubId', 'year', 'day', 'clubs', 'fixtures', 'seeds', 'history', 'tactics']) assert.deepEqual(b[key], a[key], key)
+    assert.deepEqual(b.finance.ledger, a.finance.ledger)
+    for (const key of ['listed', 'offers', 'talks']) assert.deepEqual(b.market[key], a.market[key])
+    assert.deepEqual(b.inbox.slice(-a.inbox.length), a.inbox.slice(0, b.inbox.length))
+    assert.deepEqual(b.lineup.starters, a.lineup.starters)
+    for (const id of a.lineup.bench) assert.ok(b.lineup.bench.includes(id))
+    assert.equal(b.lineup.bench.length, 8)
+    // כל שחקן נשאר, עם אותם נתונים חוץ מתכונות, גוף ופציעה
+    for (const p of [...Object.values(a.players), ...a.youth.candidates]) {
+      const { attrs, hand, height, weight, injury, ...rest } = b.players[p.id] ?? b.youth.candidates.find((x) => x.id === p.id)
+      const { attrs: before, ...same } = p
+      assert.deepEqual(rest, same)
+      assert.equal(overallOf(attrs, p.position), p.overall)
+      assert.deepEqual(Object.keys(attrs), attrsOf(p.position))
+      assert.ok(before && hand && height && weight && injury === null)
+    }
+    finite(b)
+  })
+
+  test(`${v}: ההמרה דטרמיניסטית, לא משנה את המקור, והתכונות נשענות על הישנות`, () => {
+    assert.deepEqual(parseImport(text[v]), now[v])
+    const source = structuredClone(old[v])
+    migrateCareer(source)
+    assert.deepEqual(source, old[v])
+    // מי שהיה חזק בתכונה ביחס לרמה שלו נשאר חזק בתכונה המקבילה
+    const field = Object.values(old[v].players).filter((p) => p.position !== 'GK')
+    const mean = (list) => list.reduce((sum, x) => sum + x, 0) / list.length
+    const correlation = (from, to) => {
+      const a = field.map((p) => p.attrs[from] - p.overall)
+      const b = field.map((p) => now[v].players[p.id].attrs[to] - p.overall)
+      const [ma, mb] = [mean(a), mean(b)]
+      const spread = (list, m) => Math.sqrt(mean(list.map((x) => (x - m) ** 2)))
+      return mean(a.map((x, i) => (x - ma) * (b[i] - mb))) / (spread(a, ma) * spread(b, mb))
+    }
+    for (const [from, to] of [['swim', 'speed'], ['shoot', 'power'], ['shoot', 'technique'], ['pass', 'passing'], ['def', 'marking'], ['str', 'strength']]) assert.ok(correlation(from, to) > 0.7, to)
+  })
+
+  test(`${v}: שמאליים, אימונים ותקציבים`, () => {
+    const c = now[v]
+    const players = Object.values(c.players)
+    const share = players.filter((p) => p.hand === 'left').length / players.length
+    assert.ok(share > 0.1 && share < 0.16, `${share}`)
+    for (const id of Object.keys(c.clubs)) assert.ok(squadOf(c, id).filter((p) => p.hand === 'left').length <= MAX_LEFTIES)
+    assert.equal(c.training.sessions, 6)
+    assert.equal(c.training.mandown, 50)
+    assert.equal(c.training.focus, v === 'v2' ? 'swimming' : 'shooting')
+    assert.equal(c.training.powerplay, old[v].training.powerplay)
+    const { transferBudget, wageCap } = v === 'v2' ? seasonBudgets(c.clubs[c.clubId].budget, wageBill(mine(c))) : old.v3.finance
+    assert.deepEqual([c.finance.transferBudget, c.finance.wageCap], [transferBudget, wageCap])
+    assert.deepEqual(c.market.pending, v === 'v2' ? [] : old.v3.market.pending)
+  })
+
+  test(`${v}: משחקים עד סוף העונה, עוברים לעונה הבאה וממשיכים, והשמירה תקינה בכל מועד`, () => {
+    let c = now[v]
+    for (let i = 0; i < 3; i++) {
+      c = playDay(c)
+      valid(c)
+      finite(c)
+    }
+    c = playSeason(c)
+    valid(c)
+    assert.equal(c.history.length, old[v].history.length + 1)
+    c = startNextSeason(c)
+    finite(c)
+    valid(c)
+    for (let i = 0; i < 4; i++) c = playDay(c)
+    finite(c)
+    valid(c)
+  })
+}
+
+test('v2: כל סגל מושלם ל-17 במקומיים ברמת המועדון, עם שני שוערים וכובעים שונים', () => {
+  const a = old.v2
+  const c = now.v2
+  let gap = 0
+  for (const club of Object.values(c.clubs)) {
+    const squad = squadOf(c, club.id)
+    const added = squad.filter((p) => !a.players[p.id])
+    assert.equal(squad.length, Math.max(17, squadOf(a, club.id).length))
+    assert.equal(added.length, squad.length - squadOf(a, club.id).length)
+    assert.ok(added.every((p) => !isForeign(p, club)))
+    assert.ok(squad.filter((p) => p.position === 'GK').length >= 2)
+    assert.equal(new Set(squad.map((p) => p.number)).size, squad.length)
+    const mean = (list) => list.reduce((s, p) => s + p.overall, 0) / list.length
+    gap += (mean(added) - mean(squadOf(a, club.id))) / 64
+  }
+  assert.ok(gap > -8 && gap < 0, `${gap}`) // מחליפים: מעט מתחת לממוצע הסגל
+  assert.ok(c.nextId > a.nextId)
+  assert.match(c.inbox.map((m) => m.text).join(), /הצטרפו אליך/)
+})
+
+test('v3: סגל לא מושלם, גם כשיש בו 15 שחקנים', () => {
+  const a = structuredClone(old.v3)
+  const keep = new Set([...Object.values(a.lineup.starters), ...a.lineup.bench])
+  for (const p of squadOf(a, a.clubId)) if (!keep.has(p.id)) delete a.players[p.id]
+  a.market = { ...a.market, listed: [], pending: [], offers: [], talks: {} }
+  const c = parseImport(JSON.stringify({ career: a }))
+  assert.equal(mine(c).length, 15)
+  assert.equal(Object.keys(c.players).length, Object.keys(a.players).length)
+})
+
+test('הגנת קיים: זרים מעל המכסה נשארים, ואי אפשר להוסיף זר עד שיורדים מתחתיה', () => {
+  const c = now.v2
+  const club = c.clubs[c.clubId]
+  assert.equal(foreignCount(mine(c), club), 4) // המכסה בישראל היא 2
+  assert.match(c.inbox.map((m) => m.text).join(), /4 זרים והמכסה היא 2/)
+  const rich = { ...c, clubs: { ...c.clubs, [club.id]: { ...club, budget: 5e6 } }, finance: { ...c.finance, transferBudget: 5e6, wageCap: 1e6 } }
+  const others = Object.values(c.players).filter((p) => p.clubId !== club.id && p.overall < 60)
+  assert.match(offerBlock(rich, others.find((p) => p.nationality !== 'isr')), /מכסת הזרים מלאה \(4\/2/)
+  assert.equal(offerBlock(rich, others.find((p) => p.nationality === 'isr')), null)
+  const abroad = mine(c).find((p) => isForeign(p, club) && p.position !== 'GK')
+  assert.equal(sellBlock(c, abroad), null) // למכור זר תמיד אפשר
+  // זר שהגיע בנוער של v2
+  const young = c.youth.candidates.find((p) => isForeign(p, club))
+  assert.equal(promoteBlock(c), null)
+  assert.match(promoteBlock(c, young), /מכסת הזרים/)
+  assert.equal(promoteYouth(c, young.id), c)
+  const local = c.youth.candidates.find((p) => !isForeign(p, club))
+  assert.ok(promoteYouth(c, local.id).players[local.id])
+})
+
+test('הדפדפן: השמירה הישנה מוצגת, נפתחת, ומוחלפת רק בשמירה הבאה', () => {
+  for (const v of ['v2', 'v3']) {
+    const store = memory({ [KEY]: text[v] })
+    const [card] = listSaves(store)
+    assert.equal(card.converts, true)
+    assert.equal(card.club.id, old[v].clubId)
+    assert.deepEqual([card.year, card.day], [old[v].year, old[v].day])
+    const career = loadCareer(1, store)
+    assert.equal(store.getItem(KEY), text[v]) // הצגה ופתיחה לא כתבו דבר
+    saveCareer(1, career, store)
+    assert.equal(listSaves(store)[0].converts, false)
+    assert.deepEqual(loadCareer(1, store), career)
+  }
+})
+
+test('קובץ ישן פגום: נדחה בהודעה ברורה, מסומן כפגום, והמקור לא משתנה', () => {
+  const user = (c) => c.players[c.lineup.starters.CF]
+  const damage = [
+    (c) => delete c.players,
+    (c) => (c.players = {}),
+    (c) => delete c.youth,
+    (c) => delete c.training,
+    (c) => delete c.clubs['hun-1'],
+    (c) => (c.nextId = 'x'),
+    (c) => delete user(c).attrs,
+    (c) => delete user(c).attrs.shoot,
+    (c) => (user(c).attrs.shoot = '80'),
+    (c) => (user(c).nationality = 'constructor'),
+    (c) => (user(c).position = 'XX'),
+    (c) => (user(c).overall = null),
+    (c) => (user(c).clubId = 'nowhere'),
+    (c) => c.fixtures.pop(),
+    (c) => (c.day = 40),
+    (c) => (c.training.focus = 'x'),
+    (c) => (c.clubs[c.clubId].budget = null),
+  ]
+  for (const v of ['v2', 'v3']) {
+    for (const fn of damage) {
+      const c = structuredClone(old[v])
+      fn(c)
+      const raw = JSON.stringify({ savedAt: 1, career: c })
+      const store = memory({ [KEY]: raw })
+      assert.throws(() => parseImport(raw), /אינו שמירה תקינה/, `${v} ${fn}`)
+      assert.equal(listSaves(store)[0].broken, true)
+      assert.throws(() => loadCareer(1, store))
+      assert.equal(store.getItem(KEY), raw)
+    }
+  }
+  // הרכב חסר או שבור נבנה מחדש מהסגל
+  const noLineup = { ...old.v2, lineup: undefined }
+  assert.equal(parseImport(JSON.stringify({ career: noLineup })).lineup.bench.length, 8)
+  const short = structuredClone(old.v2)
+  for (const p of squadOf(short, 'hun-2').slice(0, 5)) delete short.players[p.id]
+  assert.throws(() => parseImport(JSON.stringify({ career: short })), /אינו שמירה תקינה/)
+  assert.equal(SLOT_IDS.length, 3)
+})

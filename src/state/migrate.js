@@ -1,0 +1,182 @@
+import { NATURAL, MAX_LEFTIES, createPhysique } from '../data/physique.js'
+import { WEIGHTS, attrsOf } from '../data/positions.js'
+import { DEFAULT_SESSIONS } from '../data/training.js'
+import { seasonBudgets, wageBill } from '../world/finance.js'
+import { SAVE_VERSION } from '../world/generateWorld.js'
+import { notify } from '../world/inbox.js'
+import { repairLineup } from '../world/lineup.js'
+import { BIAS, FIELD_TEMPLATE, createPlayer, freeNumber, levelOf } from '../world/players.js'
+import { clamp, createRng, hashSeed } from '../world/rng.js'
+import { MIN_FIELD, MIN_KEEPERS, SQUAD_SIZE, foreignCap, foreignCount, squadOf } from '../world/squads.js'
+
+// גרסאות שאפשר להמשיך מהן. v1 הייתה לפני הגביעים, הכספים והעונות.
+const MIGRATABLE = [2, 3]
+export const canMigrate = (version) => MIGRATABLE.includes(version)
+
+const isKeeper = (p) => p.position === 'GK'
+const rngFor = (career, id) => createRng(hashSeed(career.seed, 'migrate', id))
+
+// ---------- תכונות: 5 ישנות ל-9 חדשות (6 לשוער) ----------
+
+// הדגש של כל עמדה בתכונות הישנות. מנוכה לפני ההמרה, ובמקומו נכנס הדגש החדש.
+const OLD_WING = { swim: 6, shoot: 2, def: -3, pass: 0, str: -7 }
+const OLD_DRIVER = { swim: 2, shoot: 4, def: -2, pass: 3, str: -6 }
+const OLD_BIAS = {
+  GK: { swim: -14, shoot: -32, def: 5, pass: -2, str: 2 },
+  CF: { swim: -7, shoot: 3, def: -5, pass: -2, str: 8 },
+  CB: { swim: -1, shoot: -6, def: 6, pass: -3, str: 5 },
+  LW: OLD_WING,
+  RW: OLD_WING,
+  LD: OLD_DRIVER,
+  RD: OLD_DRIVER,
+}
+
+// מאילו תכונות ישנות מורכבת כל תכונה חדשה. אצל שוער "הגנה" הייתה יכולת ההצלה.
+const FIELD_SOURCE = {
+  speed: { swim: 1 },
+  endurance: { swim: 0.5, str: 0.5 },
+  strength: { str: 1 },
+  power: { shoot: 0.7, str: 0.3 },
+  technique: { shoot: 0.7, pass: 0.3 },
+  passing: { pass: 1 },
+  marking: { def: 1 },
+  blocking: { def: 0.7, str: 0.3 },
+  composure: { pass: 0.5, shoot: 0.25, def: 0.25 },
+}
+const KEEPER_SOURCE = {
+  reflexes: { def: 1 },
+  angles: { def: 1 },
+  reach: { def: 0.6, str: 0.4 },
+  oneOnOne: { def: 0.7, str: 0.3 },
+  outlet: { pass: 1 },
+  composure: { def: 0.6, pass: 0.4 },
+}
+
+function newAttrs({ position, nationality, overall, attrs: old }, rng) {
+  const source = position === 'GK' ? KEEPER_SOURCE : FIELD_SOURCE
+  const natural = position === 'GK' ? {} : (NATURAL[nationality] ?? {})
+  const keys = attrsOf(position)
+  if (!Object.keys(OLD_WING).every((k) => Number.isFinite(old[k]) && old[k] >= 1 && old[k] <= 99)) throw new Error('תכונה לא חוקית')
+  const attrs = {}
+  for (const key of keys) {
+    const skill = Object.entries(source[key]).reduce((s, [k, w]) => s + w * (old[k] - OLD_BIAS[position][k]), 0)
+    attrs[key] = skill + BIAS[position][key] + (natural[key] ?? 0) + rng.gauss() * 2.5
+  }
+  // הזזה אחידה עד שהדירוג הכללי זהה למקורי. כמה סיבובים, כי תכונה שהגיעה לגבול נעצרת בו.
+  for (let i = 0; i < 8; i++) {
+    const gap = overall - keys.reduce((s, k) => s + attrs[k] * WEIGHTS[position][k], 0)
+    for (const key of keys) attrs[key] = clamp(attrs[key] + gap, 8, 99)
+  }
+  for (const key of keys) attrs[key] = Math.round(attrs[key] * 100) / 100
+  return attrs
+}
+
+function newPlayer(career, p, canBeLefty) {
+  const rng = rngFor(career, p.id)
+  return { ...p, ...createPhysique(rng, { nationality: p.nationality, position: p.position, canBeLefty }), attrs: newAttrs(p, rng), injury: null }
+}
+
+const leftiesIn = (squad) => squad.filter((p) => p.hand === 'left').length
+
+// שחקני צד ימין ראשונים, כדי שהם יקבלו קודם את המקומות של השמאליים
+function convertSquad(career, squad) {
+  const order = [...squad].sort((a, b) => b.position.startsWith('R') - a.position.startsWith('R') || a.id.localeCompare(b.id))
+  const next = []
+  for (const p of order) next.push(newPlayer(career, p, leftiesIn(next) < MAX_LEFTIES))
+  return next
+}
+
+// ---------- v2: סגל של 13 גדל ל-17 ----------
+
+// העמדה שהכי חסרה מול סגל מלא
+function missingPosition(squad) {
+  const count = (list, position) => list.filter((x) => x === position).length
+  const have = squad.map((p) => p.position)
+  if (count(have, 'GK') < MIN_KEEPERS) return 'GK'
+  const gap = (position) => count(FIELD_TEMPLATE, position) - count(have, position)
+  return [...new Set(FIELD_TEMPLATE)].sort((a, b) => gap(b) - gap(a))[0]
+}
+
+// שחקנים מקומיים ברמת הספסל של המועדון
+function fillSquad(career, club, squad, nextId) {
+  const next = [...squad]
+  const short = () => next.length < SQUAD_SIZE || next.filter(isKeeper).length < MIN_KEEPERS || next.filter((p) => !isKeeper(p)).length < MIN_FIELD
+  while (short()) {
+    const id = `n${nextId + next.length - squad.length}`
+    const rng = rngFor(career, id)
+    const position = missingPosition(next)
+    const age = Math.round(clamp(25.5 + rng.gauss() * 4.8, 18, 34))
+    next.push(
+      createPlayer(rng, {
+        id,
+        club,
+        position,
+        number: freeNumber(next, position),
+        age,
+        base: levelOf(club.prestige) - 3 + rng.gauss() * 2.5,
+        growth: age < 28 ? (28 - age) * rng.range(0.4, 1.7) : 0,
+        used: new Set(next.map((p) => p.name)),
+        local: true,
+        canBeLefty: leftiesIn(next) < MAX_LEFTIES,
+      }),
+    )
+  }
+  return next
+}
+
+// סגל לא חוקי לפי כללי v2 הוא סימן לקובץ פגום, ולא משהו שההמרה צריכה להשלים
+function checkOldSquad(squad) {
+  const keepers = squad.filter(isKeeper).length
+  if (keepers < 2 || squad.length - keepers < 11 || squad.length > 18) throw new Error('סגל לא חוקי')
+}
+
+// ---------- ההמרה ----------
+
+function report(career, added) {
+  const club = career.clubs[career.clubId]
+  const foreigners = foreignCount(squadOf(career, club.id), club)
+  const cap = foreignCap(club)
+  let next = career
+  if (foreigners > cap) next = notify(next, 'season', `יש בסגל ${foreigners} זרים והמכסה היא ${cap}. כולם נשארים, אבל אי אפשר להחתים זר חדש עד שתרד מתחת למכסה.`)
+  if (added.length) next = notify(next, 'season', `הסגלים גדלו ל-${SQUAD_SIZE}. הצטרפו אליך: ${added.map((p) => p.name).join(', ')}.`)
+  return notify(next, 'season', 'הקריירה הומרה לגרסה החדשה: לכל שחקן יש עכשיו תכונות מפורטות, יד חזקה, גובה ומשקל.')
+}
+
+// מחזירה קריירה חדשה בגרסה הנוכחית בלי לשנות את המקור. אותה שמירה נותנת תמיד אותה תוצאה.
+// הקלט עוד לא נבדק: קובץ פגום עלול לזרוק שגיאה כאן, או להיפסל אחר כך ב-validateCareer.
+export function migrateCareer(old) {
+  const fromV2 = old.version === 2
+  const players = {}
+  let { nextId } = old
+  let added = []
+  let converted = 0
+  for (const club of Object.values(old.clubs)) {
+    const original = squadOf(old, club.id)
+    if (fromV2) checkOldSquad(original)
+    converted += original.length
+    const same = convertSquad(old, original)
+    const squad = fromV2 ? fillSquad(old, club, same, nextId) : same
+    nextId += squad.length - original.length
+    if (club.id === old.clubId) added = squad.slice(original.length)
+    for (const p of squad) players[p.id] = p
+  }
+  if (converted !== Object.keys(old.players).length) throw new Error('שחקן בלי מועדון')
+  const squad = squadOf({ players }, old.clubId)
+  const { focus } = old.training
+  return report(
+    {
+      ...old,
+      version: SAVE_VERSION,
+      players,
+      nextId,
+      lineup: repairLineup(old.lineup, squad),
+      youth: { ...old.youth, candidates: old.youth.candidates.map((p) => newPlayer(old, p, true)) },
+      training: { ...old.training, focus: focus === 'fitness' ? 'swimming' : focus, sessions: DEFAULT_SESSIONS, mandown: 50 },
+      ...(fromV2 && {
+        finance: { ...old.finance, ...seasonBudgets(old.clubs[old.clubId].budget, wageBill(squad)) },
+        market: { ...old.market, pending: [] },
+      }),
+    },
+    added,
+  )
+}

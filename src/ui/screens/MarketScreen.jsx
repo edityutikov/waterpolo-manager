@@ -19,10 +19,11 @@ const PAGE = 30
 const NO_FILTERS = { leagueId: '', position: '', maxAge: '', minOverall: '', maxValue: '', sort: 'overall', onlyInterested: true }
 const Price = ({ children }) => <span className="num block text-xs text-mist">{children}</span>
 
-export default function MarketScreen() {
+// playerId (אופציונלי): שחקן שהגענו להגיש עליו הצעה, והכרטיס שלו פתוח מההתחלה
+export default function MarketScreen({ playerId = null }) {
   const { career, dispatch } = useGame()
   const { offers, pending } = career.market
-  const [view, setView] = useState(offers.length ? 'sell' : 'buy')
+  const [view, setView] = useState(offers.length && !playerId ? 'sell' : 'buy')
   const size = futureSquadOf(career, career.clubId).length
 
   return (
@@ -61,7 +62,7 @@ export default function MarketScreen() {
         <ForeignCount />
       </p>
       <Columns className="grid-cols-[1.15fr_1fr]">
-        {view === 'buy' && <Buy career={career} />}
+        {view === 'buy' && <Buy career={career} playerId={playerId} />}
         {view === 'pending' && <Pending career={career} />}
         {view === 'sell' && <Sell career={career} dispatch={dispatch} />}
         {view === 'youth' && <Youth career={career} dispatch={dispatch} />}
@@ -70,10 +71,10 @@ export default function MarketScreen() {
   )
 }
 
-function Buy({ career }) {
+function Buy({ career, playerId }) {
   const [filters, setFilters] = useState(NO_FILTERS)
   const [shown, setShown] = useState(PAGE)
-  const [openId, setOpenId] = useState(null)
+  const [openId, setOpenId] = useState(playerId)
   const list = useMemo(() => searchPlayers(career, filters), [career, filters])
 
   return (
@@ -232,25 +233,28 @@ function Youth({ career, dispatch }) {
         {blocked && <p className="mb-2 rounded-xl bg-raised px-3 py-2 text-sm">{blocked}.</p>}
         <Card flush>
           <ul>
-            {candidates.map((p) => (
-              <PlayerRow
-                key={p.id}
-                player={p}
-                detail={`פוטנציאל ${p.potential}`}
-                selected={details?.id === p.id}
-                onClick={() => setDetails(p)}
-                action={
-                  <Button
-                    variant={blocked ? 'secondary' : 'primary'}
-                    className="me-3 shrink-0 px-3"
-                    disabled={Boolean(blocked)}
-                    onClick={() => dispatch({ type: 'PROMOTE_YOUTH', playerId: p.id })}
-                  >
-                    להעלות
-                  </Button>
-                }
-              />
-            ))}
+            {candidates.map((p) => {
+              const barred = promoteBlock(career, p)
+              return (
+                <PlayerRow
+                  key={p.id}
+                  player={p}
+                  detail={barred && !blocked ? barred : `פוטנציאל ${p.potential}`}
+                  selected={details?.id === p.id}
+                  onClick={() => setDetails(p)}
+                  action={
+                    <Button
+                      variant={barred ? 'secondary' : 'primary'}
+                      className="me-3 shrink-0 px-3"
+                      disabled={Boolean(barred)}
+                      onClick={() => dispatch({ type: 'PROMOTE_YOUTH', playerId: p.id })}
+                    >
+                      להעלות
+                    </Button>
+                  }
+                />
+              )
+            })}
           </ul>
         </Card>
       </Column>

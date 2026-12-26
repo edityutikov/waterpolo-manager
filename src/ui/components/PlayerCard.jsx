@@ -18,7 +18,8 @@ const Fact = ({ label, children }) => (
 )
 
 // כרטיס שחקן מלא. children (למשל מו"מ) מופיע מיד מתחת לכותרת, לפני הנתונים.
-export default function PlayerCard({ player: p, children }) {
+// club = המועדון שביחס אליו נקבע מי זר (ברירת מחדל: שלי)
+export default function PlayerCard({ player: p, club, children }) {
   const { career } = useGame()
   const form = average(p.ratings)
   const body = bodyOf(p)
@@ -34,7 +35,7 @@ export default function PlayerCard({ player: p, children }) {
           </p>
           <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">
             {POSITION_LABELS[p.position]}
-            <ForeignTag player={p} />
+            <ForeignTag player={p} club={club} />
             <InjuryTag injury={p.injury} />
             <MoveTag playerId={p.id} />
           </p>

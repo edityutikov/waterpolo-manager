@@ -2,7 +2,7 @@ import { SLOTS } from '../data/positions.js'
 import { notify } from './inbox.js'
 import { createPlayer, freeNumber, levelOf } from './players.js'
 import { createRng, hashSeed } from './rng.js'
-import { SQUAD_MAX, futureSquadOf, squadOf } from './squads.js'
+import { SQUAD_MAX, foreignCap, foreignCount, futureSquadOf, isForeign, squadOf } from './squads.js'
 
 export const YOUTH_CANDIDATES = 4
 export const YOUTH_PROMOTIONS = 2
@@ -30,17 +30,19 @@ export function createYouth(career) {
   return { candidates, promoted: 0 }
 }
 
-// null = אפשר להעלות
-export function promoteBlock(career) {
+// null = אפשר להעלות. עם player נבדקת גם מכסת הזרים: בקריירה שהומרה מגרסה 2 יכול להיות זר בנוער.
+export function promoteBlock(career, player) {
   if (career.youth.promoted >= YOUTH_PROMOTIONS) return `כבר העלית ${YOUTH_PROMOTIONS} שחקנים העונה`
   const size = Math.max(squadOf(career, career.clubId).length, futureSquadOf(career, career.clubId).length)
   if (size >= SQUAD_MAX) return `הסגל מלא (${SQUAD_MAX} שחקנים, כולל העברות ממתינות)`
+  const club = career.clubs[career.clubId]
+  if (player && isForeign(player, club) && foreignCount(futureSquadOf(career, club.id), club) >= foreignCap(club)) return `מכסת הזרים מלאה (${foreignCap(club)})`
   return null
 }
 
 export function promoteYouth(career, playerId) {
   const player = career.youth.candidates.find((p) => p.id === playerId)
-  if (!player || promoteBlock(career)) return career
+  if (!player || promoteBlock(career, player)) return career
   const number = freeNumber(squadOf(career, career.clubId), player.position)
   return notify(
     {

@@ -3,6 +3,7 @@ import UpdateToast from './pwa/UpdateToast.jsx'
 import { useGame } from './state/useGame.js'
 import RotateOverlay from './ui/components/RotateOverlay.jsx'
 import SideNav from './ui/components/SideNav.jsx'
+import ClubReport from './ui/screens/ClubReport.jsx'
 import CompetitionsScreen from './ui/screens/CompetitionsScreen.jsx'
 import FinanceScreen from './ui/screens/FinanceScreen.jsx'
 import HistoryScreen from './ui/screens/HistoryScreen.jsx'
@@ -19,6 +20,8 @@ export default function App() {
   const { career, saveFailed } = useGame()
   const [newSlot, setNewSlot] = useState(null)
   const [tab, setTab] = useState('home')
+  const [reportId, setReportId] = useState(null) // המועדון שהדוח שלו פתוח מעל הלשונית
+  const [offerId, setOfferId] = useState(null) // השחקן שהשוק נפתח עליו מתוך דוח
   const [inMatch, setInMatch] = useState(false)
   const portrait = usePortrait()
 
@@ -37,21 +40,27 @@ export default function App() {
   } else if (inMatch) {
     screen = <MatchScreen hold={portrait} onExit={() => setInMatch(false)} />
   } else {
-    const go = (next) => {
+    const go = (next, playerId = null) => {
       setNewSlot(null)
+      setReportId(null)
+      setOfferId(playerId)
       setTab(next)
     }
     screen = (
       <div className="flex min-h-0 flex-1">
         <SideNav tab={tab === 'history' ? 'home' : tab} onChange={go} offers={career.market.offers.length} />
         <main key={tab} className="min-w-0 flex-1 pt-[max(0.25rem,env(safe-area-inset-top))] pr-3 pb-[env(safe-area-inset-bottom)] pl-[max(0.75rem,env(safe-area-inset-left))]">
-          {tab === 'home' && <HomeScreen onPlay={() => setInMatch(true)} onGo={go} onLeave={() => go('home')} />}
-          {tab === 'squad' && <SquadScreen />}
-          {tab === 'competitions' && <CompetitionsScreen />}
-          {tab === 'training' && <TrainingScreen />}
-          {tab === 'market' && <MarketScreen />}
-          {tab === 'finance' && <FinanceScreen />}
-          {tab === 'history' && <HistoryScreen onBack={() => go('home')} />}
+          {reportId && <ClubReport key={reportId} clubId={reportId} onBack={() => setReportId(null)} onOffer={(id) => go('market', id)} />}
+          {/* המסך שמתחת לדוח נשאר טעון, כדי שחזרה תשמור על הליגה והתצוגה שנבחרו */}
+          <div className={reportId ? 'hidden' : 'contents'}>
+            {tab === 'home' && <HomeScreen onPlay={() => setInMatch(true)} onGo={go} onClub={setReportId} onLeave={() => go('home')} />}
+            {tab === 'squad' && <SquadScreen />}
+            {tab === 'competitions' && <CompetitionsScreen onClub={setReportId} />}
+            {tab === 'training' && <TrainingScreen />}
+            {tab === 'market' && <MarketScreen playerId={offerId} />}
+            {tab === 'finance' && <FinanceScreen />}
+            {tab === 'history' && <HistoryScreen onBack={() => go('home')} />}
+          </div>
         </main>
       </div>
     )

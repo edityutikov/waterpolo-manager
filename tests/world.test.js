@@ -116,10 +116,16 @@ test('שמירה, טעינה, גרסה קודמת וקובץ פגום', () => {
   assert.deepEqual(listSaves(store).map((s) => Boolean(s.empty)), [true, false, true])
   store.setItem('waterpolo-manager:save:3', '{"career":{}}')
   assert.equal(listSaves(store)[2].broken, true)
-  for (const version of [1, 2, 3]) {
+  for (const [version, mark, error] of [
+    [1, 'old', /גרסה אחרת/],
+    [99, 'newer', /גרסה חדשה יותר/],
+    [2, 'broken', /אינו שמירה תקינה/], // גרסה שאפשר להמיר, אבל הקובץ ריק
+    [3, 'broken', /אינו שמירה תקינה/],
+    ['2', 'broken', /גרסה אחרת/],
+  ]) {
     store.setItem('waterpolo-manager:save:1', JSON.stringify({ career: { version } }))
-    assert.equal(listSaves(store)[0].old, true)
-    assert.throws(() => loadCareer(1, store), /גרסה אחרת/)
+    assert.equal(listSaves(store)[0][mark], true)
+    assert.throws(() => loadCareer(1, store), error)
   }
 
   const corrupt = (fn) => {
@@ -157,7 +163,6 @@ test('שמירה, טעינה, גרסה קודמת וקובץ פגום', () => {
     (c) => delete c.market.pending,
     (c) => c.market.pending.push({ playerId: 'hun-1-p2', from: 'hun-1', to: 'hun-2', fee: 100 }),
     (c) => c.market.pending.push({ playerId: 'x', from: 'isr-1', to: 'hun-2', fee: 100 }),
-    (c) => Object.values(c.players).forEach((p) => p.clubId === 'isr-2' && (p.nationality = 'hun')),
   ])
     assert.throws(corrupt(fn), String(fn))
 })

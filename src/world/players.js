@@ -6,7 +6,7 @@ import { foreignCap, isForeign } from './squads.js'
 
 const WING = { speed: 6, endurance: 3, strength: -6, power: 0, technique: 3, passing: 0, marking: -2, blocking: -4, composure: 0 }
 const DRIVER = { speed: 2, endurance: 1, strength: -4, power: 5, technique: 2, passing: 3, marking: -2, blocking: -1, composure: 0 }
-const BIAS = {
+export const BIAS = {
   GK: { reflexes: 3, angles: 2, reach: 2, oneOnOne: 1, outlet: -3, composure: 0 },
   CF: { speed: -7, endurance: -3, strength: 8, power: 2, technique: 3, passing: -2, marking: -5, blocking: -4, composure: 0 },
   CB: { speed: -2, endurance: 1, strength: 6, power: -4, technique: -5, passing: -3, marking: 6, blocking: 5, composure: 1 },

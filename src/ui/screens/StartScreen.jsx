@@ -72,7 +72,9 @@ export default function StartScreen({ onNew }) {
               <li key={s.slot} className="rounded-2xl bg-surface p-3">
                 <div className="flex items-center gap-1">
                   {s.old ? (
-                    <p className="flex-1 px-1 text-mist">קריירה מגרסה קודמת (משבצת {s.slot}). אפשר רק לייצא או למחוק.</p>
+                    <p className="flex-1 px-1 text-mist">קריירה מגרסה ישנה מדי (משבצת {s.slot}). אפשר רק לייצא או למחוק.</p>
+                  ) : s.newer ? (
+                    <p className="flex-1 px-1 text-mist">השמירה במשבצת {s.slot} נוצרה בגרסה חדשה יותר. צריך לעדכן את המשחק.</p>
                   ) : s.broken ? (
                     <p className="flex-1 px-1 text-mist">השמירה במשבצת {s.slot} פגומה ולא ניתנת לפתיחה.</p>
                   ) : (
@@ -84,7 +86,9 @@ export default function StartScreen({ onNew }) {
                           {s.managerName}, <span className="num">{seasonLabel(s.year)}</span>
                           {s.day >= SEASON_DAYS && ', העונה הסתיימה'}
                         </span>
-                        <span className="num block text-sm text-mist">נשמר {formatStamp(s.savedAt)}</span>
+                        <span className={`num block truncate text-sm ${s.converts ? 'text-aqua' : 'text-mist'}`}>
+                          {s.converts ? 'תומר לגרסה החדשה בפתיחה' : `נשמר ${formatStamp(s.savedAt)}`}
+                        </span>
                       </span>
                     </button>
                   )}
@@ -119,7 +123,7 @@ export default function StartScreen({ onNew }) {
       {removing && (
         <Sheet title="מחיקת קריירה" onClose={() => setRemoving(null)}>
           <p className="mb-4">
-            {removing.club ? `הקריירה ב${removing.club.name} תימחק לצמיתות.` : removing.old ? 'הקריירה מהגרסה הקודמת תימחק לצמיתות.' : 'השמירה הפגומה תימחק לצמיתות.'}{' '}
+            {removing.club ? `הקריירה ב${removing.club.name} תימחק לצמיתות.` : removing.old || removing.newer ? 'הקריירה מהגרסה האחרת תימחק לצמיתות.' : 'השמירה הפגומה תימחק לצמיתות.'}{' '}
             אפשר לייצא גיבוי לפני כן.
           </p>
           <div className="flex gap-2">

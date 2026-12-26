@@ -9,8 +9,9 @@ import { SAVE_VERSION } from '../world/generateWorld.js'
 import { INJURIES, MAX_WEEKS } from '../world/injuries.js'
 import { canField, isValidLineup } from '../world/lineup.js'
 import { leagueRounds } from '../world/schedule.js'
-import { SQUAD_MAX, foreignCap, foreignCount, futureSquads, isLegalSquad, leagueClubIds, squadOf } from '../world/squads.js'
+import { SQUAD_MAX, futureSquads, isLegalSquad, leagueClubIds, squadOf } from '../world/squads.js'
 import { DRILLS, FOCUS_IDS } from '../world/training.js'
+import { canMigrate, migrateCareer } from './migrate.js'
 
 export const SLOT_IDS = [1, 2, 3]
 const keyOf = (slot) => `waterpolo-manager:save:${slot}`
@@ -109,10 +110,13 @@ function validMarket(m, c) {
   )
 }
 
-// בדיקה מלאה של קובץ מיובא: כל מה שהמסכים והמנוע נשענים עליו
+const INVALID = 'הקובץ אינו שמירה תקינה של המשחק'
+
+// בדיקה מלאה של קובץ מיובא: כל מה שהמסכים והמנוע נשענים עליו.
+// מכסת הזרים לא נבדקת כאן: קריירה שהומרה מגרסה 2 יכולה לחרוג ממנה, והחסימה היא בהחתמה.
 export function validateCareer(c) {
   const check = (ok) => {
-    if (!ok) throw new Error('הקובץ אינו שמירה תקינה של המשחק')
+    if (!ok) throw new Error(INVALID)
   }
   check(isObject(c))
   if (c.version !== SAVE_VERSION) throw new Error('השמירה נוצרה בגרסה אחרת של המשחק')
@@ -132,7 +136,6 @@ export function validateCareer(c) {
   check(isObject(c.market) && validPending(c.market.pending, c))
   const future = futureSquads(c)
   check(isLegalSquad(future[c.clubId]))
-  check(CLUBS.every(({ id }) => [squadOf(c, id), future[id]].every((s) => foreignCount(s, c.clubs[id]) <= foreignCap(c.clubs[id]))))
   for (const l of LEAGUES) {
     const ids = leagueClubIds(c, l.id)
     check(isList(c.seeds[l.id], ids.length, (id) => ids.includes(id)) && new Set(c.seeds[l.id]).size === ids.length)
@@ -150,9 +153,25 @@ export function validateCareer(c) {
   return c
 }
 
+const isNewer = (version) => Number.isInteger(version) && version > SAVE_VERSION
+
+// כל קריאה של שמירה, מהדפדפן או מקובץ: גרסה קודמת מומרת, והתוצאה עוברת בדיקה מלאה.
+// המקור לא משתנה. הוא מוחלף רק בשמירה הבאה, אחרי שהקריירה נפתחה.
+function readCareer(career) {
+  if (isNewer(career?.version)) throw new Error('השמירה נוצרה בגרסה חדשה יותר של המשחק. צריך לעדכן את המשחק כדי לפתוח אותה')
+  if (!canMigrate(career?.version)) return validateCareer(career)
+  let next
+  try {
+    next = migrateCareer(career)
+  } catch {
+    throw new Error(INVALID)
+  }
+  return validateCareer(next)
+}
+
 export function loadCareer(slot, storage = localStorage) {
   const raw = storage.getItem(keyOf(slot))
-  return raw ? validateCareer(JSON.parse(raw).career) : null
+  return raw ? readCareer(JSON.parse(raw).career) : null
 }
 
 export function saveCareer(slot, career, storage = localStorage) {
@@ -167,11 +186,13 @@ export function listSaves(storage = localStorage) {
     try {
       const raw = storage.getItem(keyOf(slot))
       if (!raw) return { slot, empty: true }
-      const { savedAt, career } = JSON.parse(raw)
-      // שמירות מגרסה קודמת לא נפתחות, אבל נשארות זמינות לייצוא ולמחיקה
-      if (career?.version < SAVE_VERSION) return { slot, old: true }
-      validateCareer(career)
-      return { slot, savedAt, managerName: career.managerName, club: career.clubs[career.clubId], year: career.year, day: career.day }
+      const { savedAt, career: saved } = JSON.parse(raw)
+      // גרסה 1 או גרסה חדשה מהמוכר: לא נפתחות, אבל נשארות זמינות לייצוא ולמחיקה
+      if (saved?.version === 1) return { slot, old: true }
+      if (isNewer(saved?.version)) return { slot, newer: true }
+      const career = readCareer(saved)
+      const converts = canMigrate(saved.version)
+      return { slot, savedAt, converts, managerName: career.managerName, club: career.clubs[career.clubId], year: career.year, day: career.day }
     } catch {
       return { slot, broken: true }
     }
@@ -185,7 +206,7 @@ export function parseImport(text) {
   } catch {
     throw new Error('הקובץ אינו JSON תקין')
   }
-  return validateCareer(data?.career)
+  return readCareer(data?.career)
 }
 
 export function downloadCareer(slot, storage = localStorage) {

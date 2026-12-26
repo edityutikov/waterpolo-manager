@@ -1,7 +1,8 @@
 import ClubBadge from './ClubBadge.jsx'
+import ClubLink from './ClubLink.jsx'
 
 // בית בצד ימין, חוץ בצד שמאל. כל תוצאה צמודה לקבוצה שלה.
-export default function FixtureList({ fixtures, clubs, userClubId }) {
+export default function FixtureList({ fixtures, clubs, userClubId, onClub }) {
   return (
     <ul>
       {fixtures.map((f) => {
@@ -12,10 +13,10 @@ export default function FixtureList({ fixtures, clubs, userClubId }) {
             key={f.id}
             className={`grid min-h-12 grid-cols-[1fr_auto_1fr] items-center gap-2 border-t border-line px-2 first:border-t-0 ${mine ? 'bg-raised font-bold' : ''}`}
           >
-            <span className="flex min-w-0 items-center gap-2">
+            <ClubLink club={clubs[f.home]} onClub={onClub} className="flex min-h-11 min-w-0 items-center gap-2">
               <ClubBadge club={clubs[f.home]} size={22} />
               <span className="truncate">{clubs[f.home].short}</span>
-            </span>
+            </ClubLink>
             {result ? (
               <span className="num text-center">
                 <span className="flex items-center gap-1.5 font-bold">
@@ -32,10 +33,10 @@ export default function FixtureList({ fixtures, clubs, userClubId }) {
             ) : (
               <span className="text-sm text-mist">נגד</span>
             )}
-            <span className="flex min-w-0 items-center justify-end gap-2">
+            <ClubLink club={clubs[f.away]} onClub={onClub} className="flex min-h-11 min-w-0 items-center justify-end gap-2">
               <span className="truncate">{clubs[f.away].short}</span>
               <ClubBadge club={clubs[f.away]} size={22} />
-            </span>
+            </ClubLink>
           </li>
         )
       })}

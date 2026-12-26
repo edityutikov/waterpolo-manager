@@ -1,7 +1,8 @@
 import ClubBadge from './ClubBadge.jsx'
+import ClubLink from './ClubLink.jsx'
 import { FormDots } from './bits.jsx'
 
-export default function StandingsTable({ rows, clubs, userClubId, showForm = false, compact = false, from = 0 }) {
+export default function StandingsTable({ rows, clubs, userClubId, showForm = false, compact = false, from = 0, onClub }) {
   const cell = 'num px-1 py-1.5 text-center'
   return (
     <table className="w-full text-sm">
@@ -22,11 +23,11 @@ export default function StandingsTable({ rows, clubs, userClubId, showForm = fal
             <tr key={r.clubId} className={`border-t border-line ${mine ? 'bg-raised font-bold' : ''}`}>
               <td className={cell}>{from + i + 1}</td>
               <td className="max-w-0 min-w-28 py-1 ps-1 text-start">
-                <span className="flex items-center gap-2">
+                <ClubLink club={club} onClub={onClub} className="flex min-h-7 w-full items-center gap-2">
                   <ClubBadge club={club} size={22} />
                   <span className="min-w-0 flex-1 truncate">{club.short}</span>
                   {showForm && r.form.length > 0 && <FormDots form={r.form} />}
-                </span>
+                </ClubLink>
               </td>
               <td className={cell}>{r.played}</td>
               {!compact && (

@@ -328,4 +328,48 @@ This section overrides the earlier ones where they differ.
 - Measured over 759 random matches: 11.2 goals and 7.9 steals per team per match. `quickSim` matches the full engine within half a goal in every range of strength gap.
 
 ### Saves
-- `SAVE_VERSION` is 4. Careers of versions 1-3 are listed as a previous version and can only be exported or deleted. The migration planned for the next round should cover version 3 as well as version 2.
+- `SAVE_VERSION` is 4. Versions 2 and 3 are migrated (section 12).
+
+## 11. Scouting Report - Status and Decisions (built 2026-12-26)
+
+- **Entry points:** the crest and name of the rival or the `דוח יריבה` button on the next match card, and every club in league tables, group tables, cup brackets and fixture lists. The screen below stays mounted, so going back keeps the chosen league and view (`App.jsx`).
+- **Logic:** `src/world/scouting.js`, no React. Everything is derived from the save, nothing new is stored.
+- **Header:** position, won / drawn / lost and average goals are from the league only. A club from another country shows its position in its own league.
+- **Last 5 and head to head:** this season, all competitions, newest first. A shootout counts as a win or a loss and is marked `פנ׳`. Head to head is from the user's side.
+- **Expected lineup:** the same `autoLineup` the AI uses before a match, so it is exactly the lineup that will play.
+- **Player row:** flag, name, position, overall, hand, height / weight, stamina, season goals (saves for a goalkeeper) and exclusions. Tags: `מפתח` for the 2 best overall ratings, `מלך שערים` for the club's top scorer, `זר` relative to the league of that club, and the injury.
+- **Player card:** opens in place of the first column. `הגשת הצעה` opens the market on that player. When an offer is not possible the reason is shown instead. The user's own players have neither.
+- **The user's own club:** same report with the chosen lineup, without insights and head to head.
+
+Coach insights, by priority. At most 4 are shown:
+
+| Insight | Condition |
+|---|---|
+| Key player missing | one of the 3 best players is injured and would have started |
+| Dominant center, suggests double marking | 98 kg or more, and 6 points stronger in a duel than the user's center back |
+| Fast and light, suggests a quick retreat | field starters 3 points faster than the user's, and lighter |
+| Dangerous left-hander | starts on the right side, rated at least as the average field starter |
+| Outstanding goalkeeper | 3 points above the average field starter |
+| Weak goalkeeper, suggests outside shots | 5 points below that average |
+| Slow team, suggests counterattacks | 3 points slower than the user's |
+| Tired lineup | average stamina below 70 |
+| Depends on one scorer | at least 5 goals and 20% of the squad's goals |
+
+With fewer than 2 insights, lines comparing attack, defense and goalkeeper with the user's team are added.
+
+## 12. Save Migration to Version 4 - Status and Decisions (built 2026-12-26)
+
+- `src/state/migrate.js` converts versions 2 and 3 straight to the current version. Every read goes through `readCareer` in `saves.js`: loading from the browser, the list on the start screen and importing a file. The result must pass the full `validateCareer`.
+- **Safety:** the source is never changed. The stored save is replaced only by the first automatic save after the career was opened. No extra copy is kept; the original can be exported from its card before opening.
+- **Not migrated:** version 1 can only be exported or deleted. A save from a newer version gets its own message. A damaged file is marked as damaged.
+- **Unchanged:** club, date, fixtures, results, tables, titles, money, ledger, offers and, for every player, overall, potential, value, salary, morale, stamina and statistics.
+- **Deterministic:** every random choice uses the career seed and the player id.
+- **Attributes:** each new attribute is a mix of the closest old ones, the old position bias is replaced by the new one, and then all are shifted together until the overall rating is identical. Youth candidates are converted the same way.
+- **Hand and body:** the same rules as a new world, at most 3 left-handers in a squad, with the right side first.
+- **Squad size, version 2 only:** squads below 17 are filled with local players at the club's bench level, in the missing positions. Version 3 squads of 15 or 16 are legal and stay as they are. The starting seven and the bench are kept and the bench is filled up to 8.
+- **Foreign players:** everyone stays, even above the cap. No foreigner can be signed or promoted from the youth team until the club is below the cap. For this reason `validateCareer` no longer checks the cap; it is enforced when a player is signed.
+- **Money, version 2 only:** `transferBudget` and `wageCap` use the season opening formula on the current treasury and the wages after the squad was filled. `market.pending` starts empty. The state of the transfer window is always computed from the date.
+- **Training:** `fitness` becomes `swimming`, the other focuses are the same. 6 sessions, 5 on 6 drill at 50, no injuries.
+- An inbox message tells who joined the squad and whether the club is above the foreign cap.
+- `tests/fixtures/save-v2.json.gz` and `save-v3.json.gz` were created by the code of those versions (commits `135d9ba` and `da36497`), after one season and 11 dates.
+- When `SAVE_VERSION` changes again, `migrate.js` must also convert version 4.

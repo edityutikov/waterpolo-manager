@@ -10,13 +10,14 @@ import { leagueClubIds, squadOf, userFixture } from '../../world/squads.js'
 import { computeStandings } from '../../world/standings.js'
 import { Button, Card, Column, Columns, FormDots, SectionTitle, StaminaBar } from '../components/bits.jsx'
 import ClubBadge from '../components/ClubBadge.jsx'
+import ClubLink from '../components/ClubLink.jsx'
 import FixtureList from '../components/FixtureList.jsx'
 import PendingList from '../components/PendingList.jsx'
 import StandingsTable from '../components/StandingsTable.jsx'
 import { WindowStatus } from '../components/transferBits.jsx'
 import { average, formatDay, formatMoney } from '../format.js'
 
-export default function HomeScreen({ onPlay, onGo, onLeave }) {
+export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
   const { career, dispatch } = useGame()
   const { clubs, clubId, year, day } = career
   const club = clubs[clubId]
@@ -63,7 +64,7 @@ export default function HomeScreen({ onPlay, onGo, onLeave }) {
           {over ? (
             <SeasonSummary career={career} onNext={() => dispatch({ type: 'NEXT_SEASON', year })} />
           ) : next ? (
-            <NextMatch career={career} fixture={next} table={table} onPlay={onPlay} onSquad={() => onGo('squad')} />
+            <NextMatch career={career} fixture={next} table={table} onPlay={onPlay} onSquad={() => onGo('squad')} onClub={onClub} />
           ) : (
             <IdleDay career={career} onNext={() => dispatch({ type: 'FINISH_DAY', day })} />
           )}
@@ -119,10 +120,10 @@ export default function HomeScreen({ onPlay, onGo, onLeave }) {
             {table[position].played === 0 ? 'הליגה' : `מקום ${position + 1} בליגה`}
           </SectionTitle>
           <Card className="px-2 py-1">
-            <StandingsTable rows={over ? table : table.slice(start, start + 3)} from={over ? 0 : start} clubs={clubs} userClubId={clubId} />
+            <StandingsTable rows={over ? table : table.slice(start, start + 3)} from={over ? 0 : start} clubs={clubs} userClubId={clubId} onClub={onClub} />
           </Card>
 
-          <LastResults career={career} leagueId={league.id} />
+          <LastResults career={career} leagueId={league.id} onClub={onClub} />
         </Column>
       </Columns>
     </div>
@@ -160,7 +161,7 @@ function Inbox({ career }) {
   )
 }
 
-function LastResults({ career, leagueId }) {
+function LastResults({ career, leagueId, onClub }) {
   if (career.day === 0) return null
   const last = CALENDAR[career.day - 1]
   const fixtures = career.fixtures.filter((f) => f.day === career.day - 1 && (f.comp === 'euro' || f.leagueId === leagueId))
@@ -171,7 +172,7 @@ function LastResults({ career, leagueId }) {
         תוצאות {COMP_NAMES[last.type]}, {roundName(last.type, fixtures[0].round)}
       </SectionTitle>
       <Card flush>
-        <FixtureList fixtures={fixtures} clubs={career.clubs} userClubId={career.clubId} />
+        <FixtureList fixtures={fixtures} clubs={career.clubs} userClubId={career.clubId} onClub={onClub} />
       </Card>
     </>
   )
@@ -210,7 +211,7 @@ function IdleDay({ career, onNext }) {
   )
 }
 
-function NextMatch({ career, fixture, table, onPlay, onSquad }) {
+function NextMatch({ career, fixture, table, onPlay, onSquad, onClub }) {
   const { clubs, clubId } = career
   const isHome = fixture.home === clubId
   const rivalId = isHome ? fixture.away : fixture.home
@@ -228,21 +229,21 @@ function NextMatch({ career, fixture, table, onPlay, onSquad }) {
       <EventLine career={career}>
         {COMP_NAMES[fixture.comp]}, {roundName(fixture.comp, fixture.round)}
       </EventLine>
-      <div className="mt-1.5 flex items-center gap-3">
+      <ClubLink club={clubs[rivalId]} onClub={onClub} className="mt-1.5 flex w-full items-center gap-3">
         <ClubBadge club={clubs[rivalId]} size={52} />
-        <div className="min-w-0">
-          <h2 className="truncate text-lg leading-tight font-black">{clubs[rivalId].name}</h2>
-          <p className="text-sm text-mist">
+        <span className="min-w-0">
+          <span className="block truncate text-lg leading-tight font-black">{clubs[rivalId].name}</span>
+          <span className="block text-sm text-mist">
             {fixture.neutral ? 'מגרש ניטרלי' : isHome ? 'משחק בית' : 'משחק חוץ'}
             {ranked ? `, היריבה במקום ${rivalPos + 1}` : rivalPos < 0 && `, ${LEAGUE_BY_ID[clubs[rivalId].leagueId].country}`}
-          </p>
-        </div>
+          </span>
+        </span>
         {ranked && (
-          <div className="ms-auto shrink-0">
+          <span className="ms-auto shrink-0">
             <FormDots form={table[rivalPos].form} />
-          </div>
+          </span>
         )}
-      </div>
+      </ClubLink>
       <dl className="mt-2 space-y-0.5">
         {[
           ['התקפה', mine.attack, theirs.attack],
@@ -272,7 +273,10 @@ function NextMatch({ career, fixture, table, onPlay, onSquad }) {
         <Button variant="primary" className="flex-1" onClick={onPlay}>
           למשחק
         </Button>
-        <Button className="flex-1" onClick={onSquad}>
+        <Button className="flex-1 px-2 text-sm whitespace-nowrap" onClick={() => onClub(rivalId)}>
+          דוח יריבה
+        </Button>
+        <Button className="flex-1 px-2 text-sm whitespace-nowrap" onClick={onSquad}>
           הרכב וטקטיקה
         </Button>
       </div>
