@@ -1,4 +1,4 @@
-import { matchRating } from '../../world/advanceDay.js'
+import { matchRating } from '../../world/rating.js'
 import { Button, Card, Column, Columns } from '../components/bits.jsx'
 import ClubBadge from '../components/ClubBadge.jsx'
 import PlayerAvatar from '../components/PlayerAvatar.jsx'

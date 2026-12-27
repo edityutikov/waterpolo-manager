@@ -2,15 +2,20 @@ import { NATURAL, MAX_LEFTIES, createPhysique } from '../data/physique.js'
 import { WEIGHTS, attrsOf } from '../data/positions.js'
 import { DEFAULT_SESSIONS } from '../data/training.js'
 import { seasonBudgets, wageBill } from '../world/finance.js'
+import { CALENDAR } from '../world/calendar.js'
 import { SAVE_VERSION } from '../world/generateWorld.js'
 import { notify } from '../world/inbox.js'
 import { repairLineup } from '../world/lineup.js'
 import { BIAS, FIELD_TEMPLATE, createPlayer, freeNumber, levelOf } from '../world/players.js'
 import { clamp, createRng, hashSeed } from '../world/rng.js'
+import { createAllStaff, refreshStaffMarket, staffOf } from '../world/staff.js'
+import { ROLE_IDS } from '../data/staff.js'
+import { createYouth } from '../world/youth.js'
+import { playYouthRound } from '../world/youthLeague.js'
 import { MIN_FIELD, MIN_KEEPERS, SQUAD_SIZE, foreignCap, foreignCount, squadOf } from '../world/squads.js'
 
 // גרסאות שאפשר להמשיך מהן. v1 הייתה לפני הגביעים, הכספים והעונות.
-const MIGRATABLE = [2, 3]
+const MIGRATABLE = [2, 3, 4]
 export const canMigrate = (version) => MIGRATABLE.includes(version)
 
 const isKeeper = (p) => p.position === 'GK'
@@ -142,9 +147,8 @@ function report(career, added) {
   return notify(next, 'season', 'הקריירה הומרה לגרסה החדשה: לכל שחקן יש עכשיו תכונות מפורטות, יד חזקה, גובה ומשקל.')
 }
 
-// מחזירה קריירה חדשה בגרסה הנוכחית בלי לשנות את המקור. אותה שמירה נותנת תמיד אותה תוצאה.
-// הקלט עוד לא נבדק: קובץ פגום עלול לזרוק שגיאה כאן, או להיפסל אחר כך ב-validateCareer.
-export function migrateCareer(old) {
+// v2 או v3 לגרסה 4
+function toV4(old) {
   const fromV2 = old.version === 2
   const players = {}
   let { nextId } = old
@@ -166,7 +170,7 @@ export function migrateCareer(old) {
   return report(
     {
       ...old,
-      version: SAVE_VERSION,
+      version: 4,
       players,
       nextId,
       lineup: repairLineup(old.lineup, squad),
@@ -180,3 +184,32 @@ export function migrateCareer(old) {
     added,
   )
 }
+
+// ---------- v4 לגרסה 5: ימי פציעה, מחלקת נוער וצוות מקצועי ----------
+
+const NEW_INJURY = { shoulder: 'shoulder', finger: 'sprain', strain: 'groin' }
+
+function injuryInDays(injury) {
+  if (injury === null) return null
+  const { type, weeks } = injury
+  if (!Object.hasOwn(NEW_INJURY, type) || !Number.isInteger(weeks) || weeks < 1 || weeks > 3) throw new Error('פציעה לא תקינה')
+  return { type: NEW_INJURY[type], days: weeks * 7 }
+}
+
+function toV5(old) {
+  const { candidates } = old.youth
+  if (candidates.length > 4) throw new Error('נוער לא תקין')
+  const players = Object.fromEntries(Object.entries(old.players).map(([id, p]) => [id, { ...p, injury: injuryInDays(p.injury) }]))
+  let next = { ...old, version: SAVE_VERSION, players, staff: createAllStaff(old.seed, old.clubs), staffMarket: [] }
+  // המועמדים הקיימים נכנסים ל-עד 18, והשכבות מושלמות סביבם
+  next = refreshStaffMarket(createYouth(next, candidates))
+  // ליגת הנוער משלימה את המחזורים שכבר שוחקו העונה
+  CALENDAR.slice(0, old.day).forEach((_, day) => (next = playYouthRound(next, day)))
+  const count = Object.keys(staffOf(next)).length
+  next = notify(next, 'staff', `למועדון יש צוות מקצועי: ${count} מתוך ${ROLE_IDS.length} תפקידים מאוישים. אפשר לגייס עוד בלשונית "קבוצה".`)
+  return notify(next, 'youth', `נפתחה מחלקת נוער מלאה: ${next.youth.u18.length} שחקנים ב-עד 18 ו-${next.youth.u16.length} ב-עד 16. המועמדים מהגרסה הקודמת נמצאים ב-עד 18.`)
+}
+
+// מחזירה קריירה חדשה בגרסה הנוכחית בלי לשנות את המקור. אותה שמירה נותנת תמיד אותה תוצאה.
+// הקלט עוד לא נבדק: קובץ פגום עלול לזרוק שגיאה כאן, או להיפסל אחר כך ב-validateCareer.
+export const migrateCareer = (old) => toV5(old.version === 4 ? old : toV4(old))

@@ -90,8 +90,9 @@ export const Meter = ({ value, tone = 'bg-aqua', className = '' }) => (
   </span>
 )
 
-// שלד של מסך ניהול לרוחב: שורת כותרת דקה, ומתחתיה עמודות שנגללות בנפרד
-export const Page = ({ title, onBack, actions, children }) => (
+// שלד של מסך ניהול לרוחב: שורת כותרת דקה, ומתחתיה עמודות שנגללות בנפרד.
+// tabs = תתי-לשוניות שמופיעות במקום הכותרת
+export const Page = ({ title, tabs, onBack, actions, children }) => (
   <div className="mx-auto flex h-full max-w-6xl flex-col gap-2">
     <header className="flex min-h-11 shrink-0 items-center gap-3">
       {onBack && (
@@ -99,7 +100,8 @@ export const Page = ({ title, onBack, actions, children }) => (
           <ArrowRight size={22} />
         </button>
       )}
-      <h1 className="shrink-0 text-xl font-black">{title}</h1>
+      <h1 className={tabs ? 'sr-only' : 'shrink-0 text-xl font-black'}>{title}</h1>
+      {tabs}
       {actions}
     </header>
     {children}

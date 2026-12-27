@@ -1,3 +1,4 @@
+import { STAFF_SALARY } from '../src/data/staff.js'
 import { isKnockout } from '../src/world/cups.js'
 import { gameReducer } from '../src/state/gameReducer.js'
 import { parseImport } from '../src/state/saves.js'
@@ -18,6 +19,16 @@ export const rich = (budget = 5e6, extra) => {
     finance: { ...c.finance, transferBudget: budget, wageCap: 1e6 },
   }
 }
+// הצוות שלי בדיוק ברמות שנבחרו, וכל תפקיד שלא צוין ריק: withStaff(c, { doctor: 5 })
+export const withStaff = (c, levels = {}) => ({
+  ...c,
+  staff: {
+    ...c.staff,
+    [c.clubId]: Object.fromEntries(
+      Object.entries(levels).map(([role, level]) => [role, { id: `t-${role}`, role, name: `בדיקה ${role}`, age: 45, nationality: 'isr', level, salary: STAFF_SALARY[level], years: 3 }]),
+    ),
+  },
+})
 export const mine = (c) => squadOf(c, c.clubId)
 export const valid = (c) => parseImport(JSON.stringify({ career: c }))
 // השחקן הטוב ביותר שאפשר להגיש עליו הצעה

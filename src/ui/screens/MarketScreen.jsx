@@ -4,7 +4,6 @@ import { isWindowOpen } from '../../world/calendar.js'
 import { committedWages, spendable } from '../../world/finance.js'
 import { MIN_FIELD, MIN_KEEPERS, SQUAD_MAX, futureSquadOf, squadOf } from '../../world/squads.js'
 import { buyerBlock, pendingDeal, searchPlayers, sellBlock } from '../../world/transfers.js'
-import { YOUTH_PROMOTIONS, promoteBlock } from '../../world/youth.js'
 import { Button, Card, Column, Columns, Empty, Page, Segmented } from '../components/bits.jsx'
 import ClubBadge from '../components/ClubBadge.jsx'
 import OfferCard from '../components/OfferCard.jsx'
@@ -28,7 +27,7 @@ export default function MarketScreen({ playerId = null }) {
 
   return (
     <Page
-      title="העברות ונוער"
+      title="העברות"
       actions={
         <>
           <p className="min-w-0 flex-1 text-sm text-mist">
@@ -43,7 +42,6 @@ export default function MarketScreen({ playerId = null }) {
               { id: 'buy', name: 'קנייה' },
               { id: 'sell', name: offers.length ? `מכירה (${offers.length})` : 'מכירה' },
               { id: 'pending', name: pending.length ? `ממתינות (${pending.length})` : 'ממתינות' },
-              { id: 'youth', name: 'נוער' },
             ]}
           />
         </>
@@ -65,7 +63,6 @@ export default function MarketScreen({ playerId = null }) {
         {view === 'buy' && <Buy career={career} playerId={playerId} />}
         {view === 'pending' && <Pending career={career} />}
         {view === 'sell' && <Sell career={career} dispatch={dispatch} />}
-        {view === 'youth' && <Youth career={career} dispatch={dispatch} />}
       </Columns>
     </Page>
   )
@@ -216,49 +213,6 @@ function Sell({ career, dispatch }) {
           offers.length === 0 && <Empty>אין הצעות כרגע. סמן שחקנים למכירה, או בחר שחקן כדי לראות את הכרטיס שלו.</Empty>
         )}
       </Column>
-    </>
-  )
-}
-
-function Youth({ career, dispatch }) {
-  const [details, setDetails] = useState(null)
-  const { candidates, promoted } = career.youth
-  const blocked = promoteBlock(career)
-  return (
-    <>
-      <Column>
-        <p className="mb-2 text-xs text-mist">
-          בכל עונה מגיע דור חדש, ואפשר להעלות ממנו עד {YOUTH_PROMOTIONS} שחקנים לבוגרים (הועלו {promoted}). מי שלא יעלה עד סוף העונה יעזוב.
-        </p>
-        {blocked && <p className="mb-2 rounded-xl bg-raised px-3 py-2 text-sm">{blocked}.</p>}
-        <Card flush>
-          <ul>
-            {candidates.map((p) => {
-              const barred = promoteBlock(career, p)
-              return (
-                <PlayerRow
-                  key={p.id}
-                  player={p}
-                  note={barred && !blocked ? barred : `פוטנציאל ${p.potential}`}
-                  selected={details?.id === p.id}
-                  onClick={() => setDetails(p)}
-                  action={
-                    <Button
-                      variant={barred ? 'secondary' : 'primary'}
-                      className="me-3 shrink-0 px-3"
-                      disabled={Boolean(barred)}
-                      onClick={() => dispatch({ type: 'PROMOTE_YOUTH', playerId: p.id })}
-                    >
-                      להעלות
-                    </Button>
-                  }
-                />
-              )
-            })}
-          </ul>
-        </Card>
-      </Column>
-      <Column>{details ? <PlayerCard player={details} /> : <Empty>בחר מועמד כדי לראות את הכרטיס שלו</Empty>}</Column>
     </>
   )
 }

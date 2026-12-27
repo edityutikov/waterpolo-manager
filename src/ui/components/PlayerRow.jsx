@@ -18,7 +18,7 @@ export default function PlayerRow({ player: p, club, detail, note, side, action,
             <Flag nation={p.nationality} />
             <span className="truncate leading-tight font-bold">{p.name}</span>
             <ForeignTag player={p} />
-            <InjuryTag injury={p.injury} />
+            <InjuryTag player={p} />
             <MoveTag playerId={p.id} />
           </span>
           <span className="num block truncate text-xs text-mist">

@@ -1,6 +1,7 @@
 import { startingBudget } from '../data/clubs.js'
 import { LEAGUES } from '../data/leagues.js'
 import { attrsOf } from '../data/positions.js'
+import { roleName } from '../data/staff.js'
 import { SEASON_DAYS, seasonLabel } from './calendar.js'
 import { cupRun, cupWinner } from './cups.js'
 import { leaguePrize, pay, prizeUnit } from './finance.js'
@@ -12,7 +13,9 @@ import { clamp, createRng, hashSeed } from './rng.js'
 import { DRILLS } from './training.js'
 import { MIN_FIELD, MIN_KEEPERS, SQUAD_SIZE, leagueClubIds, squadOf } from './squads.js'
 import { computeStandings, topScorers } from './standings.js'
+import { renewStaff } from './staff.js'
 import { collectSales, movePlayers } from './transfers.js'
+import { intakeBonus, rollYouth, toSenior } from './youth.js'
 
 export const isSeasonOver = (career) => career.day >= SEASON_DAYS
 
@@ -123,7 +126,8 @@ function ageSquads(career, rng) {
 }
 
 // אחרי פרישות והעברות: כל סגל חוזר להיות מלא וחוקי. הצעירים שמצטרפים תמיד מקומיים.
-function fillSquads(career, aged, arrived, rng) {
+// אצל המשתמש מחלקת הנוער ממלאת את החסר, ורק אם אין בה מישהו בעמדה מגיע שחקן מבחוץ.
+function fillSquads(career, aged, arrived, rng, recruit) {
   const players = { ...aged }
   let { nextId } = career
   const joined = []
@@ -139,9 +143,9 @@ function fillSquads(career, aged, arrived, rng) {
       }
     }
     for (const position of missingPositions(squad, isUser)) {
-      const id = `n${nextId++}`
-      const p = createProspect(rng, { id, club, position, squad })
-      players[id] = p
+      const young = isUser && recruit(position)
+      const p = young ? toSenior(young, squad) : createProspect(rng, { id: `n${nextId++}`, club, position, squad, bonus: isUser ? 0 : intakeBonus(career, club.id) })
+      players[p.id] = p
       squad.push(p)
       if (isUser) joined.push(p)
     }
@@ -181,13 +185,19 @@ export function startNextSeason(career) {
   const cancelled = career.market.pending.filter((d) => !aged[d.playerId])
   let base = career
   for (const d of cancelled) base = pay(base, d.to, 'buy', d.fee, career.players[d.playerId].name)
-  const { players, nextId, joined } = fillSquads(base, movePlayers(aged, done), new Set(done.map((d) => d.playerId)), rng)
+  const academy = rollYouth(base, createRng(hashSeed(career.seed, career.year, 'youthRollover')))
+  const filled = fillSquads(base, movePlayers(aged, done), new Set(done.map((d) => d.playerId)), rng, academy.recruit)
+  const { players, joined } = filled
+  const { youth, fresh, nextId } = academy.finish(filled.nextId)
+  const { next: staffed, left } = renewStaff(base)
   const mine = (list) => list.filter((p) => p.clubId === career.clubId)
   let next = openSeason({
     ...base,
     year: career.year + 1,
     clubs: renewClubs(base, tables),
     players,
+    youth,
+    staff: staffed.staff,
     nextId,
     seeds: Object.fromEntries(Object.entries(tables).map(([id, t]) => [id, t.map((r) => r.clubId)])),
     training: { ...career.training, ...Object.fromEntries(Object.keys(DRILLS).map((k) => [k, (career.training[k] + 50) / 2])) },
@@ -198,6 +208,7 @@ export function startNextSeason(career) {
   next.lineup = repairLineup(career.lineup, squadOf(next, career.clubId))
   for (const p of mine(retired)) next = notify(next, 'retire', `${p.name} פרש ממשחק בגיל ${p.age + 1}.`)
   for (const p of joined) next = notify(next, 'youth', `${p.name}, בן ${p.age}, צורף להשלמת הסגל.`)
-  next = notify(next, 'season', `עונת ${seasonLabel(next.year)} נפתחת. 4 שחקני נוער חדשים מחכים לך.`)
+  for (const p of left) next = notify(next, 'staff', `החוזה של ${p.name} (${roleName(p.role)}) הסתיים והוא עזב.`)
+  next = notify(next, 'season', `עונת ${seasonLabel(next.year)} נפתחת. ${fresh.length} שחקנים חדשים הצטרפו לקבוצת עד 16.`)
   return next
 }

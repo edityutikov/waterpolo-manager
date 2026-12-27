@@ -2,14 +2,23 @@ import { SLOTS, positionFit } from '../data/positions.js'
 import { clamp, createRng } from '../world/rng.js'
 import { runCoachAI } from './coachAI.js'
 import { describe } from './commentary.js'
+import { DOUBT_FORM } from '../world/squads.js'
 import { HAND } from '../data/hands.js'
 import { bodyOf } from '../data/physique.js'
 import { decide, goalChance, isFouledOut, shotOutcome } from './decisions.js'
 import { hyp, isActive, manAdvantage, moveAgents, nearestOpponent, startLinePosition, toWorld, updateTargets } from './movement.js'
-import { DEAD_TIME, DIST, DT, POOL, RULES, SHOOTING, TURNOVERS, shootoutDecided } from './rules.js'
+import { CONTACT, DEAD_TIME, DIST, DT, POOL, RULES, SHOOTING, TURNOVERS, shootoutDecided } from './rules.js'
 import { lobEdge, penaltySave, penaltyShot, quickRelease } from './skills.js'
 import { BENCH_RECOVERY, fatigueFactor, maxSpeed, recover } from './stamina.js'
 import { counterTargets, decideCounter, openCounter } from './transition.js'
+
+// תכונות המשחק: מי ששובץ בספק חלש יותר, ועוזר המאמן מוסיף קור רוח
+function matchAttrs({ attrs, injury }, composure) {
+  if (!injury && !composure) return attrs
+  const next = Object.fromEntries(Object.entries(attrs).map(([key, v]) => [key, injury ? v * DOUBT_FORM : v]))
+  return { ...next, composure: Math.min(99, next.composure + composure) }
+}
+const isOut = (p) => isFouledOut(p) || p.hurt
 
 const newStats = () => ({ goals: 0, shots: 0, assists: 0, saves: 0, steals: 0, seconds: 0 })
 
@@ -25,6 +34,8 @@ export class MatchEngine {
     this.shootout = null
     this.rng = createRng(seed)
     this.talkRng = createRng(seed ^ 0x9e3779b9)
+    this.hurtRng = createRng(seed ^ 0x3c6ef372)
+    this.hurt = [] // מי שיצא מהמשחק בפציעת מגע
     this.userTeam = userTeam
     this.quarter = 1
     this.clock = RULES.QUARTER_SECONDS
@@ -58,6 +69,8 @@ export class MatchEngine {
       powerplay: t.powerplay ?? 50, // רמת אימון 0-100, 50 = ממוצע
       mandown: t.mandown ?? 50,
       cohesion: t.cohesion ?? 50,
+      drain: t.drain ?? 1,
+      hurtable: t.hurtable ?? new Set(), // ריק: בלי פציעות מגע (כיול ובדיקות)
       isAI: idx !== userTeam,
       lockTactics: t.lockTactics ?? false, // לכיול: המאמן האוטומטי לא משנה טקטיקה
       stats: { shots: 0, powerPlays: 0, powerGoals: 0, steals: 0, counters: 0, counterGoals: 0 },
@@ -70,10 +83,12 @@ export class MatchEngine {
         age: p.age,
         hand: p.hand,
         ...bodyOf(p),
-        attrs: p.attrs,
+        attrs: matchAttrs(p, t.composure ?? 0),
         stamina: p.stamina,
         morale: p.morale,
         fouls: 0,
+        hurt: false,
+        doubt: Boolean(p.injury), // שובץ למרות שהוא בספק
         stats: newStats(),
       })),
     }))
@@ -473,6 +488,7 @@ export class MatchEngine {
     } else {
       this.say('block', { player: blocker.p, other: by.p, team: def })
       this.setLoose(b.x, b.y, this.rng.range(-5, 5), this.rng.range(-5, 5), by.team, 'block')
+      this.tryHurt(blocker, 'hurtBlock', CONTACT.block)
     }
   }
 
@@ -555,6 +571,22 @@ export class MatchEngine {
     this.shotClock = Math.max(this.shotClock, RULES.SHOT_CLOCK_SECOND)
     this.ball.protectedUntil = this.time + 2.2
     this.whistle()
+    this.tryHurt(victim, 'hurtDuel', CONTACT.foul)
+  }
+
+  // פציעת מגע מאלצת חילוף מיידי במחליף הטוב ביותר. עד אחת לקבוצה במשחק, ורק כשיש מי שייכנס.
+  tryHurt(agent, line, chance) {
+    const team = this.teams[agent.team]
+    const { p } = agent
+    if (!this.hurtRng.chance(chance) || agent.slot === 'GK' || !team.hurtable.has(p.id)) return
+    const fresh = agent.subIn ?? this.bestBench(team, agent.slot)
+    if (!fresh) return
+    p.hurt = true
+    team.hurtable = new Set()
+    this.hurt.push(p.id)
+    this.replace(agent, fresh)
+    this.say(line, { player: p, other: fresh, team: agent.team }) // אחרי הודעת החילוף, כדי שתהיה הכותרת
+    team.pendingSubs = team.pendingSubs.filter((s) => s.outId !== p.id)
   }
 
   callPenalty(def, victim) {
@@ -635,7 +667,7 @@ export class MatchEngine {
   agentOf = (playerId) => this.agents.find((a) => a.p.id === playerId)
 
   bench(team) {
-    return team.roster.filter((p) => !isFouledOut(p) && !this.agentOf(p.id))
+    return team.roster.filter((p) => !isOut(p) && !this.agentOf(p.id))
   }
 
   bestBench(team, slot) {
@@ -797,6 +829,7 @@ export class MatchEngine {
       shootout: this.shootout ? [...this.shootout.goals] : null,
       players,
       teamStats: [h.stats, a.stats],
+      hurt: [...this.hurt],
     }
   }
 }
@@ -810,7 +843,9 @@ const view = (p) => ({
   stamina: p.stamina,
   fouls: p.fouls,
   goals: p.stats.goals,
-  out: isFouledOut(p),
+  out: isOut(p),
+  hurt: p.hurt,
+  doubt: p.doubt,
 })
 
 // מריץ משחק שלם בלי תצוגה (לבדיקות ולכיול)

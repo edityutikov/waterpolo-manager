@@ -9,6 +9,7 @@ import { createRng } from '../src/world/rng.js'
 import { agePlayer, retireChance, startNextSeason } from '../src/world/seasonEnd.js'
 import { isLegalSquad, leagueClubIds, squadOf } from '../src/world/squads.js'
 import { computeStandings } from '../src/world/standings.js'
+import { graduates } from '../src/world/youth.js'
 import { make, playDay, playSeason } from './helpers.js'
 
 const end = playSeason(make({ clubId: 'hun-1' }))
@@ -33,8 +34,7 @@ test('עונה חדשה: לוח נקי, גביעים לפי הטבלה הקוד�
   const euro = new Set(next.fixtures.filter((f) => f.comp === 'euro').flatMap((f) => [f.home, f.away]))
   const expected = LEAGUES.flatMap((l) => tableOf(end, l.id).slice(0, 2).map((r) => r.clubId))
   assert.deepEqual([...euro].sort(), expected.sort())
-  assert.equal(next.youth.candidates.length, 4)
-  assert.equal(next.youth.promoted, 0)
+  assert.ok(['u18', 'u16'].every((k) => Object.keys(next.youth.tables[k]).length === 0))
   assert.equal(next.history.length, 1)
   assert.equal(next.finance.opening, end.clubs['hun-1'].budget)
   for (const c of Object.values(next.clubs)) assert.ok(Math.abs(c.prestige - end.clubs[c.id].prestige) <= 2)
@@ -76,7 +76,12 @@ test('גיל: צעירים עולים, ותיקים יורדים ובעיקר ב
 test('מעבר עונה רק בסיום, פעם אחת, וסגל שהתרוקן מושלם', () => {
   const mid = playDay(make())
   assert.equal(startNextSeason(mid), mid)
-  const state = gameReducer({ slot: 1, career: end }, { type: 'NEXT_SEASON', year: 2026 })
+  // קודם מחליטים על כל מי שמגיע ל-19 בנוער
+  const waiting = { slot: 1, career: end }
+  assert.ok(graduates(end).length > 0)
+  assert.equal(gameReducer(waiting, { type: 'NEXT_SEASON', year: 2026 }), waiting)
+  const decided = gameReducer(waiting, { type: 'RELEASE_YOUTH', playerIds: graduates(end).map((p) => p.id) })
+  const state = gameReducer(decided, { type: 'NEXT_SEASON', year: 2026 })
   assert.equal(state.career.year, 2027)
   assert.equal(gameReducer(state, { type: 'NEXT_SEASON', year: 2026 }), state)
 

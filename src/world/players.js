@@ -83,7 +83,7 @@ export function createPlayer(rng, { id, club, position, number, age, base, growt
     stamina: rng.int(94, 100),
     morale: rng.int(60, 80),
     attrs,
-    injury: null, // { type, weeks }
+    injury: null, // { type, days }
     ratings: [],
     season: emptySeason(),
   }
@@ -127,7 +127,7 @@ export function freeNumber(squad, position) {
 }
 
 // שחקן צעיר שממלא מקום בסגל של מועדון (AI, או השלמת סגל)
-export function createProspect(rng, { id, club, position, squad, age = rng.int(18, 21) }) {
+export function createProspect(rng, { id, club, position, squad, age = rng.int(18, 21), bonus = 0 }) {
   return createPlayer(rng, {
     id,
     club,
@@ -135,7 +135,7 @@ export function createProspect(rng, { id, club, position, squad, age = rng.int(1
     number: freeNumber(squad, position),
     age,
     base: levelOf(club.prestige) - 8 + (age - 19) * 1.5 + rng.gauss() * 3,
-    growth: rng.range(4, 15),
+    growth: Math.max(1, rng.range(4, 15) + bonus),
     used: new Set(squad.map((p) => p.name)),
     local: true,
     canBeLefty: leftiesIn(squad) < MAX_LEFTIES,

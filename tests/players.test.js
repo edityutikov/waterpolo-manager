@@ -55,6 +55,9 @@ test('גוף: לפי לאום ועמדה, עם מעט חריגים, וצעירי
   assert.deepEqual(bodyOf({ height: 190, weight: 90, age: 22 }), { height: 190, weight: 90 })
   assert.deepEqual(bodyOf({ height: 190, weight: 90, age: 16 }), { height: 186, weight: 81 })
   assert.ok(bodyOf({ height: 190, weight: 90, age: 19 }).weight < 90)
+  const young = [14, 15, 16, 17, 18, 22].map((age) => bodyOf({ height: 190, weight: 90, age }))
+  assert.ok(young.every((b, i) => i === 0 || (b.height >= young[i - 1].height && b.weight > young[i - 1].weight)))
+  assert.deepEqual(young[0], { height: 179, weight: 70 })
 
   const israelis = players.filter((p) => p.nationality === 'isr' && p.position !== 'GK')
   const gap = (list) => mean(list, (p) => p.attrs.speed + p.attrs.endurance - 2 * p.attrs.strength)

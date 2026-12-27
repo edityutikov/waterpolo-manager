@@ -8,6 +8,7 @@ import { autoLineup, teamStrength } from '../../world/lineup.js'
 import { isSeasonOver } from '../../world/seasonEnd.js'
 import { leagueClubIds, squadOf, userFixture } from '../../world/squads.js'
 import { computeStandings } from '../../world/standings.js'
+import { graduates } from '../../world/youth.js'
 import { Button, Card, Column, Columns, FormDots, SectionTitle, StaminaBar } from '../components/bits.jsx'
 import ClubBadge from '../components/ClubBadge.jsx'
 import ClubLink from '../components/ClubLink.jsx'
@@ -62,9 +63,9 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
       <Columns>
         <Column>
           {over ? (
-            <SeasonSummary career={career} onNext={() => dispatch({ type: 'NEXT_SEASON', year })} />
+            <SeasonSummary career={career} onNext={() => dispatch({ type: 'NEXT_SEASON', year })} onYouth={() => onGo('team', { teamView: 'youth' })} />
           ) : next ? (
-            <NextMatch career={career} fixture={next} table={table} onPlay={onPlay} onSquad={() => onGo('squad')} onClub={onClub} />
+            <NextMatch career={career} fixture={next} table={table} onPlay={onPlay} onSquad={() => onGo('team', { teamView: 'seniors' })} onClub={onClub} />
           ) : (
             <IdleDay career={career} onNext={() => dispatch({ type: 'FINISH_DAY', day })} />
           )}
@@ -289,7 +290,8 @@ function NextMatch({ career, fixture, table, onPlay, onSquad, onClub }) {
   )
 }
 
-function SeasonSummary({ career, onNext }) {
+function SeasonSummary({ career, onNext, onYouth }) {
+  const waiting = graduates(career).length
   const h = career.history.at(-1)
   const champion = career.clubs[h.champions.league]
   const euro = career.clubs[h.champions.euro]
@@ -314,9 +316,18 @@ function SeasonSummary({ career, onNext }) {
           </div>
         ))}
       </dl>
-      <Button variant="primary" className="mt-3 w-full" onClick={onNext}>
-        לעונת {seasonLabel(career.year + 1)}
-      </Button>
+      {waiting > 0 ? (
+        <>
+          <p className="mt-3 text-sm text-mist">{waiting === 1 ? 'שחקן נוער אחד מגיע' : `${waiting} שחקני נוער מגיעים`} לגיל 19. לפני העונה הבאה צריך להחליט: החתמה לבוגרים או שחרור.</p>
+          <Button variant="primary" className="mt-2 w-full" onClick={onYouth}>
+            להחלטות על הנוער ({waiting})
+          </Button>
+        </>
+      ) : (
+        <Button variant="primary" className="mt-3 w-full" onClick={onNext}>
+          לעונת {seasonLabel(career.year + 1)}
+        </Button>
+      )}
     </Card>
   )
 }

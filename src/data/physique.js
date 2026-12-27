@@ -42,10 +42,11 @@ export function createPhysique(rng, { nationality, position, canBeLefty = true }
   }
 }
 
-// height ו-weight שמורים כשל בוגר. צעירים נמוכים וקלים יותר, ומתמלאים עד גיל 22.
+// height ו-weight שמורים כשל בוגר. צעירים נמוכים וקלים יותר, ומתמלאים עד גיל 22. בני 14-15 עוד צומחים מהר.
 export function bodyOf({ height, weight, age }) {
   const young = clamp((22 - age) / 6, 0, 1)
-  return { height: Math.round(height - 4 * young), weight: Math.round(weight - 9 * young) }
+  const kid = clamp(16 - age, 0, 2)
+  return { height: Math.round(height - 4 * young - 3.5 * kid), weight: Math.round(weight - 9 * young - 5.5 * kid) }
 }
 
 // סטייה מהממוצע בעולם המשחק, ביחידות של 10 ק"ג ו-10 ס"מ

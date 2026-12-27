@@ -24,6 +24,7 @@ export function drainAgent(m, agent, speedRatio, dt) {
   let rate = agent.slot === 'GK' ? 0.006 : 0.012 + 0.075 * speedRatio * speedRatio
   rate *= INTENSITY[team.tactics.intensity].drain
   rate *= defending ? DEFENSE[team.tactics.defense].drain : ATTACK[team.tactics.attack].drain
+  rate *= team.drain // מאמן הכושר והשחייה
   if (m.counter?.sprinters.has(agent)) rate *= COUNTER.drain
   rate *= 1.3 - (agent.p.attrs.endurance ?? KEEPER_SWIM) / 230
   rate *= 1 + massOf(agent.p) * BODY_EFFECT.drain

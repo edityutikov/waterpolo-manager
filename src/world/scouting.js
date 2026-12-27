@@ -2,14 +2,14 @@ import { ATTACK_TACTICS, DEFENSE_TACTICS } from '../data/labels.js'
 import { BODY_EFFECT, bodyOf, massOf } from '../data/physique.js'
 import { FIELD_SLOTS, SLOTS } from '../data/positions.js'
 import { winnerOf } from './cups.js'
-import { weeksText } from './injuries.js'
+import { returnText } from './injuries.js'
 import { autoLineup, teamStrength } from './lineup.js'
 import { isFit, leagueClubIds, squadOf } from './squads.js'
+import { effect } from './staff.js'
 import { computeStandings } from './standings.js'
 
 const FORM_LENGTH = 5
 const KEY_PLAYERS = 2
-const MAX_INSIGHTS = 4
 const MIN_INSIGHTS = 2
 
 const tacticName = (list, id) => list.find((t) => t.id === id).name
@@ -67,13 +67,13 @@ function missingStar(squad) {
 }
 
 // שורות לפי סדר חשיבות: מה מסוכן ביריבה, ומה כדאי לעשות
-function coachInsights(squad, me, rival, scorer) {
+function coachInsights(career, squad, me, rival, scorer, limit) {
   const list = []
   const add = (id, text) => list.push({ id, text })
   const { at, strength } = rival
 
   const star = missingStar(squad)
-  if (star) add('injured', `חיסרון משמעותי: ${star.name} (${star.overall}) פצוע, עוד ${weeksText(star.injury.weeks)}.`)
+  if (star) add('injured', `חיסרון משמעותי: ${star.name} (${star.overall}) פצוע, חזרה בעוד ${returnText(career, star)}.`)
 
   const { weight } = bodyOf(at.CF)
   if (weight >= 98 && duelPower(at.CF) - duelPower(me.at.CB) >= 6)
@@ -105,7 +105,7 @@ function coachInsights(squad, me, rival, scorer) {
     add('strong', line(best.theirs >= best.mine ? 'התחום החזק שלה מולך' : 'חלשה ממך בכל תחום. הפער הקטן ביותר', best))
     if (list.length < MIN_INSIGHTS) add('weak', line(worst.theirs < worst.mine ? 'התחום החלש שלה מולך' : 'לא חלשה ממך באף תחום. הפער הקטן ביותר', worst))
   }
-  return list.slice(0, MAX_INSIGHTS)
+  return list.slice(0, limit)
 }
 
 // ---------- הדוח המלא ----------
@@ -129,9 +129,11 @@ export function clubReport(career, clubId) {
   const results = clubResults(career, clubId)
   const scorer = squad.filter((p) => p.season.goals > 0).sort((a, b) => b.season.goals - a.season.goals || a.season.apps - b.season.apps || a.id.localeCompare(b.id))[0]
 
+  // בלי אנליסט הדוח בסיסי, בלי תובנות
+  const limit = effect(career, 'analyst', 'insights', career.clubId)
   const insights = () => {
     const mySquad = squadOf(career, career.clubId)
-    return coachInsights(squad, profile(mySquad, career.lineup), profile(squad, lineup), scorer)
+    return coachInsights(career, squad, profile(mySquad, career.lineup), profile(squad, lineup), scorer, limit)
   }
   return {
     club,
@@ -141,7 +143,7 @@ export function clubReport(career, clubId) {
     form: results.slice(0, FORM_LENGTH),
     // מפגשים מול הקבוצה שלי, מנקודת המבט שלי
     meetings: isMine ? [] : clubResults(career, career.clubId).filter((r) => r.rivalId === clubId),
-    insights: isMine ? [] : insights(),
+    insights: isMine || !limit ? [] : insights(),
     starters,
     others: squad.filter((p) => !starting.has(p.id)).sort(byOverall),
     keyIds: [...squad].sort(byOverall).slice(0, KEY_PLAYERS).map((p) => p.id),

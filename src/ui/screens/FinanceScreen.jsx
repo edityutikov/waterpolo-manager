@@ -2,6 +2,7 @@ import { LEDGER_LABELS } from '../../data/labels.js'
 import { useGame } from '../../state/useGame.js'
 import { WAGE_RATE, committedWages, spendable, totalsByType, wageBill, wageCapRange, weeklySponsor } from '../../world/finance.js'
 import { squadOf } from '../../world/squads.js'
+import { staffBill } from '../../world/staff.js'
 import { Card, Column, Columns, Meter, Page, SectionTitle } from '../components/bits.jsx'
 import { formatDay, formatMoney } from '../format.js'
 
@@ -17,6 +18,7 @@ export default function FinanceScreen() {
   const sponsor = weeklySponsor(club)
   const wages = wageBill(squadOf(career, club.id))
   const committed = committedWages(career)
+  const staff = staffBill(career)
   const available = spendable(career)
   const range = wageCapRange(career)
 
@@ -74,8 +76,9 @@ export default function FinanceScreen() {
             <dl className="space-y-1">
               {[
                 ['חסויות', sponsor],
-                ['משכורות', -wages],
-                ['מאזן קבוע', sponsor - wages],
+                ['משכורות שחקנים', -wages],
+                ['שכר צוות', -staff],
+                ['מאזן קבוע', sponsor - wages - staff],
               ].map(([label, value]) => (
                 <div key={label} className="flex justify-between">
                   <dt>{label}</dt>
@@ -85,7 +88,7 @@ export default function FinanceScreen() {
                 </div>
               ))}
             </dl>
-            <p className="mt-3 text-sm text-mist">משחקי בית ומענקים מתווספים לזה.</p>
+            <p className="mt-3 text-sm text-mist">משחקי בית ומענקים מתווספים לזה. שכר הצוות יורד מהקופה הכללית, ולא נספר בתקרת השכר של השחקנים.</p>
           </Card>
 
           <SectionTitle>סיכום העונה</SectionTitle>

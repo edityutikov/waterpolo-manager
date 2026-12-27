@@ -3,14 +3,16 @@ import { MAX_SESSIONS, MIN_SESSIONS } from '../data/training.js'
 import { ATTACK_TACTICS, DEFENSE_TACTICS, INTENSITIES, LEDGER_LABELS } from '../data/labels.js'
 import { LEAGUES } from '../data/leagues.js'
 import { SLOTS, attrsOf } from '../data/positions.js'
+import { MAX_CONTRACT, MAX_LEVEL, ROLE_IDS } from '../data/staff.js'
 import { CALENDAR, SEASON_DAYS, dayOfStage } from '../world/calendar.js'
 import { CUP_FINAL, EURO_FINAL, cupStageSize, isKnockout } from '../world/cups.js'
 import { SAVE_VERSION } from '../world/generateWorld.js'
-import { INJURIES, MAX_WEEKS } from '../world/injuries.js'
+import { INJURIES, MAX_DAYS } from '../world/injuries.js'
 import { canField, isValidLineup } from '../world/lineup.js'
 import { leagueRounds } from '../world/schedule.js'
 import { SQUAD_MAX, futureSquads, isLegalSquad, leagueClubIds, squadOf } from '../world/squads.js'
 import { DRILLS, FOCUS_IDS } from '../world/training.js'
+import { LAYERS, LAYER_MAX, LAYER_MIN } from '../world/youth.js'
 import { canMigrate, migrateCareer } from './migrate.js'
 
 export const SLOT_IDS = [1, 2, 3]
@@ -29,13 +31,13 @@ const isMoney = (v) => isNum(v, -1e11, 1e11)
 function validPlayer(p, id) {
   return (
     isObject(p) && p.id === id && isText(p.name, 60) && isInt(p.number, 1, 99) &&
-    has(LEAGUES, p.nationality) && SLOTS.includes(p.position) && isInt(p.age, 15, 50) &&
+    has(LEAGUES, p.nationality) && SLOTS.includes(p.position) && isInt(p.age, 14, 50) &&
     ['overall', 'potential', 'startOverall'].every((k) => isNum(p[k], 1, 99)) &&
     ['stamina', 'morale'].every((k) => isNum(p[k], 0, 100)) &&
     ['salary', 'value'].every((k) => isNum(p[k], 0, 1e10)) &&
     isObject(p.attrs) && attrsOf(p.position).every((k) => isNum(p.attrs[k], 1, 99)) &&
     ['left', 'right'].includes(p.hand) && isInt(p.height, 150, 230) && isInt(p.weight, 50, 160) &&
-    (p.injury === null || (isObject(p.injury) && Object.hasOwn(INJURIES, p.injury.type) && isInt(p.injury.weeks, 1, MAX_WEEKS))) &&
+    (p.injury === null || (isObject(p.injury) && Object.hasOwn(INJURIES, p.injury.type) && isInt(p.injury.days, 1, MAX_DAYS))) &&
     isList(p.ratings, 5, (r) => isNum(r, 0, 10)) &&
     isObject(p.season) && ['apps', 'goals', 'assists', 'saves', 'exclusions'].every((k) => isInt(p.season[k], 0, 1e5))
   )
@@ -110,6 +112,39 @@ function validMarket(m, c) {
   )
 }
 
+const validPerson = (x) =>
+  isObject(x) && isText(x.id, 60) && ROLE_IDS.includes(x.role) && isText(x.name, 60) && isInt(x.age, 18, 90) && has(LEAGUES, x.nationality) &&
+  isInt(x.level, 1, MAX_LEVEL) && isNum(x.salary, 0, 1e6) && isInt(x.years, 1, MAX_CONTRACT)
+
+function validStaff(c) {
+  return (
+    isObject(c.staff) && Object.keys(c.staff).length === CLUBS.length &&
+    CLUBS.every(({ id }) => isObject(c.staff[id]) && Object.entries(c.staff[id]).every(([role, x]) => validPerson(x) && x.role === role)) &&
+    isList(c.staffMarket, 40, validPerson)
+  )
+}
+
+// שתי שכבות של 15-22 שחקנים. בסוף העונה, כשמחליטים על בני ה-18, שכבת עד 18 יכולה להתקצר.
+function validYouth(c) {
+  const { youth } = c
+  if (!isObject(youth.watch) || !isObject(youth.tables)) return false
+  const all = LAYERS.flatMap((layer) => (Array.isArray(youth[layer]) ? youth[layer] : []))
+  const ids = new Set(all.map((p) => p?.id))
+  const league = leagueClubIds(c, c.clubs[c.clubId].leagueId)
+  return (
+    ids.size === all.length &&
+    LAYERS.every(
+      (layer) =>
+        isList(youth[layer], LAYER_MAX, (p) => validPlayer(p, p?.id) && p.age <= 18 && p.injury === null && p.clubId === c.clubId && !Object.hasOwn(c.players, p.id) && isList(p.marks, 4, (m) => isNum(m, 1, 99))) &&
+        (youth[layer].length >= LAYER_MIN || c.day === SEASON_DAYS) &&
+        (youth[layer].some((p) => p.position === 'GK') || c.day === SEASON_DAYS) &&
+        isObject(youth.tables[layer]) &&
+        Object.entries(youth.tables[layer]).every(([id, r]) => league.includes(id) && isObject(r) && ['played', 'won', 'drawn', 'lost', 'gf', 'ga', 'points'].every((k) => isInt(r[k], 0, 1e4))),
+    ) &&
+    Object.entries(youth.watch).every(([id, told]) => ids.has(id) && isNum(told, 1, 99))
+  )
+}
+
 const INVALID = 'הקובץ אינו שמירה תקינה של המשחק'
 
 // בדיקה מלאה של קובץ מיובא: כל מה שהמסכים והמנוע נשענים עליו.
@@ -144,7 +179,7 @@ export function validateCareer(c) {
   check(isValidLineup(c.lineup, squadOf(c, c.clubId)))
   check(has(ATTACK_TACTICS, c.tactics.attack) && has(DEFENSE_TACTICS, c.tactics.defense) && has(INTENSITIES, c.tactics.intensity))
   check(FOCUS_IDS.includes(c.training.focus) && isInt(c.training.sessions, MIN_SESSIONS, MAX_SESSIONS) && Object.keys(DRILLS).every((k) => isNum(c.training[k], 0, 100)))
-  check(isInt(c.youth.promoted, 0, 2) && isList(c.youth.candidates, 4, (p) => validPlayer(p, p?.id) && p.clubId === c.clubId && !Object.hasOwn(c.players, p.id)))
+  check(validYouth(c) && validStaff(c))
   check(isMoney(c.finance.opening) && isNum(c.finance.transferBudget, 0, 1e11) && isNum(c.finance.wageCap, 0, 1e11))
   check(isList(c.finance.ledger, 1000, (e) => isObject(e) && isInt(e.day, 0, SEASON_DAYS) && Object.hasOwn(LEDGER_LABELS, e.type) && isMoney(e.amount) && typeof e.note === 'string' && e.note.length <= 80))
   check(validMarket(c.market, c))
@@ -174,13 +209,14 @@ export function loadCareer(slot, storage = localStorage) {
   return raw ? readCareer(JSON.parse(raw).career) : null
 }
 
-// המיקום האחרון באפליקציה: משבצת, מסך, והמועדון שהדוח שלו פתוח. נמחק רק ביציאה יזומה לתפריט.
+// המיקום האחרון באפליקציה: משבצת, מסך, תת-לשונית ב"קבוצה", והמועדון שהדוח שלו פתוח. נמחק רק ביציאה יזומה לתפריט.
 const PLACE_KEY = 'wpm-last'
-export const SCREENS = ['home', 'squad', 'competitions', 'training', 'market', 'finance', 'history']
+export const SCREENS = ['home', 'team', 'competitions', 'training', 'market', 'finance', 'history']
+export const TEAM_VIEWS = ['seniors', 'youth', 'staff']
 
-export function savePlace({ slot, tab, reportId = null }, storage = localStorage) {
+export function savePlace({ slot, tab, view = 'seniors', reportId = null }, storage = localStorage) {
   try {
-    storage.setItem(PLACE_KEY, JSON.stringify({ slot, tab, reportId }))
+    storage.setItem(PLACE_KEY, JSON.stringify({ slot, tab, view, reportId }))
   } catch {
     // אין מקום פנוי: בפתיחה הבאה פשוט יופיע המיקום הקודם
   }
@@ -191,13 +227,15 @@ export const clearPlace = (storage = localStorage) => storage.removeItem(PLACE_K
 // פותח את הקריירה שבה עצרו. null = מסך הפתיחה (אין מיקום, או שהשמירה חסרה או לא נפתחת).
 export function resumeLast(storage = localStorage) {
   try {
-    const { slot, tab, reportId } = JSON.parse(storage.getItem(PLACE_KEY))
+    const { slot, tab: saved, view, reportId } = JSON.parse(storage.getItem(PLACE_KEY))
+    const tab = saved === 'squad' ? 'team' : saved // לפני שמסך הסגל עבר לתוך "קבוצה"
     const career = SLOT_IDS.includes(slot) ? loadCareer(slot, storage) : null
     if (!career) return null
     return {
       slot,
       career,
       tab: SCREENS.includes(tab) ? tab : 'home',
+      view: TEAM_VIEWS.includes(view) ? view : 'seniors',
       reportId: typeof reportId === 'string' && Object.hasOwn(career.clubs, reportId) ? reportId : null,
     }
   } catch {

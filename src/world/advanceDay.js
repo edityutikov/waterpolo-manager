@@ -1,25 +1,21 @@
 import { CALENDAR, SEASON_DAYS, restDays } from './calendar.js'
 import { isKnockout, settleCups } from './cups.js'
 import { homeGate, pay, wageBill, weeklySponsor } from './finance.js'
-import { MATCH_RISK, healWeek, rollInjuries } from './injuries.js'
-import { repairLineup } from './lineup.js'
+import { MATCH_RISK, aggravate, contactInjuries, healDays, rollInjuries } from './injuries.js'
+import { notify } from './inbox.js'
+import { healthyLineup } from './lineup.js'
 import { DEFAULT_SESSIONS, loadOf } from '../data/training.js'
 import { quickSim } from './quickSim.js'
+import { matchRating } from './rating.js'
 import { clamp, createRng, hashSeed } from './rng.js'
 import { closeSeason } from './seasonEnd.js'
+import { MARKET_REFRESH, effect, refreshStaffMarket, staffBill, staffOf, staffReminder } from './staff.js'
 import { squadOf, userFixture } from './squads.js'
 import { trainWeek, trainingRisk } from './training.js'
 import { executeTransfers, weeklyOffers } from './transfers.js'
+import { youthWeek } from './youth.js'
 
 export const matchSeed = (career, fixture) => hashSeed(career.seed, career.year, 'match', fixture.id)
-
-// ציון משחק 1-10 לשחקן
-export function matchRating(stat, isKeeper, goalsAgainst, margin) {
-  let r = 6 + clamp(margin, -6, 6) * 0.08
-  r += stat.goals * 0.55 + stat.assists * 0.3 + (stat.steals ?? 0) * 0.2 - stat.exclusions * 0.25
-  if (isKeeper) r += stat.saves * 0.17 - goalsAgainst * 0.13
-  return Math.round(clamp(r, 3, 10) * 10) / 10
-}
 
 function afterMatch(p, stat, goalsAgainst, margin, rng) {
   const played = Boolean(stat?.played)
@@ -69,9 +65,10 @@ function rest(career) {
   const days = restDays(career.day)
   const normal = loadOf(DEFAULT_SESSIONS).recovery
   const mine = loadOf(career.training.sessions).recovery
+  const physio = Object.fromEntries(Object.keys(career.clubs).map((id) => [id, effect(career, 'physio', 'recovery', id)]))
   const players = {}
   for (const [id, p] of Object.entries(career.players)) {
-    const recovery = ((p.clubId === career.clubId ? mine : normal) - Math.max(0, p.age - 27) * 1.2) * (days / 7)
+    const recovery = ((p.clubId === career.clubId ? mine : normal) - Math.max(0, p.age - 27) * 1.2) * physio[p.clubId] * (days / 7)
     players[id] = { ...p, stamina: Math.round(clamp(p.stamina + recovery, 0, 100)) }
   }
   return { ...career, players }
@@ -85,10 +82,29 @@ function settleHomeGame(career, mine) {
 
 function settleWeek(career) {
   let next = trainWeek(career)
-  next = rollInjuries(next, 'training', trainingRisk(career))
+  next = rollInjuries(next, 'training', trainingRisk(career), { spread: true })
   next = pay(next, career.clubId, 'sponsor', weeklySponsor(career.clubs[career.clubId]))
   next = pay(next, career.clubId, 'wages', -wageBill(squadOf(career, career.clubId)))
+  next = pay(next, career.clubId, 'staff', -staffBill(career))
+  next = staffReminder(youthWeek(next))
+  if ((CALENDAR[career.day].week + 1) % MARKET_REFRESH === 0) next = refreshStaffMarket(next)
   return weeklyOffers(next)
+}
+
+const WARN_EVERY = 3 // מחזורים
+const TIRED = 55 // כושר לפני משחק שממנו הפיזיותרפיסט מתריע. לבני 30 ומעלה מוקדם יותר.
+
+// התרעת עומס, אחרי ההתאוששות: מי יעלה למשחק הבא עייף מדי
+function loadWarning(career, day) {
+  const event = CALENDAR[day]
+  if (!staffOf(career).physio || event.type !== 'league' || event.week % WARN_EVERY !== WARN_EVERY - 1) return career
+  const tired = squadOf(career, career.clubId)
+    .filter((p) => !p.injury && p.stamina < TIRED + (p.age >= 30 ? 10 : 0))
+    .sort((a, b) => a.stamina - b.stamina)
+  if (!tired.length) return career
+  const names = tired.slice(0, 3).map((p) => `${p.name} (כושר ${p.stamina})`)
+  const more = tired.length > 3 ? ` ועוד ${tired.length - 3}` : ''
+  return notify(career, 'staff', `התרעת עומס מהפיזיותרפיסט: ${names.join(', ')}${more}. כדאי לתת מנוחה או להפחית אימונים.`)
 }
 
 // סוגר את המועד הנוכחי בלוח. אם למשתמש יש בו משחק, חובה להעביר את תוצאתו.
@@ -98,14 +114,17 @@ export function advanceDay(career, userResult) {
   if (Boolean(mine) !== Boolean(userResult)) return career
   const isWeekend = CALENDAR[career.day].type === 'league'
   const matches = playMatches(career, mine, userResult)
-  // קודם יורד שבוע לפצועים הקיימים, ורק אחר כך נפצעים חדשים
-  let next = isWeekend ? healWeek(matches.next) : matches.next
-  next = rollInjuries(next, 'match', (p) => (matches.played.has(p.id) ? MATCH_RISK : 0))
+  // במשחק חי הפציעות כבר קרו במים, ולכן מי ששיחק בו לא מוגרל שוב
+  const live = new Set(userResult?.hurt ? Object.keys(userResult.players) : [])
+  let next = aggravate(matches.next, matches.played)
+  next = contactInjuries(next, userResult?.hurt ?? [])
+  next = rollInjuries(next, 'match', (p) => (matches.played.has(p.id) && !live.has(p.id) ? MATCH_RISK : 0))
   next = settleHomeGame(next, mine)
   next = isWeekend ? settleWeek(next) : settleCups(next)
-  next = rest(next)
+  next = healDays(rest(next), career)
+  next = loadWarning(next, career.day)
   if (career.day === SEASON_DAYS - 1) next = closeSeason(next)
   // אם המועד הבא פותח חלון העברות, העסקאות הממתינות מתבצעות לפני המשחק
   next = executeTransfers({ ...next, day: career.day + 1 })
-  return { ...next, lineup: repairLineup(next.lineup, squadOf(next, next.clubId)) }
+  return { ...next, lineup: healthyLineup(next.lineup, squadOf(next, next.clubId)) }
 }

@@ -7,7 +7,12 @@ export const MIN_KEEPERS = 2
 export const MIN_FIELD = MATCH_SQUAD - MIN_KEEPERS
 export const MIN_FIT = 13 // כשירים בכל רגע, ולפחות שוער אחד מביניהם
 
+export const DOUBT_DAYS = 3 // בימים האחרונים לפני החזרה השחקן "בספק": המאמן יכול לשבץ אותו
+export const DOUBT_FORM = 0.9 // הביצועים של מי שמשחק בספק
+
 export const isFit = (p) => !p.injury
+export const isDoubtful = (p) => Boolean(p.injury) && p.injury.days <= DOUBT_DAYS
+export const canPlay = (p) => isFit(p) || isDoubtful(p)
 export const hasEnoughFit = (fit) => fit.length >= MIN_FIT && fit.some((p) => p.position === 'GK')
 
 export const squadOf = (career, clubId) => Object.values(career.players).filter((p) => p.clubId === clubId)

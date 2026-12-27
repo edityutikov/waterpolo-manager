@@ -117,6 +117,12 @@ function Overview({ career, report }) {
         {position && <p className="mt-1 text-center text-xs text-mist">שערים: ממוצע למשחק בליגה</p>}
       </Card>
 
+      {!isMine && insights.length === 0 && (
+        <>
+          <SectionTitle>תובנות המאמן</SectionTitle>
+          <p className="rounded-2xl border border-dashed border-line p-3 text-sm text-mist">אין אנליסט בצוות, ולכן הדוח בסיסי. אפשר לגייס אחד ב"קבוצה", בלשונית "צוות".</p>
+        </>
+      )}
       {insights.length > 0 && (
         <>
           <SectionTitle>תובנות המאמן</SectionTitle>
@@ -183,7 +189,7 @@ function ScoutRow({ player: p, club, slot, isKey, isScorer, selected, onClick })
             <ForeignTag player={p} club={club} />
             {isKey && <Tag tone="bg-buoy text-deep">מפתח</Tag>}
             {isScorer && <Tag tone="bg-kelp text-deep">מלך שערים</Tag>}
-            <InjuryTag injury={p.injury} />
+            <InjuryTag player={p} />
           </span>
           <span className="num block truncate text-xs text-mist">
             {POSITION_LABELS[slot ?? p.position]}, גיל {p.age}, <HandText hand={p.hand} />

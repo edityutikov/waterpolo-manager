@@ -9,25 +9,26 @@ import { generateRoster } from './players.js'
 import { createRng, hashSeed } from './rng.js'
 import { createSchedule } from './schedule.js'
 import { leagueClubIds, squadOf } from './squads.js'
+import { createAllStaff, refreshStaffMarket } from './staff.js'
 import { createYouth } from './youth.js'
 
-export const SAVE_VERSION = 4
+export const SAVE_VERSION = 5
 export const FIRST_YEAR = 2026
 
-// פתיחת עונה: לוח ליגות, הגרלות גביעים, דור נוער, יומן כספים ותקציבים חדשים. נדרש career.seeds.
+// פתיחת עונה: לוח ליגות, הגרלות גביעים, יומן כספים, תקציבים ומועמדים חדשים לצוות. נדרש career.seeds.
 export function openSeason(career) {
   const seed = hashSeed(career.seed, career.year)
   let next = {
     ...career,
     day: 0,
     fixtures: LEAGUES.flatMap((l) => createSchedule(l.id, leagueClubIds(career, l.id), seed)),
-    youth: createYouth(career),
     finance: { opening: career.clubs[career.clubId].budget, ledger: [], transferBudget: 0, wageCap: 0 },
   }
   next.fixtures = [...next.fixtures, ...openingCupFixtures(next)]
   const entrants = new Set(next.fixtures.filter((f) => f.comp === 'euro').flatMap((f) => [f.home, f.away]))
   for (const id of entrants) next = pay(next, id, 'prize', EURO_ENTRY, 'השתתפות בליגת האלופות')
   const budgets = seasonBudgets(next.clubs[next.clubId].budget, wageBill(squadOf(next, next.clubId)))
+  next = refreshStaffMarket(next)
   return { ...next, finance: { ...next.finance, ...budgets } }
 }
 
@@ -48,7 +49,7 @@ export function createCareer({ seed, managerName, clubId, customClub }) {
   const seeds = Object.fromEntries(
     LEAGUES.map((l) => [l.id, leagueClubIds({ clubs }, l.id).sort((a, b) => clubs[b].prestige - clubs[a].prestige || a.localeCompare(b))]),
   )
-  return openSeason({
+  const career = {
     version: SAVE_VERSION,
     seed,
     managerName,
@@ -64,5 +65,8 @@ export function createCareer({ seed, managerName, clubId, customClub }) {
     market: { listed: [], offers: [], talks: {}, pending: [] },
     inbox: [],
     history: [],
-  })
+    staff: createAllStaff(seed, clubs),
+    staffMarket: [],
+  }
+  return openSeason(createYouth(career))
 }

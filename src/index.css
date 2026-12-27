@@ -12,6 +12,7 @@
   --color-rope: #ff6b63;
   --color-aqua: #45cbe6;
   --color-kelp: #5be08f;
+  --color-doubt: #ff9f43;
   /* ל-Segoe UI במשקל 900 אין אותיות עבריות, והדפדפן נופל ל-serif */
   --font-weight-black: 700;
   --font-sans: 'Segoe UI', system-ui, -apple-system, 'Noto Sans Hebrew', Arial, sans-serif;

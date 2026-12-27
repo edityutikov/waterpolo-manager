@@ -73,7 +73,10 @@ export default function SubsPanel({ team, side, faces, onSub, onCancel, stopped 
                     {POSITION_LABELS[x.slot]}, {x.player.out ? 'סיים את המשחק' : 'מורחק'}
                   </span>
                 ) : (
-                  POSITION_LABELS[x.slot]
+                  <>
+                    {POSITION_LABELS[x.slot]}
+                    {x.player.doubt && <span className="text-doubt">, בספק</span>}
+                  </>
                 )
               }
             >
@@ -96,7 +99,7 @@ export default function SubsPanel({ team, side, faces, onSub, onCancel, stopped 
                 player={p}
                 face={faces[p.id]}
                 side={side}
-                note={POSITION_LABELS[p.position]}
+                note={p.doubt ? <span className="text-doubt">{POSITION_LABELS[p.position]}, בספק</span> : POSITION_LABELS[p.position]}
                 onClick={() => {
                   onSub(outId, p.id, mode)
                   setOutId(null)
@@ -104,6 +107,15 @@ export default function SubsPanel({ team, side, faces, onSub, onCancel, stopped 
               />
             ))}
         </ul>
+      )}
+      {!out && team.bench.some((p) => p.hurt) && (
+        <p className="mt-2 rounded-lg bg-raised/60 px-2 py-1.5 text-xs text-rope">
+          נפצע ולא יכול לחזור:{' '}
+          {team.bench
+            .filter((p) => p.hurt)
+            .map((p) => p.name)
+            .join(', ')}
+        </p>
       )}
     </>
   )

@@ -1,4 +1,4 @@
-// המרת קריירות אמיתיות מגרסאות 2 ו-3. הקבצים ב-fixtures נוצרו עם הקוד של הגרסאות עצמן, אחרי עונה ו-11 מועדים.
+// המרת קריירות אמיתיות מגרסאות 2, 3 ו-4. הקבצים ב-fixtures נוצרו עם הקוד של הגרסאות עצמן, אחרי עונה ו-11 מועדים.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -15,9 +15,9 @@ import { promoteBlock, promoteYouth } from '../src/world/youth.js'
 import { mine, playDay, playSeason, valid } from './helpers.js'
 
 const read = (v) => gunzipSync(readFileSync(new URL(`./fixtures/save-${v}.json.gz`, import.meta.url))).toString()
-const text = { v2: read('v2'), v3: read('v3') }
-const old = { v2: JSON.parse(text.v2).career, v3: JSON.parse(text.v3).career }
-const now = { v2: parseImport(text.v2), v3: parseImport(text.v3) }
+const text = { v2: read('v2'), v3: read('v3'), v4: read('v4') }
+const old = Object.fromEntries(Object.entries(text).map(([v, t]) => [v, JSON.parse(t).career]))
+const now = Object.fromEntries(Object.entries(text).map(([v, t]) => [v, parseImport(t)]))
 const KEY = 'waterpolo-manager:save:1'
 const memory = (entries = {}) => {
   const data = new Map(Object.entries(entries))
@@ -32,7 +32,7 @@ function finite(value, path = '') {
 for (const v of ['v2', 'v3']) {
   test(`${v}: ממשיכים מאותה נקודה, בלי לאבד דבר`, () => {
     const [a, b] = [old[v], now[v]]
-    assert.equal(b.version, 4)
+    assert.equal(b.version, 5)
     for (const key of ['seed', 'managerName', 'clubId', 'year', 'day', 'clubs', 'fixtures', 'seeds', 'history', 'tactics']) assert.deepEqual(b[key], a[key], key)
     assert.deepEqual(b.finance.ledger, a.finance.ledger)
     for (const key of ['listed', 'offers', 'talks']) assert.deepEqual(b.market[key], a.market[key])
@@ -42,8 +42,18 @@ for (const v of ['v2', 'v3']) {
     assert.equal(b.lineup.bench.length, 8)
     // כל שחקן נשאר, עם אותם נתונים חוץ מתכונות, גוף ופציעה
     for (const p of [...Object.values(a.players), ...a.youth.candidates]) {
-      const { attrs, hand, height, weight, injury, ...rest } = b.players[p.id] ?? b.youth.candidates.find((x) => x.id === p.id)
+      const kid = b.youth.u18.find((x) => x.id === p.id)
+      const { attrs, hand, height, weight, injury, ...rest } = b.players[p.id] ?? kid
       const { attrs: before, ...same } = p
+      if (kid) {
+        assert.deepEqual(rest.marks, [])
+        delete rest.marks
+        // מספר פנוי בשכבה, וסטטיסטיקה מהמחזורים שהושלמו בליגת הנוער
+        for (const key of ['number', 'season', 'ratings']) {
+          delete rest[key]
+          delete same[key]
+        }
+      }
       assert.deepEqual(rest, same)
       assert.equal(overallOf(attrs, p.position), p.overall)
       assert.deepEqual(Object.keys(attrs), attrsOf(p.position))
@@ -146,16 +156,57 @@ test('הגנת קיים: זרים מעל המכסה נשארים, ואי אפש�
   const abroad = mine(c).find((p) => isForeign(p, club) && p.position !== 'GK')
   assert.equal(sellBlock(c, abroad), null) // למכור זר תמיד אפשר
   // זר שהגיע בנוער של v2
-  const young = c.youth.candidates.find((p) => isForeign(p, club))
+  const young = c.youth.u18.find((p) => isForeign(p, club))
   assert.equal(promoteBlock(c), null)
   assert.match(promoteBlock(c, young), /מכסת הזרים/)
   assert.equal(promoteYouth(c, young.id), c)
-  const local = c.youth.candidates.find((p) => !isForeign(p, club))
+  const local = c.youth.u18.find((p) => !isForeign(p, club))
   assert.ok(promoteYouth(c, local.id).players[local.id])
 })
 
+test('v4: ימי פציעה, מועמדי הנוער ב-עד 18, צוות לפי יוקרה וליגת נוער עד המחזור הנוכחי', () => {
+  const [a, b] = [old.v4, now.v4]
+  assert.equal(b.version, 5)
+  for (const key of ['seed', 'managerName', 'clubId', 'year', 'day', 'clubs', 'fixtures', 'seeds', 'history', 'tactics', 'lineup', 'market', 'finance', 'training']) assert.deepEqual(b[key], a[key], key)
+  const types = { shoulder: 'shoulder', finger: 'sprain', strain: 'groin' }
+  assert.ok(Object.values(a.players).filter((p) => p.injury).length > 10)
+  for (const p of Object.values(a.players)) assert.deepEqual(b.players[p.id], { ...p, injury: p.injury && { type: types[p.injury.type], days: p.injury.weeks * 7 } })
+  for (const p of a.youth.candidates) {
+    const kid = b.youth.u18.find((x) => x.id === p.id)
+    assert.deepEqual([kid.name, kid.overall, kid.potential, kid.attrs, kid.height], [p.name, p.overall, p.potential, p.attrs, p.height])
+  }
+  assert.equal(b.youth.candidates, undefined)
+  const rounds = a.fixtures.filter((f) => f.comp === 'league' && f.day < a.day && (f.home === a.clubId || f.away === a.clubId)).length
+  for (const layer of ['u18', 'u16']) {
+    assert.ok(b.youth[layer].length >= 15 && b.youth[layer].length <= 22)
+    assert.equal(b.youth.tables[layer][a.clubId].played, rounds)
+  }
+  assert.deepEqual(Object.keys(b.staff).sort(), Object.keys(a.clubs).sort())
+  assert.ok(b.staffMarket.length >= 14)
+  assert.match(b.inbox.map((m) => m.text).join(), /מחלקת נוער מלאה/)
+  finite(b)
+  assert.deepEqual(parseImport(text.v4), b)
+  const source = structuredClone(a)
+  migrateCareer(source)
+  assert.deepEqual(source, a)
+})
+
+for (const v of ['v2', 'v3', 'v4']) {
+  test(`${v}: שלוש עונות אחרי ההמרה, בלי קריסה או NaN`, () => {
+    let c = now[v]
+    for (let y = 0; y < 3; y++) {
+      c = playSeason(c, (x) => finite(x))
+      valid(c)
+      c = startNextSeason(c)
+      finite(c)
+      valid(c)
+    }
+    assert.equal(c.year, old[v].year + 3)
+  })
+}
+
 test('הדפדפן: השמירה הישנה מוצגת, נפתחת, ומוחלפת רק בשמירה הבאה', () => {
-  for (const v of ['v2', 'v3']) {
+  for (const v of ['v2', 'v3', 'v4']) {
     const store = memory({ [KEY]: text[v] })
     const [card] = listSaves(store)
     assert.equal(card.converts, true)
@@ -201,6 +252,22 @@ test('קובץ ישן פגום: נדחה בהודעה ברורה, מסומן כ�
       assert.throws(() => loadCareer(1, store))
       assert.equal(store.getItem(KEY), raw)
     }
+  }
+  // נזקים שמיוחדים לגרסה 4
+  for (const fn of [
+    (c) => delete c.youth,
+    (c) => delete c.youth.candidates,
+    (c) => (c.youth.candidates = Array(5).fill(c.youth.candidates[0])),
+    (c) => (user(c).injury = { type: 'finger', weeks: 9 }),
+    (c) => (user(c).injury = { type: 'x', weeks: 1 }),
+    (c) => (user(c).injury = { type: 'finger', days: 7 }),
+    (c) => delete user(c).attrs,
+    (c) => delete c.clubs['hun-1'],
+    (c) => (c.day = 40),
+  ]) {
+    const c = structuredClone(old.v4)
+    fn(c)
+    assert.throws(() => parseImport(JSON.stringify({ career: c })), /אינו שמירה תקינה/, `v4 ${fn}`)
   }
   // הרכב חסר או שבור נבנה מחדש מהסגל
   const noLineup = { ...old.v2, lineup: undefined }

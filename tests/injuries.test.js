@@ -1,24 +1,26 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { EFFECTS } from '../src/data/staff.js'
 import { MAX_SESSIONS, MIN_SESSIONS, loadLevel, loadOf } from '../src/data/training.js'
 import { createUserMatch } from '../src/engine/createMatch.js'
 import { runHeadless } from '../src/engine/matchEngine.js'
 import { gameReducer } from '../src/state/gameReducer.js'
-import { healWeek, rollInjuries, weeksText } from '../src/world/injuries.js'
-import { autoLineup, isValidLineup, lineupIds, matchSquad, repairLineup, swapPlayers } from '../src/world/lineup.js'
+import { INJURIES, MATCH_RISK, MAX_DAYS, aggravate, daysText, healDays, returnRange, rollInjuries, weeksText } from '../src/world/injuries.js'
+import { restDays } from '../src/world/calendar.js'
+import { autoLineup, healthyLineup, isValidLineup, lineupIds, matchSquad, swapPlayers } from '../src/world/lineup.js'
 import { quickSim } from '../src/world/quickSim.js'
 import { createRng } from '../src/world/rng.js'
 import { startNextSeason } from '../src/world/seasonEnd.js'
-import { MIN_FIT, hasEnoughFit, isFit, squadOf } from '../src/world/squads.js'
+import { MIN_FIT, canPlay, hasEnoughFit, isDoubtful, isFit, squadOf } from '../src/world/squads.js'
 import { trainPlayer, trainWeek } from '../src/world/training.js'
 import { sellBlock } from '../src/world/transfers.js'
-import { make, mine, playDay, playSeason, valid } from './helpers.js'
+import { make, mine, playDay, playSeason, valid, withStaff } from './helpers.js'
 
-const hurt = (c, ids, weeks = 2) => {
+const hurt = (c, ids, days = 14) => {
   const players = { ...c.players }
-  for (const id of ids) players[id] = { ...players[id], injury: { type: 'finger', weeks } }
+  for (const id of ids) players[id] = { ...players[id], injury: { type: 'sprain', days } }
   const next = { ...c, players }
-  return { ...next, lineup: repairLineup(c.lineup, squadOf(next, c.clubId)) }
+  return { ...next, lineup: healthyLineup(c.lineup, squadOf(next, c.clubId)) }
 }
 const act = (career, action) => gameReducer({ slot: 1, career }, action).career
 
@@ -54,7 +56,7 @@ test('פציעות: גם בסיכון מרבי נשארים 13 כשירים וש
     const fit = squad.filter(isFit)
     total += squad.length - fit.length
     assert.ok(hasEnoughFit(fit), id)
-    assert.ok(squad.filter((p) => p.injury).every((p) => p.injury.weeks >= 1 && p.injury.weeks <= 3))
+    assert.ok(squad.filter((p) => p.injury).every((p) => p.injury.days >= 1 && p.injury.days <= MAX_DAYS))
   }
   assert.ok(total > 200, `${total}`)
   assert.ok(c.inbox.some((m) => m.kind === 'injury'))
@@ -84,26 +86,136 @@ test('פצוע יוצא מהטופס, לא ניתן לשיבוץ, והספסל �
   assert.ok(quickSim(squad, squadOf(now, 'isr-2'), 1).home >= 0)
 })
 
-test('החלמה: שבוע יורד בכל סוף שבוע, והמחלים חוזר רק למקום פנוי', () => {
+test('זמנים: ימים עד 10, ומעבר לזה שבועות', () => {
   assert.deepEqual([1, 2, 3].map(weeksText), ['שבוע', 'שבועיים', '3 שבועות'])
-  const c = make()
+  assert.deepEqual([1, 2, 7, 10, 14, 35].map(daysText), ['יום', 'יומיים', '7 ימים', '10 ימים', 'שבועיים', '5 שבועות'])
+})
+
+test('החלמה: הימים יורדים לפי לוח השנה, עוברים ל"בספק" ב-3 האחרונים, והמחלים חוזר רק למקום פנוי', () => {
+  const c = withStaff(make(), { doctor: 5 }) // כמעט בלי עיכובים
   const { CF } = c.lineup.starters
-  const now = hurt(c, [CF], 2)
-  const one = healWeek(now)
-  assert.equal(one.players[CF].injury.weeks, 1)
-  const done = healWeek(one)
+  const gap = restDays(0)
+  const now = hurt(c, [CF], gap + 2)
+  const doubt = healDays(now, now)
+  assert.equal(doubt.players[CF].injury.days, 2)
+  assert.ok(isDoubtful(doubt.players[CF]) && !isFit(doubt.players[CF]) && canPlay(doubt.players[CF]))
+  assert.match(doubt.inbox[0].text, /בספק/)
+  const later = { ...doubt, day: 1 }
+  const done = healDays(later, later)
   assert.equal(done.players[CF].injury, null)
   assert.match(done.inbox[0].text, /החלים/)
   // הספסל כבר מלא: ההרכב נשאר כמו שהוא
-  assert.deepEqual(repairLineup(done.lineup, mine(done)), done.lineup)
+  assert.deepEqual(healthyLineup(done.lineup, mine(done)), done.lineup)
   // ספסל קצר: המחלים ממלא את המקום
   const outside = mine(c).filter((p) => !lineupIds(c.lineup).includes(p.id)).map((p) => p.id)
   const short = hurt(c, [CF, ...outside], 1)
   assert.equal(short.lineup.bench.length, 7)
-  const healed = healWeek(short)
-  const lineup = repairLineup(short.lineup, mine(healed))
+  const lineup = healthyLineup(short.lineup, mine(healDays(short, short)))
   assert.equal(lineup.bench.length, 8)
   assert.deepEqual(lineup.starters, short.lineup.starters)
+})
+
+test('בספק: מחוץ לטופס עד שהמאמן משבץ, 10% פחות, וסיכון להחמרה לפי הרופא', () => {
+  const c = make()
+  const { CF } = c.lineup.starters
+  const now = hurt(c, [CF], 2)
+  valid(now)
+  assert.ok(!lineupIds(now.lineup).includes(CF))
+  const lineup = swapPlayers(now.lineup, now.lineup.starters.CF, CF, mine(now))
+  assert.equal(lineup.starters.CF, CF)
+  const picked = { ...now, lineup }
+  assert.ok(isValidLineup(lineup, mine(picked)))
+  valid(picked)
+  const m = createUserMatch(picked)
+  const healthy = createUserMatch(c)
+  const find = (x) => x.teams[x.userTeam].roster.find((p) => p.id === CF)
+  assert.ok(Math.abs(find(m).attrs.power / find(healthy).attrs.power - 0.9) < 0.01)
+  // אחרי המועד צריך לבחור שוב
+  assert.ok(!lineupIds(healthyLineup(lineup, mine(picked))).includes(CF))
+
+  const worse = (levels) => {
+    let count = 0
+    for (let seed = 0; seed < 300; seed++) {
+      const x = { ...withStaff(picked, levels), seed }
+      const next = aggravate(x, new Set([CF]))
+      if (next.players[CF].injury.days > 2) count++
+      assert.equal(aggravate(x, new Set()), x) // מי שנח לא מחמיר
+    }
+    return count / 300
+  }
+  const [none, best] = [worse({}), worse({ doctor: 5 })]
+  assert.ok(Math.abs(none - EFFECTS.doctor.aggravate[0]) < 0.08 && Math.abs(best - EFFECTS.doctor.aggravate[5]) < 0.06, `${none} ${best}`)
+})
+
+test('חומרה: כ-50% קלות, 40% בינוניות ו-10% קשות, במשכים שהוגדרו', () => {
+  const count = { light: 0, medium: 0, severe: 0 }
+  const range = { light: [3, 7], medium: [8, 21], severe: [28, 42] }
+  let total = 0
+  for (let seed = 1; seed <= 6; seed++) {
+    const c = make({ seed })
+    // בלי צוות ההחלמה ארוכה ב-25%
+    const bare = { ...c, staff: Object.fromEntries(Object.keys(c.clubs).map((id) => [id, {}])) }
+    for (const p of Object.values(rollInjuries(bare, 'x', () => 0.2).players)) {
+      if (!p.injury) continue
+      const { grade } = INJURIES[p.injury.type]
+      count[grade]++
+      total++
+      const factor = EFFECTS.doctor.healing[0] * EFFECTS.physio.healing[0]
+      assert.ok(p.injury.days >= Math.floor(range[grade][0] * factor) && p.injury.days <= Math.ceil(range[grade][1] * factor), `${grade} ${p.injury.days}`)
+    }
+  }
+  assert.ok(total > 600)
+  assert.ok(Math.abs(count.light / total - 0.5) < 0.07 && Math.abs(count.medium / total - 0.4) < 0.07 && Math.abs(count.severe / total - 0.1) < 0.05, JSON.stringify(count))
+})
+
+test('רופא ופיזיותרפיסט: פחות פציעות, החלמה קצרה יותר וצפי מדויק יותר', () => {
+  const run = (levels) => {
+    let count = 0
+    let days = 0
+    for (let seed = 1; seed <= 60; seed++) {
+      const c = withStaff(make(), levels)
+      const hurtNow = mine(rollInjuries({ ...c, seed }, 'x', () => 0.15)).filter((p) => p.injury)
+      count += hurtNow.length
+      days += hurtNow.reduce((s, p) => s + p.injury.days, 0)
+    }
+    return { count, mean: days / count }
+  }
+  const [none, physio, doctor] = [run({}), run({ physio: 5 }), run({ doctor: 5 })]
+  assert.ok(physio.count < none.count * 0.75, `${none.count} ${physio.count}`)
+  assert.ok(doctor.mean < none.mean * 0.75, `${none.mean} ${doctor.mean}`)
+  const p = { ...mine(make())[3], injury: { type: 'groin', days: 20 } }
+  const range = (levels) => returnRange(withStaff(make(), levels), p)
+  const width = (levels) => range(levels)[1] - range(levels)[0]
+  assert.deepEqual(range({ doctor: 5 }), [20, 20])
+  assert.ok(width({}) > width({ doctor: 2 }) && width({ doctor: 2 }) > 0)
+  for (const levels of [{}, { doctor: 1 }, { doctor: 3 }]) assert.ok(range(levels)[0] <= 20 && range(levels)[1] >= 20)
+})
+
+test('פציעת מגע במשחק חי: נדירה, מוציאה את השחקן, מחליף נכנס, והפציעה נשמרת', () => {
+  const start = make()
+  let found = null
+  let matches = 0
+  for (let seed = 1; seed <= 60 && !found; seed++) {
+    const m = createUserMatch({ ...start, seed })
+    while (m.phase !== 'finished') {
+      m.step()
+      if (m.phase === 'break') m.resume()
+    }
+    matches++
+    const result = m.result()
+    assert.ok(result.hurt.length <= 2)
+    if (result.hurt.some((id) => start.players[id].clubId === start.clubId)) found = { m, result }
+  }
+  assert.ok(found, `אין פציעה ב-${matches} משחקים`)
+  const id = found.result.hurt.find((x) => start.players[x].clubId === start.clubId)
+  const team = found.m.teams[found.m.userTeam]
+  const player = team.roster.find((p) => p.id === id)
+  assert.ok(player.hurt && found.m.agents.every((a) => a.p.id !== id))
+  assert.ok(found.m.events.some((e) => ['hurtDuel', 'hurtBlock'].includes(e.type) && e.text.includes(player.name.split(' ').at(-1))))
+  const next = gameReducer({ slot: 1, career: start }, { type: 'FINISH_DAY', day: 0, result: found.result }).career
+  assert.ok(next.inbox.some((x) => x.kind === 'injury' && x.text.includes(player.name)))
+  assert.ok(!next.players[id].injury || INJURIES[next.players[id].injury.type].contact)
+  valid(next)
 })
 
 test('מכירה נחסמת כשהיא תשאיר פחות מ-13 כשירים או בלי שוער כשיר', () => {
@@ -112,6 +224,18 @@ test('מכירה נחסמת כשהיא תשאיר פחות מ-13 כשירים א
   const now = hurt(c, field.slice(0, 4).map((p) => p.id))
   assert.match(sellBlock(now, now.players[field[6].id]), /13 כשירים/)
   assert.equal(sellBlock(now, now.players[field[0].id]), null) // פצוע אפשר למכור
+})
+
+test('שכיחות: 4-7 פציעות לקבוצה בעונה בעומס רגיל, והרבה יותר בעומס קיצוני', () => {
+  // שיעור צפוי מכל הסיכונים של עונה: 18 שבועות אימונים וכ-26 משחקים עם 13 משתתפים
+  const perSeason = (sessions) => 18 * 17 * loadOf(sessions).risk + 26 * 13 * MATCH_RISK
+  for (const sessions of [5, 6]) assert.ok(perSeason(sessions) >= 4 && perSeason(sessions) <= 7, `${perSeason(sessions)}`)
+  assert.ok(perSeason(10) > perSeason(6) * 2)
+  // ובפועל, לפי ההודעות: המשתמש מקבל הודעה על כל פציעה
+  let count = 0
+  const seasons = [1, 2, 3, 4, 5, 6, 7, 8]
+  for (const seed of seasons) playSeason(withStaff(make({ seed }), { physio: 1 }), (c) => (count += c.inbox.filter((m) => m.day === c.day - 1 && / נפצע: /.test(m.text)).length))
+  assert.ok(count / seasons.length >= 3.5 && count / seasons.length <= 7.5, `${count / seasons.length}`)
 })
 
 test('עונה בעומס קיצוני: השמירה תקינה בכל מועד, יש יותר פציעות, והפגרה מרפאת', () => {

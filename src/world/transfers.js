@@ -4,6 +4,7 @@ import { notify } from './inbox.js'
 import { repairLineup } from './lineup.js'
 import { createProspect, freeNumber, levelOf } from './players.js'
 import { createRng, hashSeed } from './rng.js'
+import { effect } from './staff.js'
 import { MIN_FIELD, MIN_FIT, MIN_KEEPERS, SQUAD_MAX, SQUAD_SIZE, foreignCap, foreignCount, futureSquadOf, futureSquads, hasEnoughFit, isFit, isForeign, squadOf } from './squads.js'
 
 export const MAX_ATTEMPTS = 3
@@ -32,6 +33,15 @@ export function askingPrice(career, player) {
     (1 + Math.max(0, seller.prestige - buyer.prestige) / 170) *
     (seller.leagueId === buyer.leagueId ? 1.1 : 1)
   return round500(player.value * factor * mood)
+}
+
+// טווח הדרישה הצפויה לפי האנליסט. תמיד כולל את הדרישה האמיתית, ומצטמצם עם הרמה. null = אין אנליסט.
+export function askingEstimate(career, player) {
+  const error = effect(career, 'analyst', 'price', career.clubId)
+  if (error === null) return null
+  const ask = askingPrice(career, player)
+  const center = ask * (1 + createRng(hashSeed(career.seed, career.year, 'estimate', player.id)).range(-1, 1) * error)
+  return [Math.min(ask, round500(center - ask * error)), Math.max(ask, round500(center + ask * error))]
 }
 
 // שחקן חזק בהרבה מרמת הקבוצה לא יבוא. בסוף הקריירה מתפשרים קצת יותר.

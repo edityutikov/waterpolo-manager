@@ -1,59 +1,271 @@
-import { SLOTS } from '../data/positions.js'
+import { WEIGHTS, attrsOf } from '../data/positions.js'
+import { CALENDAR, SEASON_DAYS } from './calendar.js'
 import { notify } from './inbox.js'
-import { createPlayer, freeNumber, levelOf } from './players.js'
-import { createRng, hashSeed } from './rng.js'
+import { repairLineup } from './lineup.js'
+import { FIELD_TEMPLATE, createPlayer, emptySeason, freeNumber, levelOf, priceOf, withAttrs } from './players.js'
+import { clamp, createRng, hashSeed } from './rng.js'
 import { SQUAD_MAX, foreignCap, foreignCount, futureSquadOf, isForeign, squadOf } from './squads.js'
+import { effect, potentialError, staffOf } from './staff.js'
+import { playYouthRound, youthPosition } from './youthLeague.js'
 
-export const YOUTH_CANDIDATES = 4
-export const YOUTH_PROMOTIONS = 2
+// מחלקת הנוער נשמרת רק למועדון של המשתמש:
+// career.youth = { u18: [שחקנים], u16: [שחקנים], watch: { id: הדירוג בעדכון האחרון }, tables: { u18, u16 } }
+// שחקן נוער הוא שחקן רגיל, עם marks: הדירוג המדויק ב-4 המחזורים האחרונים.
 
-// דור חדש בתחילת כל עונה. המועמדים נשמרים בנפרד מהסגל עד שמעלים אותם.
-export function createYouth(career) {
+export const LAYERS = ['u18', 'u16']
+export const LAYER_NAMES = { u18: 'עד 18', u16: 'עד 16' }
+export const LAYER_MIN = 15
+export const LAYER_MAX = 22
+export const LAYER_KEEPERS = [2, 3]
+const TARGET = 19
+const MIN_INTAKE = 5
+export const PROMOTE_AGE = 16
+const GRADUATE_AGE = 18 // בסוף העונה הוא מגיע ל-19 וחייב לעלות או לעזוב
+const REPORT_EVERY = 4 // מחזורים
+const WATCH_STEP = 2 // כמה נקודות דירוג שוות עדכון על שחקן במעקב
+
+// כמה נקודות חסרות לפוטנציאל בכל גיל, והחלק מהן שנסגר בשבוע
+const GAP = { 14: 27, 15: 23, 16: 19, 17: 15, 18: 11 }
+const PACE = 0.0115
+
+const isKeeper = (p) => p.position === 'GK'
+const byOverall = (a, b) => b.overall - a.overall || a.id.localeCompare(b.id)
+const isOver = (career) => career.day >= SEASON_DAYS
+export const youthPlayers = (career) => LAYERS.flatMap((layer) => career.youth[layer])
+export const layerOf = (career, id) => LAYERS.find((layer) => career.youth[layer].some((p) => p.id === id))
+
+export const exactOverall = (p) => attrsOf(p.position).reduce((s, key) => s + p.attrs[key] * WEIGHTS[p.position][key], 0)
+
+// ---------- יצירה ----------
+
+// מפעל שחקנים מקומיים לריצה אחת. nextId מתקדם בתוכו.
+function factory(career, rng) {
   const club = career.clubs[career.clubId]
-  const rng = createRng(hashSeed(career.seed, career.year, 'youth'))
-  const used = new Set(squadOf(career, club.id).map((p) => p.name))
-  const positions = [...SLOTS]
-  const candidates = Array.from({ length: YOUTH_CANDIDATES }, (_, i) => {
-    const position = positions.splice(rng.int(0, positions.length - 1), 1)[0]
-    return createPlayer(rng, {
-      id: `y${career.year}-${i}`,
-      club,
-      position,
-      number: 1,
-      age: rng.int(16, 18),
-      base: levelOf(club.prestige) - 11 + rng.gauss() * 3,
-      growth: rng.range(8, 24),
-      used,
-      local: true,
-    })
-  })
-  return { candidates, promoted: 0 }
+  const intake = effect(career, 'youth', 'intake')
+  const used = new Set([...squadOf(career, club.id), ...(career.youth?.u18 ?? []), ...(career.youth?.u16 ?? [])].map((p) => p.name))
+  const maker = {
+    nextId: career.nextId,
+    make(position, age, squad) {
+      const gap = Math.max(4, GAP[age] + rng.gauss() * 2.5)
+      const potential = levelOf(club.prestige) - 6 + intake + rng.gauss() * 6
+      const p = createPlayer(rng, { id: `y${maker.nextId++}`, club, position, number: freeNumber(squad, position), age, base: potential - gap, growth: gap, used, local: true })
+      return { ...p, marks: [] }
+    },
+  }
+  return maker
 }
 
-// null = אפשר להעלות. עם player נבדקת גם מכסת הזרים: בקריירה שהומרה מגרסה 2 יכול להיות זר בנוער.
+// העמדה שהכי חסרה בשכבה
+function neededPosition(squad, rng) {
+  const keepers = squad.filter(isKeeper).length
+  if (keepers < LAYER_KEEPERS[0] || (keepers < LAYER_KEEPERS[1] && rng.chance(0.06))) return 'GK'
+  const gap = (position) => FIELD_TEMPLATE.filter((x) => x === position).length - squad.filter((p) => p.position === position).length
+  return [...new Set(FIELD_TEMPLATE)].sort((a, b) => gap(b) - gap(a))[0]
+}
+
+const AGES = { u18: [16, 18], u16: [14, 16] }
+const emptyTables = () => ({ u18: {}, u16: {} })
+
+// שתי שכבות מלאות. keep = שחקנים שכבר יש ב-עד 18 (המועמדים משמירה ישנה).
+export function createYouth(career, keep = []) {
+  const rng = createRng(hashSeed(career.seed, career.year, 'youth'))
+  const maker = factory({ ...career, youth: { u18: keep, u16: [] } }, rng)
+  const youth = { u18: [...keep], u16: [], watch: {}, tables: emptyTables() }
+  for (const layer of LAYERS) {
+    const squad = youth[layer]
+    squad.forEach((p, i) => (squad[i] = { ...p, number: freeNumber(squad.slice(0, i), p.position), marks: [] }))
+    while (squad.length < TARGET) squad.push(maker.make(neededPosition(squad, rng), rng.int(...AGES[layer]), squad))
+  }
+  return { ...career, youth, nextId: maker.nextId }
+}
+
+// ---------- שמירה על 15-22 שחקנים ו-2-3 שוערים בכל שכבה ----------
+
+const joinLayer = (squad, p) => squad.push({ ...p, number: freeNumber(squad, p.position) })
+const remove = (squad, p) => squad.splice(squad.indexOf(p), 1)[0]
+
+function trimLayer(squad) {
+  const gone = []
+  const weakest = (list) => [...list].sort(byOverall).at(-1)
+  while (squad.filter(isKeeper).length > LAYER_KEEPERS[1]) gone.push(remove(squad, weakest(squad.filter(isKeeper))))
+  while (squad.length > LAYER_MAX) gone.push(remove(squad, weakest(squad.filter((p) => !isKeeper(p)))))
+  return gone
+}
+
+// מקום שהתפנה ב-עד 18 מתמלא בטוב ביותר מ-עד 16, ומקום ב-עד 16 בשחקן מקומי חדש
+function fillLayers(youth, maker, rng) {
+  const short = (squad) => squad.length < LAYER_MIN || squad.filter(isKeeper).length < LAYER_KEEPERS[0]
+  const needsKeeper = (squad) => squad.filter(isKeeper).length < LAYER_KEEPERS[0]
+  while (short(youth.u18)) {
+    const keeper = needsKeeper(youth.u18)
+    const best = youth.u16.filter((p) => isKeeper(p) === keeper && p.age >= 15).sort(byOverall)[0]
+    joinLayer(youth.u18, best ? remove(youth.u16, best) : maker.make(neededPosition(youth.u18, rng), rng.int(16, 17), youth.u18))
+  }
+  while (short(youth.u16)) youth.u16.push(maker.make(neededPosition(youth.u16, rng), rng.int(14, 15), youth.u16))
+  for (const layer of LAYERS) trimLayer(youth[layer])
+}
+
+const cleanWatch = (youth) => {
+  const ids = new Set([...youth.u18, ...youth.u16].map((p) => p.id))
+  return { ...youth, watch: Object.fromEntries(Object.entries(youth.watch).filter(([id]) => ids.has(id))) }
+}
+
+// ---------- פוטנציאל ומגמה ----------
+
+// 1-5 כוכבים ביחס לרמת המועדון. הסטייה קבועה לכל שחקן, וקטנה ככל שהצוות טוב יותר.
+export function starsOf(career, p) {
+  const lean = createRng(hashSeed('stars', career.seed, p.id)).range(-1, 1)
+  const gap = p.potential + lean * potentialError(career) - levelOf(career.clubs[career.clubId].prestige)
+  return gap >= 8 ? 5 : gap >= 3 ? 4 : gap >= -3 ? 3 : gap >= -9 ? 2 : 1
+}
+export const starsAccuracy = (career) => {
+  const error = potentialError(career)
+  return error >= 7 ? 'נמוך' : error >= 3 ? 'בינוני' : 'גבוה'
+}
+
+export const seasonGain = (p) => p.overall - p.startOverall
+// up / flat / down לפי 4 המחזורים האחרונים
+export function trendOf(p) {
+  if (!p.marks?.length) return 'flat'
+  const change = exactOverall(p) - p.marks[0]
+  return change >= 0.5 ? 'up' : change <= -0.1 ? 'down' : 'flat'
+}
+
+// ---------- שבוע בנוער ----------
+
+function develop(p, progress, rng) {
+  const now = exactOverall(p)
+  const change = Math.max(0, p.potential - now) * PACE * progress * rng.range(-0.4, 2.4)
+  const attrs = Object.fromEntries(attrsOf(p.position).map((key) => [key, p.attrs[key] + change * rng.range(0.4, 1.6)]))
+  return { ...withAttrs(p, attrs), marks: [...p.marks, Math.round(now * 100) / 100].slice(-4) }
+}
+
+const gainText = (p) => `${seasonGain(p) > 0 ? '+' : ''}${seasonGain(p)}`
+
+function youthReport(career) {
+  const coach = staffOf(career).youth
+  if (!coach || CALENDAR[career.day].week % REPORT_EVERY !== REPORT_EVERY - 1) return career
+  const all = youthPlayers(career)
+  const rank = (a, b) => seasonGain(b) - seasonGain(a) || byOverall(a, b)
+  const watched = all.filter((p) => career.youth.watch[p.id] !== undefined).sort(rank).slice(0, 2)
+  const top = all.filter((p) => !watched.includes(p)).sort(rank)[0]
+  const line = (p) => `${p.name} \u2066${gainText(p)}\u2069 (${p.overall})`
+  const places = LAYERS.map((layer) => `${LAYER_NAMES[layer]} במקום ${youthPosition(career, layer)}`).join(', ')
+  const text = `דוח נוער: ${places}. ${watched.length ? `במעקב: ${watched.map(line).join(', ')}. ` : ''}בולט בהתקדמות: ${line(top)}.`
+  return notify(career, 'youth', text.slice(0, 199))
+}
+
+export function youthWeek(career) {
+  let next = playYouthRound(career, career.day)
+  const rng = createRng(hashSeed(career.seed, career.year, career.day, 'youthWeek'))
+  const progress = effect(career, 'youth', 'progress')
+  const youth = { ...next.youth, watch: { ...next.youth.watch } }
+  for (const layer of LAYERS) youth[layer] = youth[layer].map((p) => develop(p, progress, rng))
+  next = { ...next, youth }
+  for (const p of youthPlayers(next)) {
+    if (youth.watch[p.id] === undefined || p.overall < youth.watch[p.id] + WATCH_STEP) continue
+    youth.watch[p.id] = p.overall
+    next = notify(next, 'youth', `במעקב: ${p.name} (${LAYER_NAMES[layerOf(next, p.id)]}) התקדם לדירוג ${p.overall}, \u2066${gainText(p)}\u2069 מתחילת העונה.`)
+  }
+  return youthReport(next)
+}
+
+export function toggleWatch(career, id) {
+  const p = youthPlayers(career).find((x) => x.id === id)
+  if (!p) return career
+  const watch = { ...career.youth.watch }
+  if (watch[id] === undefined) watch[id] = p.overall
+  else delete watch[id]
+  return { ...career, youth: { ...career.youth, watch } }
+}
+
+// ---------- קידום ושחרור ----------
+
+// null = אפשר לקדם. עם player נבדקים גם הגיל ומכסת הזרים: בקריירה שהומרה מגרסה 2 יכול להיות זר בנוער.
 export function promoteBlock(career, player) {
-  if (career.youth.promoted >= YOUTH_PROMOTIONS) return `כבר העלית ${YOUTH_PROMOTIONS} שחקנים העונה`
   const size = Math.max(squadOf(career, career.clubId).length, futureSquadOf(career, career.clubId).length)
   if (size >= SQUAD_MAX) return `הסגל מלא (${SQUAD_MAX} שחקנים, כולל העברות ממתינות)`
+  if (!player) return null
+  if (player.age < PROMOTE_AGE) return `אפשר לקדם רק מגיל ${PROMOTE_AGE}`
   const club = career.clubs[career.clubId]
-  if (player && isForeign(player, club) && foreignCount(futureSquadOf(career, club.id), club) >= foreignCap(club)) return `מכסת הזרים מלאה (${foreignCap(club)})`
+  if (isForeign(player, club) && foreignCount(futureSquadOf(career, club.id), club) >= foreignCap(club)) return `מכסת הזרים מלאה (${foreignCap(club)})`
   return null
 }
 
-export function promoteYouth(career, playerId) {
-  const player = career.youth.candidates.find((p) => p.id === playerId)
+// שחקן נוער הופך לבוגר: בלי נתוני המעקב, עם מספר כובע פנוי ומחיר לפי הדירוג הנוכחי
+export function toSenior(player, squad) {
+  const p = { ...player, number: freeNumber(squad, player.position), ...priceOf(player), season: emptySeason(), ratings: [] }
+  delete p.marks
+  return p
+}
+
+export function promoteYouth(career, id) {
+  const player = youthPlayers(career).find((p) => p.id === id)
   if (!player || promoteBlock(career, player)) return career
-  const number = freeNumber(squadOf(career, career.clubId), player.position)
+  const youth = { ...career.youth, u18: career.youth.u18.filter((p) => p !== player), u16: career.youth.u16.filter((p) => p !== player) }
+  const rng = createRng(hashSeed(career.seed, career.year, 'promote', id))
+  const maker = factory(career, rng)
+  if (!isOver(career)) fillLayers(youth, maker, rng) // אחרי סוף העונה השכבות מתמלאות במעבר
+  const squad = squadOf(career, career.clubId)
+  const senior = toSenior(player, squad)
+  // בספסל שהתקצר בגלל פצועים הוא נכנס מיד לטופס
+  const lineup = repairLineup(career.lineup, [...squad, senior])
   return notify(
-    {
-      ...career,
-      players: { ...career.players, [player.id]: { ...player, number } },
-      youth: {
-        candidates: career.youth.candidates.filter((p) => p !== player),
-        promoted: career.youth.promoted + 1,
-      },
-    },
+    { ...career, players: { ...career.players, [id]: senior }, lineup, youth: cleanWatch(youth), nextId: maker.nextId },
     'youth',
-    `${player.name} עלה מהנוער לסגל הבוגרים.`,
+    `${player.name}, בן ${player.age}, עלה מהנוער לסגל הבוגרים.`,
   )
 }
+
+// מי שמגיע ל-19 ומחכה להחלטת המאמן בסוף העונה
+export const graduates = (career) => (isOver(career) ? career.youth.u18.filter((p) => p.age >= GRADUATE_AGE).sort(byOverall) : [])
+
+export function releaseGraduates(career, ids) {
+  const gone = graduates(career).filter((p) => ids.includes(p.id))
+  if (!gone.length) return career
+  const youth = cleanWatch({ ...career.youth, u18: career.youth.u18.filter((p) => !gone.includes(p)) })
+  const text = gone.length === 1 ? `${gone[0].name} שוחרר ממחלקת הנוער.` : `שוחררו ממחלקת הנוער: ${gone.map((p) => p.name).join(', ')}.`
+  return notify({ ...career, youth }, 'youth', text.slice(0, 199))
+}
+
+// ---------- מעבר עונה ----------
+
+const ageYouth = (p) => ({ ...p, age: p.age + 1, startOverall: p.overall, ...priceOf({ ...p, age: p.age + 1 }), season: emptySeason(), ratings: [], marks: [] })
+
+// גיל 17 עולה תמיד, הטובים מבני 16 משלימים את השכבה, ושכבה חדשה של בני 14-15 נכנסת.
+// recruit = הטוב ביותר בעמדה, להשלמת סגל בוגרים שהתרוקן. נקרא לפני finish.
+export function rollYouth(career, rng) {
+  const maker = factory(career, rng)
+  const leavers = career.youth.u18.filter((p) => p.age >= GRADUATE_AGE).map(ageYouth)
+  const youth = { ...career.youth, tables: emptyTables(), u18: career.youth.u18.filter((p) => p.age < GRADUATE_AGE).map(ageYouth), u16: career.youth.u16.map(ageYouth) }
+  const moveUp = (p) => joinLayer(youth.u18, remove(youth.u16, p))
+  for (const p of youth.u16.filter((x) => x.age >= 17)) moveUp(p)
+  for (const p of youth.u16.filter((x) => x.age === 16).sort(byOverall)) {
+    if (youth.u18.length < TARGET && (!isKeeper(p) || youth.u18.filter(isKeeper).length < LAYER_KEEPERS[1])) moveUp(p)
+  }
+  return {
+    recruit(position) {
+      const best = [...leavers, ...youth.u18].filter((p) => p.position === position).sort(byOverall)[0]
+      if (!best) return null
+      const list = leavers.includes(best) ? leavers : youth.u18
+      return remove(list, best)
+    },
+    // firstId: המזהים שניתנו בינתיים לשחקנים אחרים
+    finish(firstId) {
+      maker.nextId = firstId
+      const fresh = []
+      trimLayer(youth.u18)
+      while (youth.u16.length > LAYER_MAX - MIN_INTAKE) remove(youth.u16, [...youth.u16].filter((p) => !isKeeper(p)).sort(byOverall).at(-1))
+      for (let n = Math.max(MIN_INTAKE, TARGET - youth.u16.length); n > 0; n--) {
+        const p = maker.make(neededPosition(youth.u16, rng), rng.chance(0.6) ? 14 : 15, youth.u16)
+        fresh.push(p)
+        youth.u16.push(p)
+      }
+      fillLayers(youth, maker, rng)
+      return { youth: cleanWatch(youth), nextId: maker.nextId, fresh: fresh.sort((a, b) => b.potential - a.potential) }
+    },
+  }
+}
+
+// השפעת מאמן הנוער של קבוצת מחשב על הצעירים שמצטרפים אליה בכל עונה
+export const intakeBonus = (career, clubId) => clamp(effect(career, 'youth', 'intake', clubId) * 0.5, -2, 2.5)

@@ -2,7 +2,9 @@ import { matchSeed } from '../world/advanceDay.js'
 import { isKnockout } from '../world/cups.js'
 import { autoLineup, matchSquad } from '../world/lineup.js'
 import { createRng } from '../world/rng.js'
+import { hurtableIds } from '../world/injuries.js'
 import { squadOf, userFixture } from '../world/squads.js'
+import { effect } from '../world/staff.js'
 import { pickBaseTactics } from './coachAI.js'
 import { MatchEngine } from './matchEngine.js'
 
@@ -20,6 +22,9 @@ export function createUserMatch(career) {
       players,
       lineup,
       tactics: mine ? career.tactics : pickBaseTactics(players, createRng(seed ^ 0x1234)),
+      composure: effect(career, 'assistant', 'composure', clubId),
+      drain: effect(career, 'fitness', 'drain', clubId),
+      hurtable: hurtableIds(career, clubId),
       ...(mine && { powerplay: career.training.powerplay, mandown: career.training.mandown, cohesion: career.training.cohesion }),
     }
   }

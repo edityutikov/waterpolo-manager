@@ -6,7 +6,8 @@ import { autoLineup, swapPlayers } from '../world/lineup.js'
 import { startNextSeason } from '../world/seasonEnd.js'
 import { squadOf } from '../world/squads.js'
 import { answerOffer, makeOffer, toggleListed } from '../world/transfers.js'
-import { promoteYouth } from '../world/youth.js'
+import { extendStaff, fireStaff, hireStaff } from '../world/staff.js'
+import { graduates, promoteYouth, releaseGraduates, toggleWatch } from '../world/youth.js'
 
 export const initialState = { slot: null, career: null }
 
@@ -28,7 +29,8 @@ function careerReducer(career, action) {
       // day מונע סגירה כפולה של אותו מועד. result חסר כשאין למשתמש משחק.
       return action.day === career.day ? advanceDay(career, action.result) : career
     case 'NEXT_SEASON':
-      return action.year === career.year ? startNextSeason(career) : career
+      // קודם צריך להחליט על כל מי שמסיים את הנוער
+      return action.year === career.year && !graduates(career).length ? startNextSeason(career) : career
     case 'SET_WAGE_CAP':
       return setWageCap(career, action.wageCap)
     case 'MAKE_OFFER':
@@ -39,6 +41,16 @@ function careerReducer(career, action) {
       return answerOffer(career, action.offerId, action.accept)
     case 'PROMOTE_YOUTH':
       return promoteYouth(career, action.playerId)
+    case 'RELEASE_YOUTH':
+      return releaseGraduates(career, action.playerIds)
+    case 'TOGGLE_WATCH':
+      return toggleWatch(career, action.playerId)
+    case 'HIRE_STAFF':
+      return hireStaff(career, action.personId)
+    case 'FIRE_STAFF':
+      return fireStaff(career, action.role)
+    case 'EXTEND_STAFF':
+      return extendStaff(career, action.role)
     default:
       return career
   }

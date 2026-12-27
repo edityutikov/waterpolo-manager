@@ -167,7 +167,7 @@ test('קבוצת מחשב לא קונה זר מעבר למכסה שלה', () => 
 test('העלאת נוער מיידית גם כשהחלון סגור', () => {
   const c = richAt(CLOSED)
   assert.equal(promoteBlock(c), null)
-  const next = promoteYouth(c, c.youth.candidates[0].id)
+  const next = promoteYouth(c, c.youth.u18[0].id)
   assert.equal(mine(next).length, 18)
   valid(next)
 })
@@ -246,7 +246,7 @@ function randomDay(c, rng) {
   const own = mine(next)
   if (own.length && rng.chance(0.5)) next = toggleListed(next, rng.pick(own).id)
   for (const offer of next.market.offers) if (rng.chance(0.6)) next = answerOffer(next, offer.id, true)
-  if (rng.chance(0.1)) next = promoteYouth(next, rng.pick(next.youth.candidates)?.id)
+  if (rng.chance(0.1)) next = promoteYouth(next, rng.pick(next.youth.u18)?.id)
   if (rng.chance(0.3)) {
     const { min, max } = wageCapRange(next)
     next = setWageCap(next, min + rng.int(0, (max - min) / 10) * 10)

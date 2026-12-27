@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { SCREENS, clearPlace, deleteCareer, resumeLast, saveCareer, savePlace } from '../src/state/saves.js'
+import { SCREENS, TEAM_VIEWS, clearPlace, deleteCareer, resumeLast, saveCareer, savePlace } from '../src/state/saves.js'
 import { make } from './helpers.js'
 
 const memory = () => {
@@ -20,6 +20,19 @@ test('מיקום שמור: כל מסך נפתח מחדש באותה קריירה
   }
   savePlace({ slot: 2, tab: 'competitions', reportId: 'ita-1' }, s)
   assert.deepEqual([resumeLast(s).tab, resumeLast(s).reportId], ['competitions', 'ita-1'])
+})
+
+test('מיקום שמור: תת-הלשונית ב"קבוצה" נזכרת, ומיקום ישן של "סגל" נפתח ב"בוגרים"', () => {
+  const s = memory()
+  saveCareer(1, career, s)
+  for (const view of TEAM_VIEWS) {
+    savePlace({ slot: 1, tab: 'team', view }, s)
+    assert.deepEqual([resumeLast(s).tab, resumeLast(s).view], ['team', view])
+  }
+  s.setItem('wpm-last', JSON.stringify({ slot: 1, tab: 'squad', reportId: null }))
+  assert.deepEqual([resumeLast(s).tab, resumeLast(s).view], ['team', 'seniors'])
+  savePlace({ slot: 1, tab: 'team', view: 'toString' }, s)
+  assert.equal(resumeLast(s).view, 'seniors')
 })
 
 test('מיקום שמור: יציאה יזומה מנקה אותו, והקריירה נשארת', () => {
@@ -44,7 +57,7 @@ test('מיקום שמור: מידע חסר או פגום מחזיר למסך ה�
     assert.equal(resumeLast(s), null, bad)
   }
   savePlace({ slot: 1, tab: 'home' }, s)
-  s.setItem([...s.map.keys()].find((k) => k.includes('save')), '{"career":{"version":4}}')
+  s.setItem([...s.map.keys()].find((k) => k.includes('save')), '{"career":{"version":5}}')
   assert.equal(resumeLast(s), null)
   deleteCareer(1, s)
   assert.equal(resumeLast(s), null)

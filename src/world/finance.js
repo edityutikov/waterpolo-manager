@@ -1,3 +1,4 @@
+import { typicalStaffCost } from '../data/staff.js'
 import { LEAGUE_WEEKS } from './calendar.js'
 import { levelOf } from './players.js'
 import { SQUAD_SIZE, futureSquadOf } from './squads.js'
@@ -9,7 +10,8 @@ export const wageBill = (squad) => squad.reduce((s, p) => s + p.salary, 0)
 // סך השכר השבועי הצפוי למועדון ביוקרה נתונה. ממנו נגזרות ההכנסות והמענקים.
 const typicalWages = (prestige) => SQUAD_SIZE * 450 * Math.pow(levelOf(prestige) / 50, 4)
 
-export const weeklySponsor = (club) => round100(typicalWages(club.prestige) * 0.78)
+// חסות: חלק מהשכר הצפוי, ועלות של צוות מקצועי טיפוסי ליוקרת המועדון
+export const weeklySponsor = (club) => round100(typicalWages(club.prestige) * 0.78 + typicalStaffCost(club.prestige))
 
 const TICKET = 10
 // קהל במשחק בית: גודל המועדון, משיכה של היריבה, וחשיבות המשחק

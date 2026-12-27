@@ -102,13 +102,13 @@ Each league has 8 teams (64 clubs total), playing a double round-robin (14 match
 
 \- Dashboard (בית): Next opponent preview, league position, club finances, inbox news/messages.
 
-\- Squad \& Tactics (סגל וטקטיקה): 7 starters + 6 bench visual pool layout, player cards with stats, condition, and form.
+\- Team (קבוצה): three sub-tabs. Seniors (בוגרים): starters and bench on a visual pool layout, tactics, player cards with stats, condition, and form. Youth (נוער) and Staff (צוות): section 14.
 
 \- Competitions (ליגות וטבלאות): Switch between all 8 leagues to view standings, fixtures, results, and top scorers.
 
 \- Training (אימונים): Weekly team focus (זריקות, שחייה, כושר וכוח, התקפה, הגנה, אחד יותר, אחד פחות, טקטיקה) improving player attributes over the season.
 
-\- Transfers \& Youth (העברות ונוער): Search/filter players across all 8 leagues, submit transfer offers, sell players, and promote youth players once a season.
+\- Transfers (העברות): Search/filter players across all 8 leagues, submit transfer offers, and sell players.
 
 
 
@@ -372,7 +372,7 @@ With fewer than 2 insights, lines comparing attack, defense and goalkeeper with 
 - **Training:** `fitness` becomes `swimming`, the other focuses are the same. 6 sessions, 5 on 6 drill at 50, no injuries.
 - An inbox message tells who joined the squad and whether the club is above the foreign cap.
 - `tests/fixtures/save-v2.json.gz` and `save-v3.json.gz` were created by the code of those versions (commits `135d9ba` and `da36497`), after one season and 11 dates.
-- When `SAVE_VERSION` changes again, `migrate.js` must also convert version 4.
+- Versions 2 and 3 are converted to version 4 as described here, and then to version 5 (section 14).
 
 ## 13. Pool Markings, Re-entry Area, Transitions and Saved Place - Status and Decisions (built 2026-12-27)
 
@@ -419,3 +419,55 @@ This section overrides the earlier ones where they differ.
 
 ### Saves
 - `SAVE_VERSION` stays 4. Existing careers are not affected.
+
+## 14. Youth Academy, Professional Staff and Injuries in Days - Status and Decisions (built 2026-12-27)
+
+This section overrides the earlier ones where they differ.
+
+### Navigation
+- `קבוצה` replaces `סגל` in the menu. Its sub-tabs `בוגרים`, `נוער` and `צוות` stand in the title row. The market screen is called `העברות`, with buying, selling and pending only.
+- `wpm-last` also holds the sub-tab (`view`). An old place with `squad` opens `קבוצה`, `בוגרים`.
+
+### Youth (`src/world/youth.js`, user club only)
+- `career.youth = { u18, u16, watch, tables }`. Only the user club has full youth squads, to keep the save size within the browser quota. A save is about 0.75M characters.
+- Each layer always has 15-22 local players, 2-3 of them goalkeepers, and starts with 19. A 17-year-old is always in `עד 18`. The best 16-year-olds move up early if there is room.
+- A youth player has the full player structure. Height and weight grow with age.
+- **Growth:** weekly, a part of the distance to the potential, times the youth coach. The arrow shows the last 4 rounds and the number shows the change since the season started.
+- **Potential:** 1-5 stars relative to the level of the club. The error is 10 points with no staff and 0.5 at level 5, by the better of the youth coach and the analyst. The exact number is shown only after promotion.
+- **Watch list:** the star next to a player. A message is sent for every 2 rating points gained.
+- **Youth league** (`src/world/youthLeague.js`): each layer plays the fixtures of the senior league against the same clubs. The other clubs have a strength only, from prestige and their youth coach. Players of the user get appearances, goals, saves and ratings.
+- **Promotion:** from age 16, at any date, up to 20 seniors including pending transfers and within the foreign cap. The old limit of 2 a season is cancelled. A layer that drops below its minimum is refilled: `עד 18` from the best of `עד 16`, and `עד 16` with a new local player.
+- **Season end:** every 18-year-old must be signed or released before the next season can start. Then the rest move up a year, and at least 5 new players aged 14-15 join.
+- A user squad below the minimum is completed from the academy first.
+
+### Staff (`src/data/staff.js`, `src/world/staff.js`)
+- Seven roles, one person each, levels 1-5. Every club has staff, and the effects apply to AI clubs too.
+
+| Role | Missing | Levels 1 to 5 |
+| --- | --- | --- |
+| עוזר מאמן | field training and team drills -10% | +4% to +20%, composure in a live match +0.4 to +2 |
+| מאמן שוערים | goalkeeper training x0.5 | x1 to x1.7 |
+| פיזיותרפיסט | injury risk +20%, recovery -10% | risk -8% to -40%, recovery +2% to +10%, healing time -2% to -10%, load warnings |
+| רופא קבוצה | healing time +25%, 15% setback, 35% aggravation | healing time -5% to -35%, setback 8% to 1%, aggravation 30% to 10%, a more exact return estimate |
+| מאמן נוער | youth growth x0.6, new players -4 potential | x1 to x1.5, new players -1 to +5, reports |
+| מאמן כושר ושחייה | speed, endurance and strength training -10% | +4% to +20%, fatigue in the water -1% to -5% |
+| אנליסט / סקאוט | no insights and no price estimate | 2, 3, 4, 4, 4 insights, price estimate within 20% to 3% |
+
+- **Start:** prestige below 65 has 1-3 people of level 1-2, 65-79 has 3-5 of level 2-3, 80 and above has 5-7 of level 3-5.
+- **Market:** 2-3 candidates per role, replaced every 4 rounds and every season. Level 3 needs prestige 58, level 4 needs 72 and level 5 needs 86. At least one candidate per role is ready to sign.
+- **Pay:** about 200, 400, 800, 1,500 or 2,500 a week, from the general treasury, in a separate `שכר צוות` line. It is not part of the player wage cap. Sponsors grew by the cost of a typical staff for the prestige.
+- **Contracts:** 1-3 seasons. In the last season the user can extend, otherwise the person leaves for free. Dismissal costs the salary to the end of the season, at least 4 weeks. A role must be vacant before hiring.
+- **Reports:** the youth coach every 4 rounds. The physio warns every 3 rounds, only when fit players are below 55 stamina (65 from age 30).
+
+### Injuries
+- `injury = { type, days }`, 19 water polo injuries. Light 50% (3-7 days), medium 40% (8-21), severe 10% (28-42), before the effect of the staff. The real days between dates (3, 4 or 7) are removed at each date.
+- **Frequency:** 5.1 per club per season at 6 sessions, measured over 6 seasons of all 64 clubs. The risk per training week is 1.15% at 6 sessions and 4.5% at 10.
+- **Live match:** a contact injury in an exclusion foul or a block, about one per 6 matches, at most one per team. The player leaves, the best substitute enters and the ticker reports it. In a live match only contact injuries happen. A simulated match has a 0.6% risk per player.
+- **Doubtful (`בספק`, orange):** the last 3 days. The player is out of the match sheet until the coach picks him, again for each match. He plays 10% below his level and may aggravate the injury by 5-12 days.
+- 13 fit players and a fit goalkeeper always remain. At 14 or fewer a message suggests a youth player. A promoted player enters a bench that is short because of injuries.
+
+### Saves
+- `SAVE_VERSION` is 5. `migrate.js` converts 2 and 3 to 4, and 4 to 5.
+- **4 to 5:** weeks become days, and the old types become the closest new ones. The youth candidates join `עד 18` and the layers are completed around them. The youth league is filled up to the current date. Staff is created by prestige, so a club may open without an analyst, and then its report has no insights until one is hired.
+- `tests/fixtures/save-v4.json.gz` was created by the code of version 4 (commit `4b3e47c`).
+- When `SAVE_VERSION` changes again, `migrate.js` must also convert version 5.

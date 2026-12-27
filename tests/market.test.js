@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { homeGate, totalsByType, wageBill, weeklySponsor } from '../src/world/finance.js'
-import { isValidLineup, lineupIds, swapPlayers } from '../src/world/lineup.js'
+import { isValidLineup, lineupIds } from '../src/world/lineup.js'
 import { createRng } from '../src/world/rng.js'
 import { SQUAD_MAX, squadOf } from '../src/world/squads.js'
 import { ageRate, trainPlayer, trainWeek } from '../src/world/training.js'
 import { MAX_ATTEMPTS, answerOffer, askingPrice, buyerBlock, isInterested, makeOffer, offerBlock, searchPlayers, sellBlock, toggleListed, weeklyOffers } from '../src/world/transfers.js'
-import { YOUTH_PROMOTIONS, promoteBlock, promoteYouth } from '../src/world/youth.js'
-import { make, mine, playDay, rich, target, valid } from './helpers.js'
+import { make, mine, playDay, rich, target, valid, withStaff } from './helpers.js'
 
 // הצעת רכש מוכנה על שחקן שלי, מקבוצה שיכולה לקלוט אותו
 const withOffer = (c, player, amount = player.value) => {
@@ -124,22 +123,6 @@ test('הצעות שבועיות: שחקן ברשימה מקבל הצעה מקב�
   valid(sold)
 })
 
-test('נוער: עד שתי העלאות בעונה, השחקנים מקומיים ויכולים להיכנס להרכב', () => {
-  let c = make()
-  assert.equal(c.youth.candidates.length, 4)
-  assert.ok(c.youth.candidates.every((p) => p.age <= 18 && p.potential > p.overall && p.nationality === 'isr'))
-  const [a, b, d] = c.youth.candidates
-  c = promoteYouth(promoteYouth(c, a.id), b.id)
-  assert.equal(mine(c).length, 17 + YOUTH_PROMOTIONS)
-  assert.ok(promoteBlock(c))
-  assert.equal(promoteYouth(c, d.id), c)
-  const field = [a, b].find((p) => p.position !== 'GK')
-  const benchId = c.lineup.bench.find((id) => c.players[id].position !== 'GK')
-  const lineup = swapPlayers(c.lineup, benchId, field.id, mine(c))
-  assert.ok(lineupIds(lineup).includes(field.id) && !lineupIds(lineup).includes(benchId))
-  valid(c)
-})
-
 test('אימונים: המיקוד קובע מה משתפר, וצעירים מתקדמים מהר יותר', () => {
   const p = { ...squadOf(make(), 'isr-1')[3], overall: 60, potential: 80 }
   const season = (player, focus) => {
@@ -156,8 +139,8 @@ test('אימונים: המיקוד קובע מה משתפר, וצעירים מת
   assert.ok(ageRate(18) > ageRate(24) && ageRate(24) > ageRate(30))
   assert.ok(season({ ...p, age: 18 }, 'swimming').attrs.speed > p.attrs.speed)
 
-  const c = trainWeek({ ...make(), training: { focus: 'powerplay', sessions: 6, powerplay: 50, mandown: 90, cohesion: 80 } })
-  assert.equal(c.training.powerplay, 56)
+  const c = trainWeek({ ...withStaff(make()), training: { focus: 'powerplay', sessions: 6, powerplay: 50, mandown: 90, cohesion: 80 } })
+  assert.equal(c.training.powerplay, 55.4) // בלי עוזר מאמן: 90% מהקצב
   assert.equal(c.training.mandown, 88.5)
   assert.equal(c.training.cohesion, 78.5)
 })

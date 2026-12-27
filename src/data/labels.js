@@ -80,6 +80,8 @@ export const LEDGER_LABELS = {
   gate: 'משחקי בית',
   prize: 'מענקים',
   sell: 'מכירת שחקנים',
-  wages: 'משכורות',
+  wages: 'משכורות שחקנים',
+  staff: 'שכר צוות',
+  severance: 'פיצויי פיטורים',
   buy: 'רכישת שחקנים',
 }

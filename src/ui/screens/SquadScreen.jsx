@@ -5,7 +5,7 @@ import { SLOTS, positionFit } from '../../data/positions.js'
 import { DIST, POOL } from '../../engine/rules.js'
 import { useGame } from '../../state/useGame.js'
 import { lineupIds, swapPlayers } from '../../world/lineup.js'
-import { isForeign, squadOf } from '../../world/squads.js'
+import { isDoubtful, isForeign, squadOf } from '../../world/squads.js'
 import { pendingDeal } from '../../world/transfers.js'
 import { Button, Column, Columns, Empty, Page, SectionTitle, Segmented, StaminaBar } from '../components/bits.jsx'
 import Flag from '../components/Flag.jsx'
@@ -23,9 +23,10 @@ const SPOTS = { CF: [17, 50], LW: [23, 83], RW: [23, 17], LD: [47, 79], RD: [47,
 const percent = (d) => `${(d / POOL.L) * 100}%`
 const SIDES = [(d) => d, (d) => POOL.L - d]
 
+const hint = (p) => (isDoubtful(p) ? 'בספק, עלול להחמיר' : p.injury ? 'פצוע, לא יכול להיכנס לטופס' : 'לחץ על שחקן אחר להחלפה')
 const ring = (v) => (v > 60 ? '#5be08f' : v > 35 ? '#ffd23f' : '#ff6b63')
 
-export default function SquadScreen() {
+export default function SquadScreen({ tabs }) {
   const { career, dispatch } = useGame()
   const [view, setView] = useState('squad')
   const [selected, setSelected] = useState(null)
@@ -57,12 +58,13 @@ export default function SquadScreen() {
   return (
     <Page
       title="סגל וטקטיקה"
+      tabs={tabs}
       actions={
         <>
           <p aria-live="polite" className="min-w-0 flex-1 text-sm leading-tight text-mist">
             {selected ? (
               <span className="inline-block max-w-full truncate rounded-lg bg-raised px-2.5 py-1.5">
-                נבחר: <b className="text-buoy">{career.players[selected].name}</b> — {career.players[selected].injury ? 'פצוע, לא יכול להיכנס לטופס' : 'לחץ על שחקן אחר להחלפה'}
+                נבחר: <b className="text-buoy">{career.players[selected].name}</b> — {hint(career.players[selected])}
               </span>
             ) : (
               'לחץ על שחקן ואז על מחליף'
@@ -117,6 +119,7 @@ export default function SquadScreen() {
                   >
                     <PlayerAvatar player={p} colors={colors} size={46} />
                     {pendingDeal(career, p.id) && <span className="absolute -start-3 top-0 rounded bg-rope px-1 text-xs font-bold text-deep">עוזב</span>}
+                    {p.injury && <span className="absolute -end-5 top-0 rounded bg-doubt px-1 text-xs font-bold text-deep">בספק</span>}
                     {isForeign(p, club) && <span className="absolute -end-3 top-0 rounded bg-deep px-1 text-xs font-bold text-aqua">זר</span>}
                   </span>
                   <span className="relative -mt-1.5 max-w-full rounded-md bg-deep/85 px-1.5 py-0.5 text-center leading-tight">
@@ -200,7 +203,7 @@ function SquadRow({ player: p, role, colors, selected, dimmed, onClick }) {
             <Flag nation={p.nationality} />
             <span className="truncate leading-tight font-bold">{p.name}</span>
             <ForeignTag player={p} />
-            <InjuryTag injury={p.injury} />
+            <InjuryTag player={p} />
             <MoveTag playerId={p.id} />
           </span>
           <span className="num block truncate text-xs text-mist">

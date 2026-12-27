@@ -1,25 +1,28 @@
 import { BODY_EFFECT, bodyOf, massOf, tallOf } from '../data/physique.js'
 import { FIELD_SLOTS, SLOTS, positionFit, slotFit } from '../data/positions.js'
-import { isFit } from './squads.js'
+import { DOUBT_FORM, canPlay, isDoubtful, isFit } from './squads.js'
 
-const readiness = (p) => 0.75 + 0.25 * Math.min(1, p.stamina / 80)
+const readiness = (p) => (0.75 + 0.25 * Math.min(1, p.stamina / 80)) * (p.injury ? DOUBT_FORM : 1)
 const BENCH_FIELD = 7 // בספסל: 7 שחקני שדה ושוער מחליף אחד
 
 export const slotScore = (player, slot) => player.overall * slotFit(player, slot) * readiness(player)
 const ownScore = (p) => slotScore(p, p.position)
 const isKeeper = (p) => p.position === 'GK'
 
-// ספסל מלא: 7 שחקני שדה ושוער. עם פצועים הוא מתקצר לפי מספר הכשירים.
+// מי שאפשר לרשום: הכשירים, ומי שבספק והמאמן בחר לשבץ (chosen)
+const available = (players, chosen) => players.filter((p) => isFit(p) || (canPlay(p) && chosen.has(p.id)))
+
+// ספסל מלא: 7 שחקני שדה ושוער. עם פצועים הוא מתקצר לפי מספר הזמינים.
 function benchSize(players) {
-  const keepers = players.filter((p) => isFit(p) && isKeeper(p)).length
-  const field = players.filter((p) => isFit(p) && !isKeeper(p)).length
+  const keepers = players.filter(isKeeper).length
+  const field = players.length - keepers
   return { field: Math.min(BENCH_FIELD, field - FIELD_SLOTS.length), keepers: Math.min(1, keepers - 1) }
 }
 export const lineupIds = (lineup) => [...SLOTS.map((s) => lineup.starters[s]), ...lineup.bench]
 
 // מספיק כשירים כדי לעלות למים
 export function canField(players) {
-  const size = benchSize(players)
+  const size = benchSize(players.filter(isFit))
   return size.keepers >= 0 && size.field >= 0
 }
 
@@ -29,10 +32,11 @@ export function matchSquad(players, lineup) {
   return players.filter((p) => ids.has(p.id))
 }
 
-// הרכב: { starters: {GK: id, CF: id, ...}, bench: [7 שחקני שדה ושוער מחליף] }. פצועים לא נכנסים.
+// הרכב: { starters: {GK: id, CF: id, ...}, bench: [7 שחקני שדה ושוער מחליף] }. פצועים לא נכנסים,
+// ומי שבספק נכנס רק אם הוא כבר ב-keep.
 // keep: שיבוצים קיימים שנשמרים, והשאר מושלם מהטובים שנותרו
 export function autoLineup(squad, keep = { starters: {}, bench: [] }) {
-  const players = squad.filter(isFit)
+  const players = available(squad, new Set([...Object.values(keep.starters), ...keep.bench]))
   const byId = new Map(players.map((p) => [p.id, p]))
   const free = new Set(players)
   const starters = {}
@@ -64,12 +68,25 @@ export function autoLineup(squad, keep = { starters: {}, bench: [] }) {
 // אחרי שינוי בסגל או בכשירות: מי שעזב או נפצע מוחלף, ומקום שהתפנה בספסל מתמלא
 export const repairLineup = (lineup, players) => (isValidLineup(lineup, players) ? lineup : autoLineup(players, lineup))
 
+// מועד חדש: מי שעדיין פצוע יוצא מהטופס, גם אם שובץ בספק. להמשיך איתו זו החלטה חדשה בכל משחק.
+export function healthyLineup(lineup, players) {
+  const hurt = new Set(players.filter((p) => !isFit(p)).map((p) => p.id))
+  return repairLineup(
+    {
+      starters: Object.fromEntries(Object.entries(lineup.starters).filter(([, id]) => !hurt.has(id))),
+      bench: lineup.bench.filter((id) => !hurt.has(id)),
+    },
+    players,
+  )
+}
+
 export function isValidLineup(lineup, players) {
-  const size = benchSize(players)
-  if (!lineup?.starters || !Array.isArray(lineup.bench) || lineup.bench.length !== size.field + size.keepers) return false
-  const byId = new Map(players.map((p) => [p.id, p]))
+  if (!lineup?.starters || !Array.isArray(lineup.bench)) return false
   const ids = lineupIds(lineup)
-  if (new Set(ids).size !== ids.length || !ids.every((id) => byId.has(id) && isFit(byId.get(id)))) return false
+  const byId = new Map(available(players, new Set(ids)).map((p) => [p.id, p]))
+  const size = benchSize([...byId.values()])
+  if (lineup.bench.length !== size.field + size.keepers) return false
+  if (new Set(ids).size !== ids.length || !ids.every((id) => byId.has(id))) return false
   if (lineup.bench.filter((id) => isKeeper(byId.get(id))).length !== size.keepers) return false
   return SLOTS.every((s) => positionFit(byId.get(lineup.starters[s]).position, s) > 0)
 }
@@ -83,7 +100,11 @@ export function swapPlayers(lineup, idA, idB, players) {
     starters: Object.fromEntries(SLOTS.map((s) => [s, swap(lineup.starters[s])])),
     bench: lineup.bench.map(swap),
   }
-  return isValidLineup(next, players) ? next : null
+  if (isValidLineup(next, players)) return next
+  // שחקן בספק מצטרף לספסל קצר: מי שפינה לו את המקום נשאר רשום
+  if (!players.some((p) => (p.id === idA || p.id === idB) && isDoubtful(p))) return null
+  const filled = autoLineup(players, next)
+  return isValidLineup(filled, players) && lineupIds(next).every((id) => lineupIds(filled).includes(id)) ? filled : null
 }
 
 // התכונות אחרי השפעת הגוף, בקירוב לנוסחאות של המנוע המלא

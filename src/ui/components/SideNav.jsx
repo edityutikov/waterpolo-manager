@@ -4,7 +4,7 @@ import MuteButton from './MuteButton.jsx'
 
 const TABS = [
   { id: 'home', name: 'בית', Icon: House },
-  { id: 'squad', name: 'סגל', Icon: Users },
+  { id: 'team', name: 'קבוצה', Icon: Users },
   { id: 'competitions', name: 'תחרויות', Icon: Trophy },
   { id: 'training', name: 'אימונים', Icon: Dumbbell },
   { id: 'market', name: 'העברות', Icon: ArrowLeftRight },

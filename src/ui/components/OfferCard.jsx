@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useGame } from '../../state/useGame.js'
 import { isWindowOpen } from '../../world/calendar.js'
 import { committedWages, spendable } from '../../world/finance.js'
-import { MAX_ATTEMPTS, offerBlock, pendingDeal } from '../../world/transfers.js'
+import { MAX_ATTEMPTS, askingEstimate, offerBlock, pendingDeal } from '../../world/transfers.js'
 import { formatMoney } from '../format.js'
 import { Button } from './bits.jsx'
 import PlayerCard from './PlayerCard.jsx'
@@ -25,6 +25,7 @@ export default function OfferCard({ playerId }) {
   const agreed = pendingDeal(career, playerId)?.to === career.clubId
   const blocked = offerBlock(career, player)
   const step = stepOf(player.value)
+  const estimate = askingEstimate(career, player)
   const change = (delta) => setAmount(Math.max(step, amount + delta))
   const offer = (value) => dispatch({ type: 'MAKE_OFFER', playerId, amount: value })
 
@@ -34,7 +35,7 @@ export default function OfferCard({ playerId }) {
         {signed ? (
           <>
             <p className="text-lg font-bold text-kelp">{player.name} חתם אצלך!</p>
-            <p className="mt-1 text-mist">הוא מחכה מחוץ לטופס המשחק. אפשר לשבץ אותו במסך הסגל.</p>
+            <p className="mt-1 text-mist">הוא מחכה מחוץ לטופס המשחק. אפשר לשבץ אותו בלשונית "קבוצה".</p>
           </>
         ) : agreed ? (
           <>
@@ -54,6 +55,15 @@ export default function OfferCard({ playerId }) {
               <p className="rounded-xl bg-raised px-3 py-2">{blocked}.</p>
             ) : (
               <>
+                <p className="num mb-2 text-sm text-mist">
+                  {estimate ? (
+                    <>
+                      הערכת האנליסט: ידרשו <b className="text-foam">{formatMoney(estimate[0])}</b> עד <b className="text-foam">{formatMoney(estimate[1])}</b>
+                    </>
+                  ) : (
+                    'אין אנליסט בצוות, ולכן אין הערכה של מה שהמוכרת תדרוש.'
+                  )}
+                </p>
                 {active && (
                   <p className="mb-2 rounded-xl bg-raised px-3 py-2">
                     {active.counter ? (

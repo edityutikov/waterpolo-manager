@@ -12,8 +12,8 @@ import HomeScreen from './ui/screens/HomeScreen.jsx'
 import MarketScreen from './ui/screens/MarketScreen.jsx'
 import MatchScreen from './ui/screens/MatchScreen.jsx'
 import NewCareerScreen from './ui/screens/NewCareerScreen.jsx'
-import SquadScreen from './ui/screens/SquadScreen.jsx'
 import StartScreen from './ui/screens/StartScreen.jsx'
+import TeamScreen from './ui/screens/TeamScreen.jsx'
 import TrainingScreen from './ui/screens/TrainingScreen.jsx'
 import { usePortrait } from './ui/usePortrait.js'
 
@@ -21,6 +21,7 @@ export default function App() {
   const { slot, career, saveFailed, resumed } = useGame()
   const [newSlot, setNewSlot] = useState(null)
   const [tab, setTab] = useState(resumed?.tab ?? 'home')
+  const [view, setView] = useState(resumed?.view ?? 'seniors') // תת-הלשונית במסך הקבוצה
   const [reportId, setReportId] = useState(resumed?.reportId ?? null) // המועדון שהדוח שלו פתוח מעל הלשונית
   const [offerId, setOfferId] = useState(null) // השחקן שהשוק נפתח עליו מתוך דוח
   const [inMatch, setInMatch] = useState(false)
@@ -29,8 +30,8 @@ export default function App() {
 
   // משחק חי לא נשמר באמצע, ולכן סגירה בתוכו מחזירה למסך הבית
   useEffect(() => {
-    if (open) savePlace(inMatch ? { slot, tab: 'home' } : { slot, tab, reportId })
-  }, [open, slot, tab, reportId, inMatch])
+    if (open) savePlace(inMatch ? { slot, tab: 'home' } : { slot, tab, view, reportId })
+  }, [open, slot, tab, view, reportId, inMatch])
 
   let screen
   if (!career) {
@@ -47,10 +48,12 @@ export default function App() {
   } else if (inMatch) {
     screen = <MatchScreen hold={portrait} onExit={() => setInMatch(false)} />
   } else {
-    const go = (next, playerId = null) => {
+    // playerId: לשוק. teamView: לאיזו תת-לשונית במסך הקבוצה, ובלעדיו נשארים באחרונה
+    const go = (next, { playerId = null, teamView } = {}) => {
       setNewSlot(null)
       setReportId(null)
       setOfferId(playerId)
+      if (teamView) setView(teamView)
       setTab(next)
     }
     const leave = () => {
@@ -59,13 +62,13 @@ export default function App() {
     }
     screen = (
       <div className="flex min-h-0 flex-1">
-        <SideNav tab={tab === 'history' ? 'home' : tab} onChange={go} offers={career.market.offers.length} />
+        <SideNav tab={tab === 'history' ? 'home' : tab} onChange={(id) => go(id)} offers={career.market.offers.length} />
         <main key={tab} className="min-w-0 flex-1 pt-[max(0.25rem,env(safe-area-inset-top))] pr-3 pb-[env(safe-area-inset-bottom)] pl-[max(0.75rem,env(safe-area-inset-left))]">
-          {reportId && <ClubReport key={reportId} clubId={reportId} onBack={() => setReportId(null)} onOffer={(id) => go('market', id)} />}
+          {reportId && <ClubReport key={reportId} clubId={reportId} onBack={() => setReportId(null)} onOffer={(id) => go('market', { playerId: id })} />}
           {/* המסך שמתחת לדוח נשאר טעון, כדי שחזרה תשמור על הליגה והתצוגה שנבחרו */}
           <div className={reportId ? 'hidden' : 'contents'}>
             {tab === 'home' && <HomeScreen onPlay={() => setInMatch(true)} onGo={go} onClub={setReportId} onLeave={leave} />}
-            {tab === 'squad' && <SquadScreen />}
+            {tab === 'team' && <TeamScreen view={view} onView={setView} />}
             {tab === 'competitions' && <CompetitionsScreen onClub={setReportId} />}
             {tab === 'training' && <TrainingScreen />}
             {tab === 'market' && <MarketScreen playerId={offerId} />}

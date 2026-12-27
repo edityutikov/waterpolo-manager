@@ -4,11 +4,13 @@ import { FIELD_SLOTS } from '../src/data/positions.js'
 import { createUserMatch } from '../src/engine/createMatch.js'
 import { clubReport, clubResults } from '../src/world/scouting.js'
 import { squadOf, userFixture } from '../src/world/squads.js'
-import { make, playSeason, playUntil } from './helpers.js'
+import { make, playSeason, playUntil, withStaff } from './helpers.js'
 
-const fresh = make()
+// הרבה תובנות: אנליסט ברמה הגבוהה ביותר, ורופא שנותן צפי מדויק
+const full = (c) => withStaff(c, { analyst: 5, doctor: 5 })
+const fresh = full(make())
 const played = playUntil(fresh, 12)
-const over = playSeason(make({ seed: 7, clubId: 'hun-1' }))
+const over = playSeason(full(make({ seed: 12, clubId: 'hun-1' }))) // עונה עם הכרעות בפנדלים
 const ids = (list) => list.map((x) => x.id)
 
 // הקבוצה היריבה 'isr-2' אחרי שינוי יזום של שחקנים בהרכב שלה
@@ -124,8 +126,8 @@ test('תובנות: כל אחת מופיעה בדיוק כשהתנאי שלה מ
   has('keeper', { [at.GK.id]: { ...attr(at.GK, { reflexes: 75, angles: 75 }), overall: 70 } })
   const keepers = squadOf(base, RIVAL).filter((p) => p.position === 'GK')
   has('weakKeeper', Object.fromEntries(keepers.map((p) => [p.id, attr(p, { reflexes: 45, angles: 45 })])))
-  has('injured', { [at.LD.id]: { overall: 80, injury: { type: 'finger', weeks: 2 } } })
-  assert.match(insightsOf(patch(base, { [at.LD.id]: { overall: 80, injury: { type: 'finger', weeks: 2 } } }))[0].text, /שבועיים/)
+  has('injured', { [at.LD.id]: { overall: 80, injury: { type: 'sprain', days: 14 } } })
+  assert.match(insightsOf(patch(base, { [at.LD.id]: { overall: 80, injury: { type: 'sprain', days: 14 } } }))[0].text, /שבו/)
   const season = (goals) => ({ season: { apps: 5, goals, assists: 0, saves: 0, exclusions: 0 } })
   has('scorer', { [at.LD.id]: season(10), [at.LW.id]: season(8) })
   assert.ok(!ids(insightsOf(patch(base, { [at.LD.id]: season(4) }))).includes('scorer')) // מעט מדי שערים
@@ -133,7 +135,17 @@ test('תובנות: כל אחת מופיעה בדיוק כשהתנאי שלה מ
 
 test('פצוע לא מופיע בהרכב המשוער, ומופיע בשאר הסגל', () => {
   const star = slotsOf(fresh).CF
-  const r = clubReport(patch(fresh, { [star.id]: { injury: { type: 'shoulder', weeks: 3 } } }), RIVAL)
+  const r = clubReport(patch(fresh, { [star.id]: { injury: { type: 'shoulder', days: 21 } } }), RIVAL)
   assert.ok(!r.starters.some(({ player }) => player.id === star.id))
   assert.ok(r.others.some((p) => p.id === star.id && p.injury))
+})
+
+test('אנליסט: בלעדיו הדוח בסיסי, ומספר התובנות עולה עם הרמה', () => {
+  const c = playUntil(make(), 6)
+  const count = (levels) => clubReport(withStaff(c, levels), RIVAL)
+  const basic = count({})
+  assert.deepEqual(basic.insights, [])
+  assert.ok(basic.starters.length === 7 && basic.form.length > 0) // המידע הבסיסי נשאר
+  const counts = [1, 2, 3, 4, 5].map((analyst) => count({ analyst }).insights.length)
+  assert.ok(counts[0] === 2 && counts.every((n, i) => i === 0 || n >= counts[i - 1]) && counts[4] <= 4, counts.join())
 })

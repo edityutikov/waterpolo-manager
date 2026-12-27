@@ -3,10 +3,11 @@ import { LEAGUE_BY_ID } from '../../data/leagues.js'
 import { bodyOf } from '../../data/physique.js'
 import { useGame } from '../../state/useGame.js'
 import { average, formatMoney } from '../format.js'
-import { injuryText } from '../../world/injuries.js'
+import { INJURIES, returnText } from '../../world/injuries.js'
+import { DOUBT_DAYS, isDoubtful } from '../../world/squads.js'
 import { StaminaBar } from './bits.jsx'
 import Flag from './Flag.jsx'
-import { InjuryTag } from './playerTags.jsx'
+import { InjuryTag, Stars, Trend } from './playerTags.jsx'
 import PlayerAvatar from './PlayerAvatar.jsx'
 import { ForeignTag, MoveTag } from './transferBits.jsx'
 
@@ -18,8 +19,8 @@ const Fact = ({ label, children }) => (
 )
 
 // כרטיס שחקן מלא. children (למשל מו"מ) מופיע מיד מתחת לכותרת, לפני הנתונים.
-// club = המועדון שביחס אליו נקבע מי זר (ברירת מחדל: שלי)
-export default function PlayerCard({ player: p, club, children }) {
+// club = המועדון שביחס אליו נקבע מי זר (ברירת מחדל: שלי). youth = שחקן נוער: כוכבים במקום פוטנציאל מדויק, בלי שווי ושכר.
+export default function PlayerCard({ player: p, club, youth = false, children }) {
   const { career } = useGame()
   const form = average(p.ratings)
   const body = bodyOf(p)
@@ -36,7 +37,7 @@ export default function PlayerCard({ player: p, club, children }) {
           <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">
             {POSITION_LABELS[p.position]}
             <ForeignTag player={p} club={club} />
-            <InjuryTag injury={p.injury} />
+            <InjuryTag player={p} />
             <MoveTag playerId={p.id} />
           </p>
         </div>
@@ -45,7 +46,11 @@ export default function PlayerCard({ player: p, club, children }) {
         </p>
       </header>
       {children}
-      {p.injury && <p className="mt-2 rounded-xl bg-raised px-3 py-1.5 text-sm font-semibold text-rope">{injuryText(p.injury)}</p>}
+      {p.injury && (
+        <p className={`mt-2 rounded-xl bg-raised px-3 py-1.5 text-sm font-semibold ${isDoubtful(p) ? 'text-doubt' : 'text-rope'}`}>
+          {INJURIES[p.injury.type].name}. {isDoubtful(p) ? `בספק: במשחק יתפקד 10% פחות והפציעה עלולה להחמיר. יחלים לגמרי בתוך ${DOUBT_DAYS} ימים.` : `חזרה בעוד ${returnText(career, p)}.`}
+        </p>
+      )}
       <dl className="mt-3 grid grid-cols-3 gap-x-3 border-t border-line pt-2.5">
         <Fact label="יד חזקה">
           <span className={p.hand === 'left' ? 'text-buoy' : ''}>{HAND_LABELS[p.hand]}</span>
@@ -72,15 +77,29 @@ export default function PlayerCard({ player: p, club, children }) {
         ))}
       </div>
       <dl className="mt-3 grid grid-cols-3 gap-x-3 gap-y-2 border-t border-line pt-3">
-        <Fact label="כושר">
-          {p.stamina}
-          <StaminaBar value={p.stamina} className="mt-0.5 w-14" />
-        </Fact>
-        <Fact label="מורל">{p.morale}</Fact>
-        <Fact label="יכולת אחרונה">{form ? form.toFixed(1) : 'אין'}</Fact>
-        <Fact label="פוטנציאל">{p.potential}</Fact>
-        <Fact label="שווי">{formatMoney(p.value)}</Fact>
-        <Fact label="שכר שבועי">{formatMoney(p.salary)}</Fact>
+        {youth ? (
+          <>
+            <Fact label="פוטנציאל">
+              <Stars player={p} />
+            </Fact>
+            <Fact label="העונה">
+              <Trend player={p} />
+            </Fact>
+            <Fact label="כושר משחק">{form ? form.toFixed(1) : 'אין'}</Fact>
+          </>
+        ) : (
+          <>
+            <Fact label="כושר">
+              {p.stamina}
+              <StaminaBar value={p.stamina} className="mt-0.5 w-14" />
+            </Fact>
+            <Fact label="מורל">{p.morale}</Fact>
+            <Fact label="יכולת אחרונה">{form ? form.toFixed(1) : 'אין'}</Fact>
+            <Fact label="פוטנציאל">{p.potential}</Fact>
+            <Fact label="שווי">{formatMoney(p.value)}</Fact>
+            <Fact label="שכר שבועי">{formatMoney(p.salary)}</Fact>
+          </>
+        )}
         <Fact label="הופעות">{p.season.apps}</Fact>
         <Fact label={p.position === 'GK' ? 'הצלות' : 'שערים'}>{p.position === 'GK' ? p.season.saves : p.season.goals}</Fact>
         <Fact label="הרחקות">{p.season.exclusions}</Fact>
