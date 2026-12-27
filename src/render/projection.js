@@ -1,7 +1,7 @@
 import { POOL } from '../engine/rules.js'
 
 // שוליים במטרים סביב המים: מאחורי השערים, השפה הרחוקה והשפה הקרובה
-const MARGIN = { along: 1.9, far: 2.8, near: 1.7 } // בשפה הרחוקה יש מקום לשופט
+const MARGIN = { along: POOL.BEHIND + 0.6, far: 2.8, near: 1.7 } // בשפה הרחוקה יש מקום לשופט
 // יחס העומק: 1 = מבט מלמעלה. ערך נמוך יותר = מצלמת שידור מוטה.
 const TILT = { min: 0.6, max: 0.92 }
 

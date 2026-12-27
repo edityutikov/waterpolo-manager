@@ -58,7 +58,7 @@ export const INTENSITIES = [
 
 export const SET_PLAYS = [
   { id: 'center', name: 'תרגיל לסנטר', hint: 'בהתקפה הבאה: מסירה בטוחה יותר לסנטר' },
-  { id: 'outside', name: 'זריקה מרחוק', hint: 'בהתקפה הבאה: זריקה חזקה יותר מחוץ ל-5 מ׳' },
+  { id: 'outside', name: 'זריקה מרחוק', hint: 'בהתקפה הבאה: זריקה חזקה יותר מחוץ ל-6 מ׳' },
   { id: 'powerplay', name: 'דגש 6 על 5', hint: 'ביתרון המספרי הבא: סיום טוב יותר' },
 ]
 

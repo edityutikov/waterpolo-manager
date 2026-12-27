@@ -1,10 +1,11 @@
 import { useEffect, useReducer, useState } from 'react'
 import { gameReducer, initialState } from './gameReducer.js'
-import { saveCareer } from './saves.js'
+import { resumeLast, saveCareer } from './saves.js'
 import { GameContext } from './useGame.js'
 
 export function GameProvider({ children }) {
-  const [state, dispatch] = useReducer(gameReducer, initialState)
+  const [resumed] = useState(() => resumeLast()) // הקריירה והמסך שבהם עצרו בפעם הקודמת
+  const [state, dispatch] = useReducer(gameReducer, resumed ? { slot: resumed.slot, career: resumed.career } : initialState)
   const [saveFailed, setSaveFailed] = useState(false)
   const { slot, career } = state
 
@@ -20,5 +21,5 @@ export function GameProvider({ children }) {
     }
   }, [slot, career])
 
-  return <GameContext value={{ slot, career, dispatch, saveFailed }}>{children}</GameContext>
+  return <GameContext value={{ slot, career, dispatch, saveFailed, resumed }}>{children}</GameContext>
 }

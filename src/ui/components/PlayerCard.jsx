@@ -48,7 +48,7 @@ export default function PlayerCard({ player: p, club, children }) {
       {p.injury && <p className="mt-2 rounded-xl bg-raised px-3 py-1.5 text-sm font-semibold text-rope">{injuryText(p.injury)}</p>}
       <dl className="mt-3 grid grid-cols-3 gap-x-3 border-t border-line pt-2.5">
         <Fact label="יד חזקה">
-          <span className={p.hand === 'left' ? 'rounded bg-buoy px-1.5 text-deep' : ''}>{HAND_LABELS[p.hand]}</span>
+          <span className={p.hand === 'left' ? 'text-buoy' : ''}>{HAND_LABELS[p.hand]}</span>
         </Fact>
         <Fact label="גובה">{body.height} ס״מ</Fact>
         <Fact label="משקל">{body.weight} ק״ג</Fact>

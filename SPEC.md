@@ -373,3 +373,49 @@ With fewer than 2 insights, lines comparing attack, defense and goalkeeper with 
 - An inbox message tells who joined the squad and whether the club is above the foreign cap.
 - `tests/fixtures/save-v2.json.gz` and `save-v3.json.gz` were created by the code of those versions (commits `135d9ba` and `da36497`), after one season and 11 dates.
 - When `SAVE_VERSION` changes again, `migrate.js` must also convert version 4.
+
+## 13. Pool Markings, Re-entry Area, Transitions and Saved Place - Status and Decisions (built 2026-12-27)
+
+This section overrides the earlier ones where they differ.
+
+### Saved place
+- `wpm-last` in `localStorage` holds the save slot, the screen and the club whose report is open. All six tabs, the history screen and the club report are restored (`resumeLast` in `saves.js`).
+- On start the career opens on that screen, without the start screen. Closing during a live match returns to the home screen, because a match is not saved in the middle.
+- Only the exit button on the home screen clears it. When the save is missing or cannot be read, the start screen opens.
+- **Start screen:** the mute and full-screen buttons are in the normal flow under the text, so they cannot overlap it at any height.
+
+### Strong hand and squad selection
+- The hand is plain text after the age: `שוער, גיל 24, יד ימין`. Only `יד שמאל` is colored. It is shown in the squad, market, youth and training lists and in the club report, and no longer on the pool diagram.
+- A row in the club report has a second detail line for height / weight, goals or saves, and exclusions.
+- In the squad tab only the tapped player is marked (frame and background in the list, ring in the pool). Players who cannot be swapped with him are dimmed, all others keep their normal look, and a strip at the top names the selected player.
+
+### Markings (World Aquatics)
+- Distances are in `DIST` in `rules.js`, and the drawing data in `src/render/markings.js`.
+- **Cones on both decks:** white at the goal line and at half, red at 2 m, red with the digit 5 at 5 m, yellow at 6 m.
+- **Lane floats:** red to 2 m, yellow to 6 m with a large red float at 5 m, white between the 6 m lines.
+- **In the water:** dashed red line at 2 m, dashed yellow line at 6 m, a red penalty spot at 5 m. The squad diagram has the same.
+- An outside shot is now from beyond 6 m (it was 5 m).
+- **Ordinary foul:** from 6 m or more the player may shoot directly. Inside 6 m the ball must be passed first, even at the end of the shot clock.
+- **Penalty:** given for a foul inside 6 m, taken from 5 m.
+
+### Re-entry area
+- In the near corner behind the goal line of the defending team. The water behind each goal line grew from 1.25 m to 2 m, which makes the pool up to 5% smaller on the screen.
+- An excluded player swims along the goal line to the corner, crosses it there, waits, and comes back from there. A substitute for an excluded player enters from there too. Nobody else can cross the goal line.
+
+### Transitions
+- **The old bug:** a defender chased the current position of his attacker and slowed down near him, so 4 seconds after a turnover 5.4 of 6 attackers had passed their marker.
+- **Now:** the defender swims to the goal side of the place his attacker is heading to, at the attacker's pace, and faster when he is behind him. In a regular transition fewer than 0.3 attackers are past their marker.
+
+### Counterattacks (`src/engine/transition.js`)
+- **Start:** only after a steal, a recovered block or a goalkeeper's save. The chance depends on swimming speed with the current fatigue of both teams, on the outlet pass (`outlet` of the goalkeeper or `passing` of the player), on the attack tactic (`מתפרצות` x1.45) and on the rival's defense tactic (`אישית לוחצת` x1.35, `חזרה מהירה` x0.35).
+- **Advantage:** some defenders react 1.7-2.9 seconds late (40% less with `חזרה מהירה`). The type is decided when the first runner reaches about half of the pool, by the players who are really there: 0, 1 or 2 defenders on the goal side give `1 על 0`, `2 על 1` or `3 על 2`. With no real advantage it is a regular attack.
+- **Play:** the ball goes to a runner near half. Alone he shoots from 4-5 m. With a partner he passes when a defender comes to him, and the receiver shoots at once. If enough defenders return, play settles into 6 on 6.
+- **Foul from behind:** a penalty inside 6 m, an exclusion outside it.
+- Runners and chasing defenders lose 1.7 times more stamina.
+
+### Engine balance
+- Measured over 360 random matches, per team per match: 11.0 goals, 8.4 steals, 2.4 counterattacks and 1.1 goals from them. 76% of the teams had 1 to 4 counterattacks in a match, 12% had none.
+- `SHOOTING.base` went down from 0.675 to 0.645, and `quickSim` to 11 goals and a gap factor of 0.03. It matches the full engine within 0.3 goals for strength gaps up to about 8 points, and within 1 goal beyond that.
+
+### Saves
+- `SAVE_VERSION` stays 4. Existing careers are not affected.

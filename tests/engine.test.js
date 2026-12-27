@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULT_TACTICS } from '../src/data/labels.js'
 import { MatchEngine, runHeadless } from '../src/engine/matchEngine.js'
-import { DT, RULES, shootoutDecided } from '../src/engine/rules.js'
+import { DIST, DT, POOL, RULES, shootoutDecided } from '../src/engine/rules.js'
 import { createCareer } from '../src/world/generateWorld.js'
 import { autoLineup } from '../src/world/lineup.js'
 import { squadOf } from '../src/world/squads.js'
@@ -45,7 +45,7 @@ test('משחק שלם: חוקיות בכל רגע, ותוצאה עקבית', () 
       assert.equal(water.filter((a) => a.slot === 'GK' && a.p.position === 'GK').length, 1)
       assert.ok(water.every((a) => a.p.fouls < 3 || a.state === 'excluded'))
     }
-    assert.ok(m.agents.every((a) => Number.isFinite(a.x + a.y) && a.x >= 0 && a.x <= 20 && a.y >= 0 && a.y <= 25))
+    assert.ok(m.agents.every((a) => Number.isFinite(a.x + a.y) && a.x >= 0 && a.x <= 20 && a.y >= -POOL.BEHIND && a.y <= 25 + POOL.BEHIND))
   }
   assert.deepEqual([...dirs], ['1:-1', '2:-1', '3:1', '4:1']) // החלפת צדדים במחצית
   const r = m.result()
@@ -150,7 +150,9 @@ test('פנדל נספר כאישית ונזרק מ-5 מטר', () => {
   assert.ok(m.ball.flight.isPenalty)
   const by = m.ball.flight.by
   const goalY = m.teams[by.team].dir < 0 ? 0 : 25
+  assert.equal(DIST.penalty, 5)
   assert.ok(Math.abs(Math.abs(by.y - goalY) - 5) < 1)
+  assert.ok(m.events.some((e) => e.type === 'penalty' && e.text.includes('6 המטר')))
 })
 
 test('פסק זמן: רק בהחזקת כדור, ורק פעמיים', () => {

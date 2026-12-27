@@ -2,13 +2,14 @@ import { Info, Wand2 } from 'lucide-react'
 import { useState } from 'react'
 import { POSITION_LABELS } from '../../data/labels.js'
 import { SLOTS, positionFit } from '../../data/positions.js'
+import { DIST, POOL } from '../../engine/rules.js'
 import { useGame } from '../../state/useGame.js'
 import { lineupIds, swapPlayers } from '../../world/lineup.js'
 import { isForeign, squadOf } from '../../world/squads.js'
 import { pendingDeal } from '../../world/transfers.js'
 import { Button, Column, Columns, Empty, Page, SectionTitle, Segmented, StaminaBar } from '../components/bits.jsx'
 import Flag from '../components/Flag.jsx'
-import { HandMark, InjuryTag } from '../components/playerTags.jsx'
+import { HandText, InjuryTag } from '../components/playerTags.jsx'
 import PlayerAvatar from '../components/PlayerAvatar.jsx'
 import PlayerCard from '../components/PlayerCard.jsx'
 import TacticsPicker from '../components/TacticsPicker.jsx'
@@ -17,6 +18,10 @@ import { average } from '../format.js'
 
 // מיקום באחוזים על הבריכה לרוחב: תוקפים שמאלה, השער שלנו מימין. אותה כיווניות כמו במשחק החי.
 const SPOTS = { CF: [17, 50], LW: [23, 83], RW: [23, 17], LD: [47, 79], RD: [47, 21], CB: [58, 50], GK: [87, 50] }
+
+// קווי 2 מ' ו-6 מ' ונקודת 5 המטר בשני הצדדים, באותם מרחקים כמו בבריכה החיה
+const percent = (d) => `${(d / POOL.L) * 100}%`
+const SIDES = [(d) => d, (d) => POOL.L - d]
 
 const ring = (v) => (v > 60 ? '#5be08f' : v > 35 ? '#ffd23f' : '#ff6b63')
 
@@ -38,6 +43,7 @@ export default function SquadScreen() {
   ]
 
   const canSwap = (id) => selected && id !== selected && swapPlayers(lineup, selected, id, squad) !== null
+  const dimmed = (id) => Boolean(selected) && id !== selected && !canSwap(id)
   const tap = (id) => {
     if (id === selected) return setSelected(null)
     if (canSwap(id)) {
@@ -53,12 +59,14 @@ export default function SquadScreen() {
       title="סגל וטקטיקה"
       actions={
         <>
-          <p aria-live="polite" className={`min-w-0 flex-1 truncate text-sm ${selected ? 'text-buoy' : 'text-mist'}`}>
-            {!selected
-              ? 'לחץ על שחקן ואז על מחליף'
-              : career.players[selected].injury
-                ? `${career.players[selected].name} פצוע ולא יכול להיכנס לטופס`
-                : `בחר שחקן להחלפה עם ${career.players[selected].name}`}
+          <p aria-live="polite" className="min-w-0 flex-1 text-sm leading-tight text-mist">
+            {selected ? (
+              <span className="inline-block max-w-full truncate rounded-lg bg-raised px-2.5 py-1.5">
+                נבחר: <b className="text-buoy">{career.players[selected].name}</b> — {career.players[selected].injury ? 'פצוע, לא יכול להיכנס לטופס' : 'לחץ על שחקן אחר להחלפה'}
+              </span>
+            ) : (
+              'לחץ על שחקן ואז על מחליף'
+            )}
           </p>
           {selected && (
             <Button className="shrink-0 px-3 text-sm" onClick={() => setView('card')}>
@@ -82,13 +90,12 @@ export default function SquadScreen() {
       <Columns className="grid-cols-[1.15fr_1fr]">
         <div className="min-h-0 pb-3">
           <div className="relative h-full max-h-[34rem] min-h-64 overflow-hidden rounded-2xl bg-linear-to-b from-[#0f86ad] to-[#1fa6c8] ring-3 ring-[#c9d9de] ring-inset">
-            {[
-              ['8%', 'border-rope'],
-              ['20%', 'border-buoy'],
-              ['80%', 'border-buoy'],
-              ['92%', 'border-rope'],
-            ].map(([left, tone]) => (
-              <div key={left} aria-hidden="true" className={`absolute inset-y-0 border-s-2 border-dashed opacity-80 ${tone}`} style={{ left }} />
+            {SIDES.map((at, i) => (
+              <div key={i} aria-hidden="true">
+                <div className="absolute inset-y-0 border-s-2 border-dashed border-rope opacity-80" style={{ left: percent(at(DIST.two)) }} />
+                <div className="absolute inset-y-0 border-s-2 border-dashed border-buoy opacity-80" style={{ left: percent(at(DIST.six)) }} />
+                <div className="absolute top-1/2 size-2 -translate-1/2 rounded-full bg-rope ring-1 ring-foam" style={{ left: percent(at(DIST.penalty)) }} />
+              </div>
             ))}
             <div aria-hidden="true" className="absolute inset-y-0 left-1/2 border-s border-foam/50" />
             <div aria-hidden="true" className="absolute top-1/2 left-0 h-24 w-2 -translate-y-1/2 bg-foam" />
@@ -101,17 +108,16 @@ export default function SquadScreen() {
                   type="button"
                   aria-pressed={selected === p.id}
                   onClick={() => tap(p.id)}
-                  className="absolute flex w-22 -translate-x-1/2 -translate-y-1/2 flex-col items-center"
+                  className={`absolute flex w-22 -translate-x-1/2 -translate-y-1/2 flex-col items-center ${dimmed(p.id) ? 'opacity-50' : ''}`}
                   style={{ left: `${SPOTS[slot][0]}%`, top: `${SPOTS[slot][1]}%` }}
                 >
                   <span
-                    className={`relative grid size-13 place-items-center rounded-full ${selected === p.id ? 'ring-4 ring-buoy' : canSwap(p.id) ? 'ring-3 ring-buoy' : ''}`}
+                    className={`relative grid size-13 place-items-center rounded-full ${selected === p.id ? 'ring-4 ring-buoy' : ''}`}
                     style={{ background: `conic-gradient(${ring(p.stamina)} ${p.stamina}%, #0a3247 0)` }}
                   >
                     <PlayerAvatar player={p} colors={colors} size={46} />
                     {pendingDeal(career, p.id) && <span className="absolute -start-3 top-0 rounded bg-rope px-1 text-xs font-bold text-deep">עוזב</span>}
                     {isForeign(p, club) && <span className="absolute -end-3 top-0 rounded bg-deep px-1 text-xs font-bold text-aqua">זר</span>}
-                    <HandMark hand={p.hand} className="absolute -end-4 top-6" />
                   </span>
                   <span className="relative -mt-1.5 max-w-full rounded-md bg-deep/85 px-1.5 py-0.5 text-center leading-tight">
                     <span className="flex items-center justify-center gap-1">
@@ -164,7 +170,7 @@ export default function SquadScreen() {
                           role={roleOf?.(id)}
                           colors={colors}
                           selected={selected === id}
-                          open={canSwap(id)}
+                          dimmed={dimmed(id)}
                           onClick={() => tap(id)}
                         />
                       ))}
@@ -178,7 +184,7 @@ export default function SquadScreen() {
   )
 }
 
-function SquadRow({ player: p, role, colors, selected, open, onClick }) {
+function SquadRow({ player: p, role, colors, selected, dimmed, onClick }) {
   const form = average(p.ratings)
   return (
     <li>
@@ -186,20 +192,19 @@ function SquadRow({ player: p, role, colors, selected, open, onClick }) {
         type="button"
         aria-pressed={selected}
         onClick={onClick}
-        className={`flex min-h-12 w-full items-center gap-2.5 rounded-xl px-2 py-1 text-start ${selected ? 'bg-raised ring-2 ring-buoy' : open ? 'bg-surface ring-1 ring-buoy' : 'bg-surface'}`}
+        className={`flex min-h-12 w-full items-center gap-2.5 rounded-xl px-2 py-1 text-start ${selected ? 'bg-raised ring-2 ring-buoy' : 'bg-surface'} ${dimmed ? 'opacity-50' : ''}`}
       >
         <PlayerAvatar player={p} colors={colors} size={40} />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5">
             <Flag nation={p.nationality} />
             <span className="truncate leading-tight font-bold">{p.name}</span>
-            <HandMark hand={p.hand} />
             <ForeignTag player={p} />
             <InjuryTag injury={p.injury} />
             <MoveTag playerId={p.id} />
           </span>
           <span className="num block truncate text-xs text-mist">
-            {role || POSITION_LABELS[p.position]}, גיל {p.age}
+            {role || POSITION_LABELS[p.position]}, גיל {p.age}, <HandText hand={p.hand} />
             {form && `, יכולת ${form.toFixed(1)}`}
           </span>
         </span>

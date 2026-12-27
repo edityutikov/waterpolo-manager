@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { SCREENS, clearPlace, deleteCareer, resumeLast, saveCareer, savePlace } from '../src/state/saves.js'
+import { make } from './helpers.js'
+
+const memory = () => {
+  const map = new Map()
+  return { map, getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, v), removeItem: (k) => map.delete(k) }
+}
+const career = make()
+
+test('מיקום שמור: כל מסך נפתח מחדש באותה קריירה, כולל דוח מועדון', () => {
+  const s = memory()
+  saveCareer(2, career, s)
+  for (const tab of SCREENS) {
+    savePlace({ slot: 2, tab }, s)
+    const back = resumeLast(s)
+    assert.deepEqual([back.slot, back.tab, back.reportId], [2, tab, null])
+    assert.equal(back.career.managerName, career.managerName)
+  }
+  savePlace({ slot: 2, tab: 'competitions', reportId: 'ita-1' }, s)
+  assert.deepEqual([resumeLast(s).tab, resumeLast(s).reportId], ['competitions', 'ita-1'])
+})
+
+test('מיקום שמור: יציאה יזומה מנקה אותו, והקריירה נשארת', () => {
+  const s = memory()
+  saveCareer(1, career, s)
+  savePlace({ slot: 1, tab: 'market' }, s)
+  clearPlace(s)
+  assert.equal(resumeLast(s), null)
+  assert.equal(s.map.size, 1)
+})
+
+test('מיקום שמור: מידע חסר או פגום מחזיר למסך הפתיחה או לבית, בלי ליפול', () => {
+  const s = memory()
+  assert.equal(resumeLast(s), null)
+  savePlace({ slot: 1, tab: 'home' }, s)
+  assert.equal(resumeLast(s), null) // אין שמירה במשבצת
+  saveCareer(1, career, s)
+  savePlace({ slot: 1, tab: 'nope', reportId: 'toString' }, s)
+  assert.deepEqual([resumeLast(s).tab, resumeLast(s).reportId], ['home', null])
+  for (const bad of ['', '{', 'null', '5', '{"slot":9,"tab":"home"}', '{"slot":"__proto__"}']) {
+    s.setItem('wpm-last', bad)
+    assert.equal(resumeLast(s), null, bad)
+  }
+  savePlace({ slot: 1, tab: 'home' }, s)
+  s.setItem([...s.map.keys()].find((k) => k.includes('save')), '{"career":{"version":4}}')
+  assert.equal(resumeLast(s), null)
+  deleteCareer(1, s)
+  assert.equal(resumeLast(s), null)
+  assert.equal(resumeLast({ getItem: () => { throw new Error('חסום') } }), null)
+  savePlace({ slot: 1, tab: 'home' }, { setItem: () => { throw new Error('מלא') } })
+})

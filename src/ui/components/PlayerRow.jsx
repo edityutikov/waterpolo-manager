@@ -3,11 +3,11 @@ import { useGame } from '../../state/useGame.js'
 import ClubBadge from './ClubBadge.jsx'
 import PlayerAvatar from './PlayerAvatar.jsx'
 import Flag from './Flag.jsx'
-import { InjuryTag } from './playerTags.jsx'
+import { HandText, InjuryTag } from './playerTags.jsx'
 import { ForeignTag, MoveTag } from './transferBits.jsx'
 
-// שורת שחקן ברשימה. action = כפתור נפרד בסוף השורה. club = הצגת סמל המועדון.
-export default function PlayerRow({ player: p, club, detail, side, action, selected, onClick }) {
+// שורת שחקן ברשימה. action = כפתור נפרד בסוף השורה. club = הצגת סמל המועדון. note = פירוט בשורה נפרדת, כשאין לו מקום ליד הגיל והיד.
+export default function PlayerRow({ player: p, club, detail, note, side, action, selected, onClick }) {
   const { career } = useGame()
   return (
     <li className={`flex items-center border-t border-line first:border-t-0 ${selected ? 'bg-raised' : ''}`}>
@@ -22,9 +22,10 @@ export default function PlayerRow({ player: p, club, detail, side, action, selec
             <MoveTag playerId={p.id} />
           </span>
           <span className="num block truncate text-xs text-mist">
-            {POSITION_LABELS[p.position]}, גיל {p.age}
+            {POSITION_LABELS[p.position]}, גיל {p.age}, <HandText hand={p.hand} />
             {detail && `, ${detail}`}
           </span>
+          {note && <span className="num block truncate text-xs text-mist">{note}</span>}
         </span>
         {club && <ClubBadge club={club} size={24} />}
         <span className="shrink-0 text-center">

@@ -6,9 +6,10 @@ import { HAND } from '../data/hands.js'
 import { bodyOf } from '../data/physique.js'
 import { decide, goalChance, isFouledOut, shotOutcome } from './decisions.js'
 import { hyp, isActive, manAdvantage, moveAgents, nearestOpponent, startLinePosition, toWorld, updateTargets } from './movement.js'
-import { DEAD_TIME, DT, POOL, RULES, SHOOTING, TURNOVERS, shootoutDecided } from './rules.js'
+import { DEAD_TIME, DIST, DT, POOL, RULES, SHOOTING, TURNOVERS, shootoutDecided } from './rules.js'
 import { lobEdge, penaltySave, penaltyShot, quickRelease } from './skills.js'
 import { BENCH_RECOVERY, fatigueFactor, maxSpeed, recover } from './stamina.js'
+import { counterTargets, decideCounter, openCounter } from './transition.js'
 
 const newStats = () => ({ goals: 0, shots: 0, assists: 0, saves: 0, steals: 0, seconds: 0 })
 
@@ -35,6 +36,7 @@ export class MatchEngine {
     this.fx = []
     this.lastPasser = null
     this.penalty = null
+    this.counter = null // מתפרצת פעילה, ראה transition.js
     this.sprinters = []
     this.coachTimer = 0
     this.driveTimer = 0
@@ -58,7 +60,7 @@ export class MatchEngine {
       cohesion: t.cohesion ?? 50,
       isAI: idx !== userTeam,
       lockTactics: t.lockTactics ?? false, // לכיול: המאמן האוטומטי לא משנה טקטיקה
-      stats: { shots: 0, powerPlays: 0, powerGoals: 0, steals: 0 },
+      stats: { shots: 0, powerPlays: 0, powerGoals: 0, steals: 0, counters: 0, counterGoals: 0 },
       roster: t.players.map((p) => ({
         id: p.id,
         name: p.name,
@@ -110,6 +112,7 @@ export class MatchEngine {
     if (this.awaiting || this.phase === 'finished') return
 
     updateTargets(this)
+    counterTargets(this)
     moveAgents(this, DT)
     this.updateRoster()
     this.updateBall()
@@ -205,6 +208,7 @@ export class MatchEngine {
   }
 
   endQuarter() {
+    this.counter = null
     const last = this.quarter >= RULES.QUARTERS
     if (last && this.knockout && this.teams[0].score === this.teams[1].score) return this.startShootout()
     this.say(last ? 'final' : 'quarterEnd')
@@ -298,7 +302,9 @@ export class MatchEngine {
       b.z = 0
       if (this.phase !== 'live') return
       b.decisionT -= DT
-      if (b.decisionT <= 0) decide(this, h)
+      if (b.decisionT > 0) return
+      if (this.counter?.team === h.team) decideCounter(this, h)
+      else decide(this, h)
     } else if (b.mode === 'pass' || b.mode === 'shot') {
       const f = b.flight
       f.t += DT
@@ -326,17 +332,19 @@ export class MatchEngine {
           best = a
         }
       }
-      if (best) this.gain(best, { rebound: b.reboundTeam === best.team })
+      if (best) this.gain(best, { rebound: b.reboundTeam === best.team, cause: b.cause })
     }
   }
 
-  // שחקן מקבל שליטה בכדור
-  gain(agent, { rebound = false } = {}) {
+  // שחקן מקבל שליטה בכדור. cause: הסיבה לחילוף ההחזקה, כשהיא יכולה לפתוח מתפרצת.
+  gain(agent, { rebound = false, cause = null } = {}) {
     const b = this.ball
     b.mode = 'held'
     b.holder = agent
     b.flight = null
     b.reboundTeam = null
+    b.cause = null
+    b.mustPass = false
     b.decisionT = (0.45 + this.rng.next() * 0.45) * (quickRelease(agent) ? HAND.release : 1)
     if (agent.team !== this.possession) {
       const team = this.teams[agent.team]
@@ -349,14 +357,25 @@ export class MatchEngine {
       for (const a of this.agents) if (a.team === agent.team && a.state === 'excluded') a.timer = 0
       if (other.setPlay?.active) other.setPlay = null
       if (team.setPlay && team.setPlay.type !== 'powerplay') team.setPlay.active = true
+      this.counter = null
+      if (cause) openCounter(this, agent, cause)
     } else if (rebound) {
       this.shotClock = Math.max(this.shotClock, RULES.SHOT_CLOCK_SECOND)
       this.lastPasser = null
     }
   }
 
-  setLoose(x, y, vx, vy, reboundTeam = null) {
-    Object.assign(this.ball, { mode: 'loose', holder: null, flight: null, x, y, vx, vy, z: 0, reboundTeam })
+  // חטיפה מידי המחזיק
+  stealFrom(def, holder) {
+    def.p.stats.steals++
+    this.say('steal', { player: def.p, other: holder.p, team: def.team })
+    this.addFx('splash', def.x, def.y, 0.5)
+    this.gain(def, { cause: 'steal' })
+  }
+
+  setLoose(x, y, vx, vy, reboundTeam = null, cause = null) {
+    this.counter = null
+    Object.assign(this.ball, { cause, mode: 'loose', holder: null, flight: null, x, y, vx, vy, z: 0, reboundTeam })
   }
 
   fly(mode, from, flight) {
@@ -389,20 +408,20 @@ export class MatchEngine {
     if (f.interceptor && isActive(f.interceptor)) {
       f.interceptor.p.stats.steals++
       this.say('intercept', { player: f.interceptor.p, other: f.by.p, team: f.interceptor.team })
-      this.gain(f.interceptor)
+      this.gain(f.interceptor, { cause: 'steal' })
     } else if (f.target === f.receiver && isActive(f.receiver)) {
       this.gain(f.receiver)
       this.lastPasser = f.by
     } else this.setLoose(this.ball.x, this.ball.y, 0, 0)
   }
 
-  startShot(shooter, q, isPenalty = false) {
+  startShot(shooter, q, { isPenalty = false, direct = false, counter = null } = {}) {
     const team = this.teams[shooter.team]
     const rng = this.rng
     const goalY = team.dir < 0 ? 0 : POOL.L
     const keeper = this.agents.find((a) => a.team !== shooter.team && a.slot === 'GK')
     const blocker = nearestOpponent(this, shooter).agent
-    const lob = !isPenalty && rng.chance(SHOOTING.lobRate)
+    const lob = !isPenalty && !counter && rng.chance(SHOOTING.lobRate)
     const chance = lob ? clamp(q * Math.exp(lobEdge(shooter, keeper) * SHOOTING.lob), 0.02, 0.88) : q
     const outcome = shotOutcome(this, shooter, chance, { isPenalty, lob })
     const sign = rng.chance(0.5) ? 1 : -1
@@ -416,12 +435,13 @@ export class MatchEngine {
       block: { x: (shooter.x + blocker.x) / 2, y: (shooter.y + blocker.y) / 2 },
     }[outcome]
     const dist = hyp(shooter.x - to.x, shooter.y - to.y)
+    this.counter = null
     shooter.p.stats.shots++
     team.stats.shots++
     this.addFx('splash', shooter.x, shooter.y, 0.6)
     this.fly('shot', shooter, {
-      to, outcome, keeper, blocker, isPenalty, lob,
-      far: dist > 5.8,
+      to, outcome, keeper, blocker, isPenalty, lob, direct, counter,
+      far: Math.abs(shooter.y - goalY) > DIST.six,
       powerPlay: manAdvantage(this, shooter.team) > 0,
       assist: isPenalty ? null : this.lastPasser,
       duration: lob ? 0.7 + dist / 7 : 0.25 + dist / 13,
@@ -440,8 +460,8 @@ export class MatchEngine {
     const scatter = () => [this.rng.range(-4, 4), back * this.rng.range(3, 8)]
     if (outcome === 'save' || outcome === 'rebound' || outcome === 'corner') {
       keeper.p.stats.saves++
-      this.say(f.isPenalty ? 'penaltySave' : outcome, { player: keeper.p, other: by.p, team: def })
-      if (outcome === 'save') this.gain(keeper)
+      this.say(f.isPenalty ? 'penaltySave' : f.counter ? 'counterSave' : outcome, { player: keeper.p, other: by.p, team: def })
+      if (outcome === 'save') this.gain(keeper, { cause: 'save' })
       else if (outcome === 'rebound') this.setLoose(b.x, keeper.y + back * 0.9, ...scatter(), by.team)
       else this.giveCorner(by.team, b.x)
     } else if (outcome === 'miss') {
@@ -452,7 +472,7 @@ export class MatchEngine {
       this.setLoose(b.x, clamp(b.y + back * 0.9, 0.5, POOL.L - 0.5), ...scatter(), by.team)
     } else {
       this.say('block', { player: blocker.p, other: by.p, team: def })
-      this.setLoose(b.x, b.y, this.rng.range(-5, 5), this.rng.range(-5, 5), by.team)
+      this.setLoose(b.x, b.y, this.rng.range(-5, 5), this.rng.range(-5, 5), by.team, 'block')
     }
   }
 
@@ -475,7 +495,8 @@ export class MatchEngine {
     const assist = f.assist && f.assist !== f.by ? f.assist : null
     if (assist) assist.p.stats.assists++
     if (f.powerPlay) team.stats.powerGoals++
-    const type = f.isPenalty ? 'goalPenalty' : f.powerPlay ? 'goalPower' : f.far ? 'goalFar' : assist ? 'goalAssist' : 'goal'
+    if (f.counter) team.stats.counterGoals++
+    const type = f.isPenalty ? 'goalPenalty' : f.counter ? 'goalCounter' : f.powerPlay ? 'goalPower' : f.far ? 'goalFar' : assist ? 'goalAssist' : 'goal'
     this.say(type, { player: f.by.p, other: assist?.p, team: team.idx })
     this.addFx('goal', this.ball.x, this.ball.y, 1.6, team.idx)
     f.by.p.morale = Math.min(100, f.by.p.morale + 2)
@@ -512,6 +533,7 @@ export class MatchEngine {
   }
 
   whistle() {
+    this.counter = null
     this.phase = 'whistle'
     this.timer = DEAD_TIME.whistle
   }
@@ -536,6 +558,7 @@ export class MatchEngine {
   }
 
   callPenalty(def, victim) {
+    this.counter = null
     def.p.fouls++
     this.say('penalty', { player: def.p, team: def.team })
     this.addFx('whistle', def.x, def.y)
@@ -562,7 +585,7 @@ export class MatchEngine {
       this.phase = 'shootout'
       this.timer = Infinity // עד שהכדור נוחת
     } else this.phase = 'live'
-    this.startShot(shooter, q, true)
+    this.startShot(shooter, q, { isPenalty: true })
     this.penalty = null
   }
 
@@ -585,6 +608,7 @@ export class MatchEngine {
     if (this.possession !== team.idx || this.ball.mode !== 'held') return
     team.timeoutPending = false
     team.timeouts--
+    this.counter = null
     this.timeoutTeam = team.idx
     this.phase = 'timeout'
     this.timer = DEAD_TIME.timeout

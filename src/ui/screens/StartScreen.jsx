@@ -45,7 +45,7 @@ export default function StartScreen({ onNew }) {
 
   return (
     <main className="mx-auto grid min-h-0 w-full max-w-5xl flex-1 grid-cols-[1fr_1.2fr] gap-6 pt-[env(safe-area-inset-top)] pr-[max(1.5rem,env(safe-area-inset-right))] pb-[env(safe-area-inset-bottom)] pl-[max(1rem,env(safe-area-inset-left))]">
-      <div className="relative flex min-h-0 flex-col justify-center">
+      <div className="flex min-h-0 flex-col justify-center">
         <h1 className="text-5xl leading-none font-black">
           מנג׳ר
           <br />
@@ -53,7 +53,7 @@ export default function StartScreen({ onNew }) {
         </h1>
         <div className="lane-rope my-5" />
         <p className="text-mist">אתה על שפת הבריכה. בחר קבוצה, הרכב וטקטיקה, ונהל את המשחק בזמן אמת.</p>
-        <div className="absolute right-0 bottom-3 flex gap-2">
+        <div className="mt-4 flex gap-2">
           <MuteButton className="grid size-11 place-items-center rounded-xl bg-surface" />
           <FullscreenButton className="grid size-11 place-items-center rounded-xl bg-surface" />
         </div>

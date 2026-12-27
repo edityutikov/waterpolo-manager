@@ -1,4 +1,5 @@
-import { ATTACK, DEFENSE, INTENSITY, POOL } from './rules.js'
+import { ATTACK, DEFENSE, DIST, INTENSITY, POOL, REENTRY, TRANSITION } from './rules.js'
+import { clamp } from '../world/rng.js'
 import { drainAgent, maxSpeed } from './stamina.js'
 
 // מהיר בהרבה מ-Math.hypot, ונקרא אלפי פעמים בשנייה
@@ -16,9 +17,9 @@ const SET_ATTACK = {
   CF: [10, 2.6],
   LW: [3.6, 3],
   RW: [16.4, 3],
-  LD: [4.8, 6.4],
-  RD: [15.2, 6.4],
-  CB: [10, 7.6],
+  LD: [4.8, 6.8],
+  RD: [15.2, 6.8],
+  CB: [10, 7.8],
 }
 // 6 על 5: מבנה 4-2
 const POWER_PLAY = {
@@ -45,6 +46,18 @@ const KICKOFF = { CB: [10, 11.8], LD: [6, 10.8], RD: [14, 10.8], LW: [2.8, 11.2]
 const START_U = { LW: 2, LD: 5.2, CB: 8.4, CF: 11.6, RD: 14.8, RW: 18 }
 
 export const isActive = (a) => a.state === 'play'
+
+// נקודת ההמתנה באזור ההרחקה, מאחורי קו השער של הקבוצה
+export const reentrySpot = (team) => ({ x: REENTRY.x, y: team.dir < 0 ? POOL.L + REENTRY.behind : -REENTRY.behind })
+const EDGE = 0.3
+const isBehindLine = (a) => a.y < EDGE - 0.01 || a.y > POOL.L - EDGE + 0.01
+
+// המורחק שוחה קודם לאורך קו השער אל הפינה, ורק שם חוצה אותו. כך הוא לא עובר דרך השער.
+function exclusionTarget(a, team) {
+  const spot = reentrySpot(team)
+  if (isBehindLine(a) || a.x < REENTRY.width) return aim(a, spot, 0.9)
+  aim(a, { x: spot.x, y: clamp(spot.y, 0.8, POOL.L - 0.8) }, 0.95)
+}
 
 export function manAdvantage(m, teamIdx) {
   let diff = 0
@@ -111,7 +124,20 @@ function attackTarget(m, a, team, adv) {
   }
   const pos = toWorld(team, u, d)
   const dist = hyp(pos.x - a.x, pos.y - a.y)
-  aim(a, pos, dist > 3.5 ? 0.95 * boost : 0.6)
+  aim(a, pos, dist > 3.5 ? TRANSITION.attack * boost : 0.6)
+}
+
+// חזרה להגנה: שוחים לנקודה שבין היעד של התוקף לשער, בקצב שלו, ולא רודפים אחרי המיקום הנוכחי שלו
+function retreatTarget(a, opp, mark, at, tactic) {
+  const mine = toAttack(opp, a.x, a.y)
+  const goal = toAttack(opp, mark.tx, mark.ty)
+  const gap = Math.max(1, tactic.gap)
+  const len = hyp(10 - goal.u, goal.d) || 1
+  const pos = toWorld(opp, goal.u + ((10 - goal.u) / len) * gap, Math.max(1.2, goal.d - (goal.d / len) * gap))
+  const match = (maxSpeed(mark) * mark.pace) / maxSpeed(a)
+  const [low, high] = mine.d < at.d - 0.6 ? TRANSITION.match : TRANSITION.chase
+  const pace = clamp(mine.d < at.d - 0.6 ? match : match * 1.12, low, high)
+  aim(a, pos, pace * tactic.transition)
 }
 
 function defendTarget(m, a, team, rivals, zoneIndex) {
@@ -126,6 +152,9 @@ function defendTarget(m, a, team, rivals, zoneIndex) {
     const mark = rivals[MARKS[a.slot]] ?? rivals.CF ?? Object.values(rivals)[0]
     if (!mark) return aim(a, toWorld(opp, 10, 4), 0.6)
     const at = toAttack(opp, mark.x, mark.y)
+    // התוקף עדיין בדרך לעמדה שלו: ממשיכים לחזור, ולא מאטים לשמירה צמודה
+    const ahead = at.d - toAttack(opp, mark.tx, mark.ty).d
+    if (at.d > TRANSITION.line || (at.d > TRANSITION.set && ahead > 1.5)) return retreatTarget(a, opp, mark, at, tactic)
     let gap = tactic.gap
     if (at.d < 4.6) gap = Math.min(gap, 0.9)
     gap *= INTENSITY[team.tactics.intensity].gap
@@ -165,8 +194,10 @@ export function updateTargets(m) {
 
     for (const a of mine) {
       if (a.state === 'excluded') {
-        // פינת הכניסה מחדש, ליד השער של עצמו
-        aim(a, { x: 0.4, y: team.dir < 0 ? POOL.L - 0.5 : 0.5 }, 0.9)
+        exclusionTarget(a, team)
+      } else if (a.state === 'play' && isBehindLine(a)) {
+        // חוזר מההרחקה: קודם נכנס ישר למגרש, ורק אז פונה לעמדה
+        aim(a, { x: a.x, y: clamp(a.y, 2, POOL.L - 2) }, 1)
       } else if (a.state === 'leaving') {
         aim(a, { x: 0.3, y: team.dir < 0 ? POOL.L - 9 : 9 }, 1)
       } else if (dead) {
@@ -178,7 +209,7 @@ export function updateTargets(m) {
           aim(a, toWorld(team, u, POOL.L - own), m.phase === 'goal' ? 1.8 : 0.9)
         }
       } else if (m.phase === 'penalty') {
-        if (m.penalty.shooter === a) aim(a, toWorld(team, 10, 5.2), 1.7)
+        if (m.penalty.shooter === a) aim(a, toWorld(team, 10, DIST.penalty + 0.45), 1.7)
         else if (a.slot === 'GK') aim(a, toWorld(team, 10, POOL.L - 0.4), 1.2)
         else if (m.shootout) aim(a, { x: 1.6 + a.phaseIndex * 1.5 + a.team * 9.3, y: POOL.L / 2 }, 1.5)
         else {
@@ -236,8 +267,10 @@ export function moveAgents(m, dt) {
   }
   separate(m.agents)
   for (const a of m.agents) {
-    a.x = Math.max(0.3, Math.min(POOL.W - 0.3, a.x))
-    a.y = Math.max(0.3, Math.min(POOL.L - 0.3, a.y))
+    a.x = clamp(a.x, EDGE, POOL.W - EDGE)
+    // רק מורחק עובר את קו השער. מי שחוזר משם יכול רק להתקרב למגרש.
+    const out = POOL.BEHIND - 0.7
+    a.y = a.state === 'excluded' ? clamp(a.y, -out, POOL.L + out) : clamp(a.y, Math.min(EDGE, a.py), Math.max(POOL.L - EDGE, a.py))
   }
 }
 

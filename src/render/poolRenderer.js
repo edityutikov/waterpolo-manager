@@ -1,13 +1,15 @@
-import { POOL } from '../engine/rules.js'
+import { DIST, POOL } from '../engine/rules.js'
 import { drawActors } from './actorsRenderer.js'
 import { createCausticsTile } from './caustics.js'
 import { createEffects } from './effects.js'
+import { COLORS, CONES, FLOATS, reentryBox } from './markings.js'
 import { createProjection } from './projection.js'
 import { createReferees } from './referees.js'
 
 const GOAL_LEFT = (POOL.W - POOL.GOAL_W) / 2
 const GOAL_DEPTH = 1.1
 const GOAL_HEIGHT = 0.95
+const B = POOL.BEHIND // המים נמשכים אל מאחורי קווי השער
 const CAUSTIC_METERS = 9 // רוחב אריח האור במטרים
 
 // תצוגת שידור לרוחב. קורא את מצב המנוע בלבד.
@@ -94,16 +96,16 @@ function drawBase(ctx, v) {
     }
     // תעלת ניקוז ושפה
     ctx.fillStyle = '#3e6474'
-    ctx.fillRect(-1.5, -0.86, L + 3, W + 1.72)
+    ctx.fillRect(-B - 0.25, -0.86, L + 2 * B + 0.5, W + 1.72)
     ctx.fillStyle = 'rgba(255,255,255,0.16)'
-    for (let x = -1.45; x < L + 1.45; x += 0.3) {
+    for (let x = -B - 0.2; x < L + B + 0.2; x += 0.3) {
       ctx.fillRect(x, -0.82, 0.12, 0.2)
       ctx.fillRect(x, W + 0.62, 0.12, 0.2)
     }
     ctx.fillStyle = '#eef6f8'
-    ctx.fillRect(-1.35, -0.58, L + 2.7, W + 1.16)
+    ctx.fillRect(-B - 0.1, -0.58, L + 2 * B + 0.2, W + 1.16)
     // אריחי קו המים
-    for (let x = -1.25; x < L + 1.2; x += 0.5) {
+    for (let x = -B; x < L + B - 0.05; x += 0.5) {
       ctx.fillStyle = Math.round(x * 2) % 2 ? '#0f6f9c' : '#2a9cc4'
       ctx.fillRect(x, -0.36, 0.44, 0.24)
     }
@@ -113,13 +115,13 @@ function drawBase(ctx, v) {
     water.addColorStop(0.45, '#17a0c6')
     water.addColorStop(1, '#23b3d4')
     ctx.fillStyle = water
-    ctx.fillRect(-1.25, -0.14, L + 2.5, W + 0.44)
+    ctx.fillRect(-B, -0.14, L + 2 * B, W + 0.44)
     // צל הדופן הרחוקה
     const wall = ctx.createLinearGradient(0, -0.14, 0, 1.7)
     wall.addColorStop(0, 'rgba(3, 40, 66, 0.5)')
     wall.addColorStop(1, 'rgba(3, 40, 66, 0)')
     ctx.fillStyle = wall
-    ctx.fillRect(-1.25, -0.14, L + 2.5, 1.84)
+    ctx.fillRect(-B, -0.14, L + 2 * B, 1.84)
     // פסי קרקעית
     ctx.fillStyle = 'rgba(4, 52, 84, 0.2)'
     for (let i = 1; i < 6; i++) ctx.fillRect(0.9, (W / 6) * i - 0.16, L - 1.8, 0.32)
@@ -127,36 +129,35 @@ function drawBase(ctx, v) {
   drawDeckMarks(ctx, v)
 }
 
-const MARKS = [
-  { d: 2, color: '#ff4b45' },
-  { d: 5, color: '#ffd23f' },
-  { d: POOL.L / 2, color: '#ffffff' },
-]
-
-// סימוני מרחק על השפה: 2 מ', 5 מ' וחצי המגרש
+// קונוסים על שתי השפות. הספרה 5 מבדילה את סימון הפנדל מסימון ה-2 מ'.
 function drawDeckMarks(ctx, v) {
-  for (const { d, color } of MARKS) {
-    for (const y of d === POOL.L / 2 ? [d] : [d, POOL.L - d]) {
-      for (const x of [POOL.W + 1.25, -1.15]) {
-        const s = v.unit
-        const X = v.X(y)
-        const Y = v.Y(x)
-        ctx.fillStyle = 'rgba(3, 28, 42, 0.35)'
-        ctx.beginPath()
-        ctx.ellipse(X, Y + s * 0.3, s * 0.42, s * 0.16, 0, 0, Math.PI * 2)
-        ctx.fill()
-        ctx.fillStyle = color
-        ctx.strokeStyle = 'rgba(3, 28, 42, 0.55)'
-        ctx.lineWidth = 1
-        ctx.beginPath()
-        ctx.moveTo(X - s * 0.34, Y + s * 0.3)
-        ctx.lineTo(X - s * 0.11, Y - s * 0.45)
-        ctx.lineTo(X + s * 0.11, Y - s * 0.45)
-        ctx.lineTo(X + s * 0.34, Y + s * 0.3)
-        ctx.closePath()
-        ctx.fill()
-        ctx.stroke()
-      }
+  const s = v.unit
+  for (const { y, color, label } of CONES) {
+    for (const x of [POOL.W + 1.25, -1.15]) {
+      const X = v.X(y)
+      const Y = v.Y(x)
+      ctx.fillStyle = 'rgba(3, 28, 42, 0.35)'
+      ctx.beginPath()
+      ctx.ellipse(X, Y + s * 0.3, s * 0.42, s * 0.16, 0, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = color
+      ctx.strokeStyle = 'rgba(3, 28, 42, 0.55)'
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(X - s * 0.38, Y + s * 0.3)
+      ctx.lineTo(X - s * (label ? 0.26 : 0.11), Y - s * 0.5)
+      ctx.lineTo(X + s * (label ? 0.26 : 0.11), Y - s * 0.5)
+      ctx.lineTo(X + s * 0.38, Y + s * 0.3)
+      ctx.closePath()
+      ctx.fill()
+      ctx.stroke()
+      if (!label) continue
+      ctx.fillStyle = '#ffffff'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.direction = 'ltr'
+      ctx.font = `700 ${s * 0.8}px system-ui, sans-serif`
+      ctx.fillText(label, X, Y - s * 0.06)
     }
   }
 }
@@ -165,7 +166,7 @@ function drawWater(ctx, v, light, t) {
   const scale = CAUSTIC_METERS / 192
   onWater(ctx, v, () => {
     ctx.beginPath()
-    ctx.rect(-1.25, -0.14, POOL.L + 2.5, POOL.W + 0.44)
+    ctx.rect(-B, -0.14, POOL.L + 2 * B, POOL.W + 0.44)
     ctx.clip()
     light.forEach((pattern, i) => {
       const dir = i ? -1 : 1
@@ -173,7 +174,7 @@ function drawWater(ctx, v, light, t) {
       pattern.setTransform(new DOMMatrix([size, 0, 0, size, t * 0.32 * dir + Math.sin(t * 0.4) * 0.5, t * 0.17 * dir + i * 3]))
       ctx.globalAlpha = i ? 0.2 : 0.3
       ctx.fillStyle = pattern
-      ctx.fillRect(-1.25, -0.14, POOL.L + 2.5, POOL.W + 0.44)
+      ctx.fillRect(-B, -0.14, POOL.L + 2 * B, POOL.W + 0.44)
     })
     // ברק רך שנע לאורך הבריכה
     const shine = ((t * 1.1) % (POOL.L + 16)) - 8
@@ -183,13 +184,8 @@ function drawWater(ctx, v, light, t) {
     glow.addColorStop(1, 'rgba(255,255,255,0)')
     ctx.globalAlpha = 1
     ctx.fillStyle = glow
-    ctx.fillRect(-1.25, -0.14, POOL.L + 2.5, POOL.W + 0.44)
+    ctx.fillRect(-B, -0.14, POOL.L + 2 * B, POOL.W + 0.44)
   })
-}
-
-const ropeColor = (y) => {
-  const d = Math.min(y, POOL.L - y)
-  return d < 2 ? '#ff4b45' : d < 5 ? '#ffd23f' : '#f2fbff'
 }
 
 function drawLines(ctx, v, t) {
@@ -206,8 +202,16 @@ function drawLines(ctx, v, t) {
   cross(POOL.L / 2, 'rgba(255,255,255,0.5)', 0.09, [])
   for (const at of [(d) => d, (d) => POOL.L - d]) {
     cross(at(0), 'rgba(255,255,255,0.75)', 0.1, [])
-    cross(at(2), 'rgba(255,75,69,0.8)', 0.1, [0.5, 0.35])
-    cross(at(5), 'rgba(255,210,63,0.8)', 0.1, [0.5, 0.35])
+    cross(at(DIST.two), 'rgba(255,75,69,0.8)', 0.1, [0.5, 0.35])
+    cross(at(DIST.six), 'rgba(255,210,63,0.8)', 0.1, [0.5, 0.35])
+    // נקודת הפנדל, בלי קו מלא שיצטופף עם קו ה-6 מ'
+    ctx.fillStyle = COLORS.red
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)'
+    ctx.lineWidth = v.unit * 0.08
+    ctx.beginPath()
+    ctx.ellipse(v.X(at(DIST.penalty)), v.Y(POOL.W / 2), 0.24 * v.sx, 0.24 * v.sy, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
   }
   // חבלי מצופים לאורך השוליים: הצבע מסמן את המרחק מהשער
   for (const x of [POOL.W + 0.12, -0.12]) {
@@ -221,8 +225,8 @@ function drawLines(ctx, v, t) {
   drawFloats(ctx, v, t)
 }
 
-const FLOATS = [POOL.W + 0.12, -0.12].flatMap((x) => Array.from({ length: POOL.L * 2 }, (_, i) => ({ x, y: 0.25 + i * 0.5, color: ropeColor(0.25 + i * 0.5) })))
-const FLOAT_COLORS = [...new Set(FLOATS.map((f) => f.color))]
+const ROPES = [POOL.W + 0.12, -0.12].flatMap((x) => FLOATS.map((f) => ({ ...f, x })))
+const FLOAT_LAYERS = [...new Set(FLOATS.map((f) => f.color))].map((color) => [color, ROPES.filter((f) => f.color === color)])
 
 // כל צבע במסלול אחד: 5 מילויים בפריים במקום 300
 function drawFloats(ctx, v, t) {
@@ -230,30 +234,31 @@ function drawFloats(ctx, v, t) {
   const layer = (style, list, dx, dy, radius) => {
     ctx.fillStyle = style
     ctx.beginPath()
-    for (const { x, y } of list) {
-      const X = v.X(y) + dx
-      const Y = v.Y(x) + Math.sin(t * 1.6 + y * 0.9 + x) * v.unit * 0.05 + dy
-      ctx.moveTo(X + radius, Y)
-      ctx.arc(X, Y, radius, 0, Math.PI * 2)
+    for (const { x, y, size } of list) {
+      const X = v.X(y) + dx * size
+      const Y = v.Y(x) + Math.sin(t * 1.6 + y * 0.9 + x) * v.unit * 0.05 + dy * size
+      ctx.moveTo(X + radius * size, Y)
+      ctx.arc(X, Y, radius * size, 0, Math.PI * 2)
     }
     ctx.fill()
   }
-  layer('rgba(3, 44, 66, 0.35)', FLOATS, 0, r * 0.45, r)
-  for (const color of FLOAT_COLORS) layer(color, FLOATS.filter((f) => f.color === color), 0, 0, r)
-  layer('rgba(255,255,255,0.55)', FLOATS, -r * 0.3, -r * 0.35, r * 0.3)
+  layer('rgba(3, 44, 66, 0.35)', ROPES, 0, r * 0.45, r)
+  // המצופים הגדולים (5 מ') אחרונים, מעל הצהובים שלידם
+  for (const big of [false, true]) for (const [color, list] of FLOAT_LAYERS) layer(color, list.filter((f) => f.size > 1 === big), 0, 0, r)
+  layer('rgba(255,255,255,0.55)', ROPES, -r * 0.3, -r * 0.35, r * 0.3)
 }
 
-// אזור ההרחקה בפינה הקרובה, ליד השער של הקבוצה. מודגש רק כשיש בו מורחק.
+// אזור ההרחקה בפינה הקרובה, מאחורי קו השער של הקבוצה. מופיע רק כשיש מורחק.
 function drawExclusionZones(ctx, v, engine, t) {
   for (const team of engine.teams) {
     if (!engine.agents.some((a) => a.team === team.idx && a.state === 'excluded')) continue
-    const y = team.dir < 0 ? POOL.L - 2 : 0
+    const { y0, y1, x0, x1 } = reentryBox(team)
     const pulse = 0.5 + 0.5 * Math.sin(t * 5)
     ctx.fillStyle = `rgba(255, 75, 69, ${0.22 + pulse * 0.16})`
     ctx.strokeStyle = `rgba(255, 120, 112, ${0.65 + pulse * 0.35})`
     ctx.lineWidth = v.unit * 0.12
     ctx.beginPath()
-    ctx.roundRect(v.X(y), v.Y(1.9), 2 * v.sx, 1.9 * v.sy, v.unit * 0.25)
+    ctx.roundRect(v.X(y0), v.Y(x1), (y1 - y0) * v.sx, (x1 - x0) * v.sy, v.unit * 0.25)
     ctx.fill()
     ctx.stroke()
   }

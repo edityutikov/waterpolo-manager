@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import UpdateToast from './pwa/UpdateToast.jsx'
+import { clearPlace, savePlace } from './state/saves.js'
 import { useGame } from './state/useGame.js'
 import RotateOverlay from './ui/components/RotateOverlay.jsx'
 import SideNav from './ui/components/SideNav.jsx'
@@ -17,13 +18,19 @@ import TrainingScreen from './ui/screens/TrainingScreen.jsx'
 import { usePortrait } from './ui/usePortrait.js'
 
 export default function App() {
-  const { career, saveFailed } = useGame()
+  const { slot, career, saveFailed, resumed } = useGame()
   const [newSlot, setNewSlot] = useState(null)
-  const [tab, setTab] = useState('home')
-  const [reportId, setReportId] = useState(null) // המועדון שהדוח שלו פתוח מעל הלשונית
+  const [tab, setTab] = useState(resumed?.tab ?? 'home')
+  const [reportId, setReportId] = useState(resumed?.reportId ?? null) // המועדון שהדוח שלו פתוח מעל הלשונית
   const [offerId, setOfferId] = useState(null) // השחקן שהשוק נפתח עליו מתוך דוח
   const [inMatch, setInMatch] = useState(false)
   const portrait = usePortrait()
+  const open = Boolean(career)
+
+  // משחק חי לא נשמר באמצע, ולכן סגירה בתוכו מחזירה למסך הבית
+  useEffect(() => {
+    if (open) savePlace(inMatch ? { slot, tab: 'home' } : { slot, tab, reportId })
+  }, [open, slot, tab, reportId, inMatch])
 
   let screen
   if (!career) {
@@ -46,6 +53,10 @@ export default function App() {
       setOfferId(playerId)
       setTab(next)
     }
+    const leave = () => {
+      clearPlace()
+      go('home')
+    }
     screen = (
       <div className="flex min-h-0 flex-1">
         <SideNav tab={tab === 'history' ? 'home' : tab} onChange={go} offers={career.market.offers.length} />
@@ -53,7 +64,7 @@ export default function App() {
           {reportId && <ClubReport key={reportId} clubId={reportId} onBack={() => setReportId(null)} onOffer={(id) => go('market', id)} />}
           {/* המסך שמתחת לדוח נשאר טעון, כדי שחזרה תשמור על הליגה והתצוגה שנבחרו */}
           <div className={reportId ? 'hidden' : 'contents'}>
-            {tab === 'home' && <HomeScreen onPlay={() => setInMatch(true)} onGo={go} onClub={setReportId} onLeave={() => go('home')} />}
+            {tab === 'home' && <HomeScreen onPlay={() => setInMatch(true)} onGo={go} onClub={setReportId} onLeave={leave} />}
             {tab === 'squad' && <SquadScreen />}
             {tab === 'competitions' && <CompetitionsScreen onClub={setReportId} />}
             {tab === 'training' && <TrainingScreen />}

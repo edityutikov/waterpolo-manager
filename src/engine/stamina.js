@@ -1,6 +1,6 @@
 import { BODY_EFFECT, massOf } from '../data/physique.js'
 import { positionFit } from '../data/positions.js'
-import { ATTACK, DEFENSE, INTENSITY } from './rules.js'
+import { ATTACK, COUNTER, DEFENSE, INTENSITY } from './rules.js'
 
 // מעל 65 אין פגיעה ביכולת; ב-0 נשארים 68%
 export const fatigueFactor = (stamina) => 0.68 + 0.32 * Math.min(1, stamina / 65)
@@ -24,6 +24,7 @@ export function drainAgent(m, agent, speedRatio, dt) {
   let rate = agent.slot === 'GK' ? 0.006 : 0.012 + 0.075 * speedRatio * speedRatio
   rate *= INTENSITY[team.tactics.intensity].drain
   rate *= defending ? DEFENSE[team.tactics.defense].drain : ATTACK[team.tactics.attack].drain
+  if (m.counter?.sprinters.has(agent)) rate *= COUNTER.drain
   rate *= 1.3 - (agent.p.attrs.endurance ?? KEEPER_SWIM) / 230
   rate *= 1 + massOf(agent.p) * BODY_EFFECT.drain
   rate *= 1 + Math.max(0, agent.p.age - 28) * 0.015

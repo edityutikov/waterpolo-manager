@@ -239,7 +239,7 @@ function Youth({ career, dispatch }) {
                 <PlayerRow
                   key={p.id}
                   player={p}
-                  detail={barred && !blocked ? barred : `פוטנציאל ${p.potential}`}
+                  note={barred && !blocked ? barred : `פוטנציאל ${p.potential}`}
                   selected={details?.id === p.id}
                   onClick={() => setDetails(p)}
                   action={

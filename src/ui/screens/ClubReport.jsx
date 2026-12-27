@@ -12,7 +12,7 @@ import ClubBadge from '../components/ClubBadge.jsx'
 import Flag from '../components/Flag.jsx'
 import PlayerAvatar from '../components/PlayerAvatar.jsx'
 import PlayerCard from '../components/PlayerCard.jsx'
-import { HandMark, InjuryTag } from '../components/playerTags.jsx'
+import { HandText, InjuryTag } from '../components/playerTags.jsx'
 import { ForeignTag, Tag } from '../components/transferBits.jsx'
 
 const VENUES = { home: 'בית', away: 'חוץ', neutral: 'ניטרלי' }
@@ -185,9 +185,10 @@ function ScoutRow({ player: p, club, slot, isKey, isScorer, selected, onClick })
             {isScorer && <Tag tone="bg-kelp text-deep">מלך שערים</Tag>}
             <InjuryTag injury={p.injury} />
           </span>
-          <span className="num mt-0.5 flex items-center gap-x-2 overflow-hidden text-xs whitespace-nowrap text-mist">
-            <span>{POSITION_LABELS[slot ?? p.position]}</span>
-            <HandMark hand={p.hand} />
+          <span className="num block truncate text-xs text-mist">
+            {POSITION_LABELS[slot ?? p.position]}, גיל {p.age}, <HandText hand={p.hand} />
+          </span>
+          <span className="num flex items-center gap-x-2.5 text-xs whitespace-nowrap text-mist">
             <bdi dir="ltr" title="גובה (ס״מ) / משקל (ק״ג)">
               {body.height}/{body.weight}
             </bdi>

@@ -174,6 +174,37 @@ export function loadCareer(slot, storage = localStorage) {
   return raw ? readCareer(JSON.parse(raw).career) : null
 }
 
+// המיקום האחרון באפליקציה: משבצת, מסך, והמועדון שהדוח שלו פתוח. נמחק רק ביציאה יזומה לתפריט.
+const PLACE_KEY = 'wpm-last'
+export const SCREENS = ['home', 'squad', 'competitions', 'training', 'market', 'finance', 'history']
+
+export function savePlace({ slot, tab, reportId = null }, storage = localStorage) {
+  try {
+    storage.setItem(PLACE_KEY, JSON.stringify({ slot, tab, reportId }))
+  } catch {
+    // אין מקום פנוי: בפתיחה הבאה פשוט יופיע המיקום הקודם
+  }
+}
+
+export const clearPlace = (storage = localStorage) => storage.removeItem(PLACE_KEY)
+
+// פותח את הקריירה שבה עצרו. null = מסך הפתיחה (אין מיקום, או שהשמירה חסרה או לא נפתחת).
+export function resumeLast(storage = localStorage) {
+  try {
+    const { slot, tab, reportId } = JSON.parse(storage.getItem(PLACE_KEY))
+    const career = SLOT_IDS.includes(slot) ? loadCareer(slot, storage) : null
+    if (!career) return null
+    return {
+      slot,
+      career,
+      tab: SCREENS.includes(tab) ? tab : 'home',
+      reportId: typeof reportId === 'string' && Object.hasOwn(career.clubs, reportId) ? reportId : null,
+    }
+  } catch {
+    return null
+  }
+}
+
 export function saveCareer(slot, career, storage = localStorage) {
   storage.setItem(keyOf(slot), JSON.stringify({ savedAt: Date.now(), career }))
 }

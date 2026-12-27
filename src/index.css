@@ -1,6 +1,6 @@
 @import 'tailwindcss';
 
-/* הצבעים מגיעים מהבריכה: מים עמוקים, מצוף צהוב (5 מ'), מצוף אדום (2 מ') */
+/* הצבעים מגיעים מהבריכה: מים עמוקים, מצוף צהוב (6 מ'), מצוף אדום (2 מ') */
 @theme {
   --color-deep: #071723;
   --color-surface: #0f2838;
@@ -67,7 +67,7 @@
   overscroll-behavior: contain;
 }
 
-/* קו מצופים: אדום עד 2 מ', צהוב עד 5 מ', לבן באמצע */
+/* קו מצופים: אדום עד 2 מ', צהוב עד 6 מ' עם מצוף אדום ב-5 מ', לבן באמצע */
 @utility lane-rope {
   height: 5px;
   border-radius: 3px;
@@ -75,11 +75,15 @@
     repeating-linear-gradient(to right, transparent 0 7px, var(--color-deep) 7px 9px),
     linear-gradient(
       to right,
-      var(--color-rope) 0 10%,
-      var(--color-buoy) 10% 27%,
-      var(--color-foam) 27% 73%,
-      var(--color-buoy) 73% 90%,
-      var(--color-rope) 90%
+      var(--color-rope) 0 8%,
+      var(--color-buoy) 8% 19%,
+      var(--color-rope) 19% 21%,
+      var(--color-buoy) 21% 24%,
+      var(--color-foam) 24% 76%,
+      var(--color-buoy) 76% 79%,
+      var(--color-rope) 79% 81%,
+      var(--color-buoy) 81% 92%,
+      var(--color-rope) 92%
     );
 }
 

@@ -1,6 +1,6 @@
 import { clamp } from '../world/rng.js'
 import { hyp, isActive, manAdvantage, nearestOpponent, toAttack } from './movement.js'
-import { ATTACK, DEFENSE, FOULS, INTENSITY, RULES, SHOOTING, TURNOVERS } from './rules.js'
+import { ATTACK, DEFENSE, DIST, FOULS, FREE_THROW, INTENSITY, RULES, SHOOTING, TURNOVERS } from './rules.js'
 import { HAND } from '../data/hands.js'
 import { blockEdge, duel, duelGuard, handFactor, isClutch, passing, quickRelease, saveSkill, shotOverGuard, shotSkill } from './skills.js'
 import { eff } from './stamina.js'
@@ -24,7 +24,7 @@ export function goalChance(m, a) {
     q *= 0.72 // גב לשער עם שומר צמוד
     if (m.teams[1 - a.team].tactics.defense === 'double') q *= 0.96
   }
-  const far = dist > 5
+  const far = dist > DIST.six
   q *= Math.exp((shotSkill(a, far) - saveSkill(keeper, far, near.dist > 2.2)) * SHOOTING.skill)
   q *= handFactor(a, adv > 0)
   if (isClutch(m)) q *= Math.exp((eff(a, 'composure') - eff(keeper, 'composure')) * SHOOTING.nerve)
@@ -57,7 +57,7 @@ function passSuccess(m, from, to) {
   return clamp(p, 0.35, 0.997)
 }
 
-// פעולות המגן על מחזיק הכדור. מחזיר true אם המהלך נעצר.
+// פעולות המגן על מחזיק הכדור. 'stop' = המהלך נעצר, 'free' = עבירה רגילה וזריקה חופשית.
 function defenderAction(m, h, near, d, side) {
   const { rng } = m
   const def = near.agent
@@ -77,32 +77,30 @@ function defenderAction(m, h, near, d, side) {
   if (rng.chance(foul)) {
     if (inside && rng.chance(0.11)) m.callPenalty(def, h)
     else m.callExclusion(def, h)
-    return true
+    return 'stop'
   }
 
   let steal = inside ? TURNOVERS.stealInside : d < 9 ? TURNOVERS.stealSet : TURNOVERS.stealTransition
   steal *= intensity.steal * tactic.steal
   steal *= clamp(1 + (eff(def, 'marking') - (inside ? duel(h) : passing(h))) / 130, 0.6, 1.5)
   if (rng.chance(steal)) {
-    def.p.stats.steals++
-    m.say('steal', { player: def.p, other: h.p, team: def.team })
-    m.addFx('splash', def.x, def.y, 0.5)
-    m.gain(def)
-    return true
+    m.stealFrom(def, h)
+    return 'stop'
   }
   // עבירה רגילה: זריקה חופשית, הכדור מוגן לרגע
   if (rng.chance(0.1 * intensity.foul)) {
     m.ball.protectedUntil = m.time + 1.6
     m.addFx('foul', def.x, def.y) // לסימון של השופט. בלי צליל ובלי אפקט מים
+    return 'free'
   }
-  return false
+  return null
 }
 
 function shootThreshold(m, h, dist) {
   const sc = Math.min(m.shotClock, m.clock)
   const tactic = ATTACK[m.teams[h.team].tactics.attack]
   let t = sc > RULES.SHOT_CLOCK_SECOND ? 0.44 : sc > 12 ? 0.33 : sc > 6 ? 0.21 : sc > 2.6 ? 0.13 : 0
-  if (dist > 5) t /= tactic.outside
+  if (dist > DIST.six) t /= tactic.outside
   if (manAdvantage(m, h.team) > 0 && sc > 6) t += 0.07 // ביתרון מספרי מחפשים את הזריקה הנכונה
   return t
 }
@@ -144,19 +142,30 @@ export function decide(m, h) {
   const side = Math.abs(u - 10)
   const dist = hyp(side, d)
   const near = nearestOpponent(m, h)
-  if (near.agent && near.dist < 1.6 && m.time > ball.protectedUntil && defenderAction(m, h, near, d, side)) return
+  if (near.agent && near.dist < 1.6 && m.time > ball.protectedUntil) {
+    const call = defenderAction(m, h, near, d, side)
+    if (call === 'stop') return
+    if (call === 'free') {
+      // מחוץ ל-6 מ' מותר לזרוק ישר. בתוך 6 מ' חייבים קודם למסור.
+      if (d < DIST.six) ball.mustPass = true
+      else if (dist < FREE_THROW.range && rng.chance(FREE_THROW.shoot)) {
+        m.say('direct', { player: h.p, team: h.team })
+        return m.startShot(h, goalChance(m, h), { direct: true })
+      }
+    }
+  }
 
   const q = goalChance(m, h)
   const lastChance = Math.min(m.shotClock, m.clock) < 2.4
   const threshold = shootThreshold(m, h, dist) + rng.range(-0.05, 0.05)
-  if ((d < 11 && q > threshold) || (lastChance && d < 17)) {
+  if (!ball.mustPass && ((d < 11 && q > threshold) || (lastChance && d < 17))) {
     m.startShot(h, q)
     return
   }
   const pass = bestPass(m, h)
   if (!pass) return
   const eager = d > 10 ? 0.4 : h.slot === 'CF' ? 0.45 : 0.72
-  if (pass.v > q * 1.2 || rng.chance(eager)) m.startPass(h, pass.a, pass.p)
+  if (ball.mustPass || pass.v > q * 1.2 || rng.chance(eager)) m.startPass(h, pass.a, pass.p)
 }
 
 // תוצאת הזריקה נקבעת ברגע השחרור, והכדור טס לנקודה המתאימה

@@ -19,7 +19,7 @@ const side = (id, tactics) => {
 }
 
 function batch(label, pairs, n, homeTactics) {
-  const s = { goals: [0, 0], q: [0, 0], shots: 0, excl: 0, out: 0, pen: 0, pp: 0, ppg: 0, steals: 0, viol: 0, saves: 0, wins: 0, draws: 0, real: 0, subs: 0, lowStamina: 0 }
+  const s = { goals: [0, 0], q: [0, 0], shots: 0, excl: 0, out: 0, pen: 0, pp: 0, ppg: 0, steals: 0, counters: 0, counterGoals: 0, viol: 0, saves: 0, wins: 0, draws: 0, real: 0, subs: 0, lowStamina: 0 }
   let games = 0
   for (const [h, a] of pairs) {
     for (let i = 0; i < n; i++) {
@@ -34,6 +34,8 @@ function batch(label, pairs, n, homeTactics) {
         s.pp += t.stats.powerPlays
         s.ppg += t.stats.powerGoals
         s.steals += t.stats.steals
+        s.counters += t.stats.counters
+        s.counterGoals += t.stats.counterGoals
         s.excl += t.roster.reduce((x, p) => x + p.fouls, 0)
         s.out += t.roster.filter((p) => p.fouls >= 3).length
         s.saves += t.roster.reduce((x, p) => x + p.stats.saves, 0)
@@ -56,7 +58,7 @@ function batch(label, pairs, n, homeTactics) {
     label.padEnd(26),
     `goals ${per(s.goals[0], games)}-${per(s.goals[1], games)} (quick ${per(s.q[0], games)}-${per(s.q[1], games)})`,
     `W/D ${s.wins}/${s.draws}/${games}`,
-    `| team avg: shots ${per(s.shots)} excl ${per(s.excl)} out ${per(s.out)} pp ${per(s.ppg)}/${per(s.pp)} saves ${per(s.saves)} steals ${per(s.steals)}`,
+    `| team avg: shots ${per(s.shots)} excl ${per(s.excl)} out ${per(s.out)} pp ${per(s.ppg)}/${per(s.pp)} saves ${per(s.saves)} steals ${per(s.steals)} counters ${per(s.counterGoals)}/${per(s.counters)}`,
     `| game: pen ${per(s.pen, games)} viol ${per(s.viol, games)} subs ${per(s.subs, games)} minStam ${per(s.lowStamina)} real ${per(s.real, games)}m`,
   )
 }

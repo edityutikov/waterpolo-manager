@@ -6,8 +6,8 @@ import { clamp, createRng } from './rng.js'
 const SCORER_WEIGHT = { CF: 1.25, CB: 0.6, LW: 1, RW: 1, LD: 1.15, RD: 1.15 }
 
 // כויל מול המנוע המלא (ראה tests/calibrate.js)
-export const BASE_GOALS = 11.5
-export const GAP_FACTOR = 0.031
+export const BASE_GOALS = 11
+export const GAP_FACTOR = 0.03
 export const HOME_BONUS = 1.03
 
 export function expectedGoals(att, def, homeFactor = 1) {
