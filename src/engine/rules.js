@@ -55,7 +55,7 @@ export const TURNOVERS = {
 export const CONTACT = { foul: 0.006, block: 0.006 }
 
 // nerve: פער קור הרוח ברגעי הכרעה. block, lob: יתרון החוסם, ויתרון הזורק בלוב.
-export const SHOOTING = { base: 0.645, perMeter: 0.058, skill: 0.012, marking: 0.008, nerve: 0.005, block: 0.02, lob: 0.008, lobRate: 0.16 }
+export const SHOOTING = { base: 0.632, perMeter: 0.058, skill: 0.012, marking: 0.008, nerve: 0.005, block: 0.02, lob: 0.008, lobRate: 0.16 }
 
 // סיכוי להרחקה בכל החלטה של המחזיק: ליד השער, בהתקפה מסודרת, במעבר
 export const FOULS = { inside: 0.078, set: 0.014, transition: 0.003 }
@@ -83,7 +83,7 @@ export const COUNTER = {
   sprint: 1.13, // קצב הרצים בלי כדור
   dribble: 1.03, // ועם כדור
   recover: 1.05, // וקצב המגנים הרודפים
-  drain: 1.7, // שריפת כושר בספרינט
+  drain: 1.7, // ירידת הרעננות בספרינט
   half: 14, // המרחק מהשער שבו נקבע היתרון בפועל והכדור נמסר לרץ
   finish: { '1v0': 0.66, '2v1': 0.57, '3v2': 0.5 }, // סיכוי לשער מול שוער שווה, בלי לחץ
   behindFoul: 0.16, // עבירה מאחור של מגן רודף, בכל החלטה
@@ -101,14 +101,56 @@ export const INTENSITY = {
 // outside: כמה זריקה מחוץ ל-6 מ' קלה יותר מול ההגנה הזאת
 export const DEFENSE = {
   press: { steal: 1.2, foul: 1.02, drain: 1.12, gap: 0.9, centerPass: 0, transition: 1, counter: 1.35, react: 1, outside: 1 },
-  zone: { steal: 0.85, foul: 0.72, drain: 0.92, gap: 1.85, centerPass: -0.13, transition: 1, counter: 0.9, react: 1, outside: 1.04 },
-  double: { steal: 0.95, foul: 0.92, drain: 1.04, gap: 1, centerPass: -0.17, transition: 1, counter: 1, react: 1, outside: 1.12 },
+  zone: { steal: 0.85, foul: 0.72, drain: 0.92, gap: 1.85, centerPass: -0.13, transition: 1, counter: 0.95, react: 1, outside: 1.1 },
+  double: { steal: 0.95, foul: 0.92, drain: 1.04, gap: 1, centerPass: -0.17, transition: 1, counter: 1, react: 1, outside: 1.02 },
   retreat: { steal: 0.7, foul: 0.72, drain: 0.96, gap: 1.6, centerPass: 0, transition: 1.14, counter: 0.35, react: 0.6, outside: 1 },
+  wings: { steal: 0.92, foul: 0.86, drain: 0.99, gap: 1.05, centerPass: -0.06, transition: 1, counter: 1.08, react: 1, outside: 1.06 },
+  side: { steal: 0.98, foul: 0.86, drain: 1, gap: 1, centerPass: -0.08, transition: 1, counter: 1.05, react: 1, outside: 1 },
+  spot: { steal: 1.02, foul: 0.9, drain: 1.03, gap: 1, centerPass: -0.07, transition: 1, counter: 1.08, react: 1, outside: 1 },
 }
 
+// drives: תדירות החיתוכים. drawn: הרחקות שנסחטות מחוץ לסנטר. wide: זריקות מהכנפיים ושל שמאלי בצד ימין.
+// farShot: זריקה מחוץ ל-6 מ'. patience: תוספת לסף הזריקה בתחילת השעון. risk: איבודי כדור. exposed: מתפרצות של היריבה.
 export const ATTACK = {
-  normal: { center: 0.03, outside: 1, drain: 1, transition: 1, counter: 1 },
-  center: { center: 0.17, outside: 0.85, drain: 1, transition: 1, counter: 0.9 },
-  outside: { center: -0.04, outside: 1.1, drain: 0.97, transition: 1, counter: 0.9 },
-  counter: { center: 0, outside: 1, drain: 1.12, transition: 1.08, counter: 1.45 },
+  normal: { center: 0.03, outside: 1, drain: 1, transition: 1, counter: 1, drives: 1, drawn: 1, wide: 1, farShot: 1, patience: 0, risk: 1, exposed: 1, tempo: 1 },
+  center: { center: 0.17, outside: 0.85, drain: 1, transition: 1, counter: 0.9, drives: 1, drawn: 1, wide: 1, farShot: 1, patience: 0, risk: 1, exposed: 1, tempo: 1 },
+  outside: { center: -0.04, outside: 1.1, drain: 0.97, transition: 1, counter: 0.9, drives: 1, drawn: 1, wide: 1, farShot: 1.3, patience: 0, risk: 1, exposed: 1, tempo: 1 },
+  counter: { center: 0, outside: 1, drain: 1.12, transition: 1.08, counter: 1.45, drives: 1, drawn: 1, wide: 1, farShot: 1, patience: 0, risk: 1, exposed: 1, tempo: 1 },
+  drive: { center: 0.02, outside: 0.95, drain: 1.15, transition: 1.02, counter: 0.95, drives: 2, drawn: 1.35, wide: 1, farShot: 1, patience: 0, risk: 1.05, exposed: 1.05, tempo: 1 },
+  wide: { center: -0.03, outside: 1.02, drain: 1.02, transition: 1, counter: 1, drives: 1, drawn: 1, wide: 1.13, farShot: 1, patience: 0, risk: 1, exposed: 1, tempo: 0.93 },
+  patient: { center: 0.02, outside: 0.95, drain: 0.88, transition: 0.95, counter: 0.7, drives: 0.8, drawn: 1, wide: 1, farShot: 1, patience: 0.06, risk: 0.8, exposed: 0.75, tempo: 1.1 },
+}
+
+// איכות הזריקה כשטקטיקה פוגשת את ההגנה שהיא שוברת (מעבר למה שקורה במים מעצמו)
+export const MATCHUP = { drive: { press: 1.08 }, wide: { zone: 1.06, double: 1.06, wings: 1.06 } }
+
+// שתי טקטיקות: כל אחת פועלת ב-75% מהעוצמה, כדי שזוג יהיה פשרה ולא שדרוג חינם
+export const PAIR_SHARE = 0.75
+const SUMMED = new Set(['center', 'centerPass', 'patience'])
+const MAX_GAP = 1.9
+export function blend(table, ids) {
+  if (ids.length === 1) return table[ids[0]]
+  const out = {}
+  for (const key in table[ids[0]]) {
+    const base = SUMMED.has(key) ? 0 : 1
+    out[key] = base + PAIR_SHARE * ids.reduce((s, id) => s + table[id][key] - base, 0)
+  }
+  if (out.gap) out.gap = Math.min(MAX_GAP, out.gap)
+  return out
+}
+export function matchup(attack, defense) {
+  const share = (list) => (list.length > 1 ? PAIR_SHARE : 1)
+  let sum = 1
+  for (const a of attack) for (const d of defense) sum += ((MATCHUP[a]?.[d] ?? 1) - 1) * share(attack) * share(defense)
+  return sum
+}
+
+// תרגול "אזורית" 0-100: איכות הזריקה מול ההגנה האזורית שלך, ושלך מול אזורית. 100 = 10%.
+export const zonalEdge = (level) => (level - 50) / 500
+
+// כמה מהדרך לסנטר יורד שומר שעוזב את השחקן שלו, וכמה כשהכדור אצל השחקן שעזב
+export const DROP = {
+  wings: { pull: 0.7, ball: 0.35, tight: 0.9 },
+  side: { pull: 0.55, ball: 0.2, tight: 0.85 },
+  spot: { pull: 0.7, ball: 0.35, tight: 0.85 },
 }

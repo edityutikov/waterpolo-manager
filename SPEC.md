@@ -86,11 +86,11 @@ Each league has 8 teams (64 clubs total), playing a double round-robin (14 match
 
 \- Live Coach Controls (Sidebar / Bottom drawer during match):
 
-&#x20; - Attack tactic: רגיל, מסירות לסנטר, זריקות מרחוק, מתפרצות.
+&#x20; - Attack tactics (one or two, section 15): רגיל, מסירות לסנטר, זריקות מרחוק, מתפרצות, תנועה וחיתוכים, אגפים ובידוד, התקפה סבלנית.
 
-&#x20; - Defense tactic: אישית לוחצת, אזורית M, שמירה כפולה על הסנטר, חזרה מהירה.
+&#x20; - Defense tactics (one or two, section 15): אישית לוחצת, אזורית M, שמירה כפולה על הסנטר, חזרה מהירה, אזורית מהקיצונים, אזורית מצד אחד, אזורית מעמדה.
 
-&#x20; - Intensity: רגוע (שומר כושר), מאוזן, אגרסיבי (יותר חטיפות אך סיכון גבוה להרחקות).
+&#x20; - Intensity: רגוע (שומר על רעננות), מאוזן, אגרסיבי (יותר חטיפות אך סיכון גבוה להרחקות).
 
 &#x20; - Live Substitutions (swap pool player with bench player on next stoppage or on the fly).
 
@@ -106,7 +106,7 @@ Each league has 8 teams (64 clubs total), playing a double round-robin (14 match
 
 \- Competitions (ליגות וטבלאות): Switch between all 8 leagues to view standings, fixtures, results, and top scorers.
 
-\- Training (אימונים): Weekly team focus (זריקות, שחייה, כושר וכוח, התקפה, הגנה, אחד יותר, אחד פחות, טקטיקה) improving player attributes over the season.
+\- Training (אימונים): Training units, 2 per session, divided between 10 topics (section 15): זריקות, שחייה, כושר וכוח, סנטר (משחק 2 מטר), התקפה, הגנה, אחד יותר, אחד פחות, הגנה אזורית, טקטיקה, improving player attributes over the season.
 
 \- Transfers (העברות): Search/filter players across all 8 leagues, submit transfer offers, and sell players.
 
@@ -471,3 +471,50 @@ This section overrides the earlier ones where they differ.
 - **4 to 5:** weeks become days, and the old types become the closest new ones. The youth candidates join `עד 18` and the layers are completed around them. The youth league is filled up to the current date. Staff is created by prestige, so a club may open without an analyst, and then its report has no insights until one is hired.
 - `tests/fixtures/save-v4.json.gz` was created by the code of version 4 (commit `4b3e47c`).
 - When `SAVE_VERSION` changes again, `migrate.js` must also convert version 5.
+
+## 15. Tactics, Condition, Training Units and Versioning - Status and Decisions (built 2026-12-27, version 1.3.0)
+
+This section overrides the earlier ones where they differ.
+
+### Screen wake lock (`src/ui/wakeLock.js`)
+- The screen stays on while the app is in front, in every screen. The lock is requested on start, on every return to the front, and on the next touch if the system refused or released it. It is released when the app is hidden or closed. A browser without `navigator.wakeLock` does nothing and shows no error.
+
+### Clearing the lineup
+- `נקה הרכב` replaces `הרכב מומלץ`. It empties the 7 starting slots and keeps the bench. The first empty slot is selected, the players who can fill it are listed first by strength, and each tap fills the slot and moves to the next one. An empty slot can also be tapped in the pool.
+- An empty slot is `null` in `lineup.starters`. An unfinished lineup is saved as it is. A sale or an injury only empties more slots, and nothing is filled automatically. When the last slot is filled the bench is completed from the best players left.
+- `למשחק` is disabled with `חסרות N עמדות בהרכב` until all 7 slots are filled. The preview and the report complete the lineup for the calculation only.
+
+### Tactics (`src/data/tactics.js`, `src/engine/rules.js`)
+- `tactics = { attack: [..], defense: [..], intensity, side, spot }`, one or two of each. New attacks: `drive`, `wide`, `patient`. New defenses: `wings`, `side`, `spot`.
+- **Conflicts:** `normal` is always alone. `counter` conflicts with `patient`. `press`, `zone`, `wings`, `side` and `spot` are formations, and only one is possible. `retreat` conflicts with `press`. `double` conflicts with `zone` and `wings`.
+- A tap on a conflicting tactic (dimmed) replaces the one it conflicts with. A third tactic replaces the older one. Without an attack tactic the choice returns to `normal`, and the last defense cannot be cancelled.
+- **Two tactics:** each works at 75% of its strength (`PAIR_SHARE`).
+- **In the water:** in `wings`, `side` and `spot` the defenders of the chosen attackers drop toward the center forward and return late when their player gets the ball. The others mark tighter. `side` and `spot` are the side and the position of the rival attacker, and the picker title says so.
+- **Matchups:** `drive` gains 8% shot quality against `press`. `wide` gains 6% against `zone`, `double` and `wings`.
+- **AI:** the base plan has one or two tactics by the squad. From the second quarter the attack answers the defense in front of it, and the defense answers the attack at any time. It drops off the weakest shooter. `quickSim` changes the expected goals by up to 6%.
+- **Balance (measured):** AI against AI between equal teams: 11.3-11.8 goals, 7.9-8.4 steals and 1.4-1.9 counters per team. A single tactic against the default between equal teams (100 games each): 9.9-12.1 goals and 37-61% wins. The 22 legal pairs (60-100 games each): 9.7-12.2 goals and 36-62% wins, where the strongest is `wings` with `retreat` and the weakest `outside` with `wide`. `node tests/calibrate.js defense:zone+retreat` measures a pair.
+
+### Condition (`src/world/condition.js`)
+- Two separate values, 0-100, higher is better. `stamina` is `רעננות` and `sharpness` is `כושר משחק`. Both appear in the squad list, the player card, the substitutions panel, the club report and the home screen. The ring in the pool is the live `stamina`.
+- **`stamina`** drops in the water and with training, and returns with rest. Below 70 it lowers speed, endurance, strength and reach, down to 62%. Below 60 it raises fouls and injuries.
+- **`sharpness`** affects all the other attributes, from 86% at 0 to 100% at 85. A rusty player also tires up to 34% faster. A full game (20 minutes or more) closes 35% of the distance to 100. Without playing it drops by 5 a week to the training floor (60-70, by load, physical units and the fitness coach), or rises by 6 a week up to it. An injured player loses 8 a week down to 20.
+- After the summer `sharpness = 40 + 20%`, so a season opens around 55. A new career opens at 57.
+
+### Training units (`src/data/training.js`, `src/world/training.js`)
+- 2 units per session, 6-20 a week, divided with `+` and `-` between 10 topics. Unassigned units are allowed and contribute nothing. Fewer sessions remove the extra units from the largest topics.
+- The units divide the weekly improvement and do not multiply it. A topic with a share `s` of the week gives `s * (1 - 0.45 * s)`.
+- `center` trains strength, technique and marking for centers and center backs, passing for the others, and reflexes for goalkeepers.
+- **Drills:** `powerplay`, `mandown`, `cohesion` and `zonal`, 50-100. One unit a week holds 50, two lead to about 75 and four to about 88. `zonal` changes shot quality by up to 10%, for our zone defenses and for our attack against zones.
+- **Load by topic:** physical topics raise the sharpness floor and reduce recovery. Tactical ones are light.
+- **Progress:** diminishing returns: full up to 80, 40% at 88 and 5% from 95. An attribute more than 2 above the player rating slows down, to 10% at 10 above. From age 29 training only slows the decline. AI clubs train 3 random topics a week.
+- **Measured** (4 seasons, 3 seeds): the league mean moved from 72.2-72.3 to 72.5-73.0, and the players rated 85 or more from 36-42 to 44-54. A season with the summer gives +1.8 to +2.7 at ages 16-21, about +0.5 at 22-27, and about -1.7 from 30. A whole season on one topic at maximum load and staff gives ages 16-19 about +11 in one attribute (up to 19), but only +1.8 rating, half of a balanced plan.
+
+### Version
+- `version` in `package.json` is the only source. Vite exposes it as `__APP_VERSION__`. The tag in the start screen and at the bottom of the side menu opens `מה חדש`.
+- For every release update `package.json`, `package-lock.json`, `CHANGELOG.md` and `src/data/changelog.js`. `tests/version.test.js` fails if they differ.
+
+### Saves
+- `SAVE_VERSION` is 6. `migrate.js` converts 2 and 3 to 4, 4 to 5, and 5 to 6.
+- **5 to 6:** each tactic becomes a list of one, all the units go to the old focus, `zonal` is 50, and `stamina` is kept. `sharpness` is 82 for starters, 70 for the bench, 62 outside the match sheet and 45 for the injured. At the opening of a season everyone has 57.
+- `tests/fixtures/save-v5.json.gz` was created by the code of version 5 (commit `7d4b811`).
+- When `SAVE_VERSION` changes again, `migrate.js` must also convert version 6.

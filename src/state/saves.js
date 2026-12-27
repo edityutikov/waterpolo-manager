@@ -1,6 +1,7 @@
 import { CLUBS } from '../data/clubs.js'
-import { MAX_SESSIONS, MIN_SESSIONS } from '../data/training.js'
+import { FOCUS_IDS, MAX_SESSIONS, MIN_SESSIONS, unitsFor, unitsUsed } from '../data/training.js'
 import { ATTACK_TACTICS, DEFENSE_TACTICS, INTENSITIES, LEDGER_LABELS } from '../data/labels.js'
+import { TACTIC_SIDES, TACTIC_SPOTS, validChoice } from '../data/tactics.js'
 import { LEAGUES } from '../data/leagues.js'
 import { SLOTS, attrsOf } from '../data/positions.js'
 import { MAX_CONTRACT, MAX_LEVEL, ROLE_IDS } from '../data/staff.js'
@@ -8,10 +9,10 @@ import { CALENDAR, SEASON_DAYS, dayOfStage } from '../world/calendar.js'
 import { CUP_FINAL, EURO_FINAL, cupStageSize, isKnockout } from '../world/cups.js'
 import { SAVE_VERSION } from '../world/generateWorld.js'
 import { INJURIES, MAX_DAYS } from '../world/injuries.js'
-import { canField, isValidLineup } from '../world/lineup.js'
+import { canField, isLegalLineup } from '../world/lineup.js'
 import { leagueRounds } from '../world/schedule.js'
 import { SQUAD_MAX, futureSquads, isLegalSquad, leagueClubIds, squadOf } from '../world/squads.js'
-import { DRILLS, FOCUS_IDS } from '../world/training.js'
+import { DRILLS } from '../world/training.js'
 import { LAYERS, LAYER_MAX, LAYER_MIN } from '../world/youth.js'
 import { canMigrate, migrateCareer } from './migrate.js'
 
@@ -24,6 +25,7 @@ const isNum = (v, min, max) => Number.isFinite(v) && v >= min && v <= max
 const isText = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max
 const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
 const has = (list, id) => list.some((x) => x.id === id)
+const idsOf = (list) => list.map((x) => x.id)
 
 const isList = (v, max, test) => Array.isArray(v) && v.length <= max && v.every(test)
 const isMoney = (v) => isNum(v, -1e11, 1e11)
@@ -33,7 +35,7 @@ function validPlayer(p, id) {
     isObject(p) && p.id === id && isText(p.name, 60) && isInt(p.number, 1, 99) &&
     has(LEAGUES, p.nationality) && SLOTS.includes(p.position) && isInt(p.age, 14, 50) &&
     ['overall', 'potential', 'startOverall'].every((k) => isNum(p[k], 1, 99)) &&
-    ['stamina', 'morale'].every((k) => isNum(p[k], 0, 100)) &&
+    ['stamina', 'sharpness', 'morale'].every((k) => isNum(p[k], 0, 100)) &&
     ['salary', 'value'].every((k) => isNum(p[k], 0, 1e10)) &&
     isObject(p.attrs) && attrsOf(p.position).every((k) => isNum(p.attrs[k], 1, 99)) &&
     ['left', 'right'].includes(p.hand) && isInt(p.height, 150, 230) && isInt(p.weight, 50, 160) &&
@@ -176,9 +178,13 @@ export function validateCareer(c) {
     check(isList(c.seeds[l.id], ids.length, (id) => ids.includes(id)) && new Set(c.seeds[l.id]).size === ids.length)
   }
   check(isList(c.fixtures, 1000, (f) => validFixture(f, c)) && validCompetitions(c))
-  check(isValidLineup(c.lineup, squadOf(c, c.clubId)))
-  check(has(ATTACK_TACTICS, c.tactics.attack) && has(DEFENSE_TACTICS, c.tactics.defense) && has(INTENSITIES, c.tactics.intensity))
-  check(FOCUS_IDS.includes(c.training.focus) && isInt(c.training.sessions, MIN_SESSIONS, MAX_SESSIONS) && Object.keys(DRILLS).every((k) => isNum(c.training[k], 0, 100)))
+  check(isLegalLineup(c.lineup, squadOf(c, c.clubId)))
+  const { attack, defense, intensity, side, spot } = c.tactics
+  check(validChoice(attack, idsOf(ATTACK_TACTICS)) && validChoice(defense, idsOf(DEFENSE_TACTICS)) && has(INTENSITIES, intensity))
+  check(TACTIC_SIDES.includes(side) && TACTIC_SPOTS.includes(spot))
+  const { sessions, units } = c.training
+  check(isInt(sessions, MIN_SESSIONS, MAX_SESSIONS) && isObject(units) && FOCUS_IDS.every((id) => isInt(units[id], 0, unitsFor(sessions))) && unitsUsed(units) <= unitsFor(sessions))
+  check(Object.keys(DRILLS).every((k) => isNum(c.training[k], 0, 100)))
   check(validYouth(c) && validStaff(c))
   check(isMoney(c.finance.opening) && isNum(c.finance.transferBudget, 0, 1e11) && isNum(c.finance.wageCap, 0, 1e11))
   check(isList(c.finance.ledger, 1000, (e) => isObject(e) && isInt(e.day, 0, SEASON_DAYS) && Object.hasOwn(LEDGER_LABELS, e.type) && isMoney(e.amount) && typeof e.note === 'string' && e.note.length <= 80))

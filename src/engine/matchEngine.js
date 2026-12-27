@@ -1,4 +1,6 @@
 import { SLOTS, positionFit } from '../data/positions.js'
+import { ZONES, droppedSlots } from '../data/tactics.js'
+import { freshFactor, injuryFactor, sharpFactor } from '../world/condition.js'
 import { clamp, createRng } from '../world/rng.js'
 import { runCoachAI } from './coachAI.js'
 import { describe } from './commentary.js'
@@ -7,9 +9,9 @@ import { HAND } from '../data/hands.js'
 import { bodyOf } from '../data/physique.js'
 import { decide, goalChance, isFouledOut, shotOutcome } from './decisions.js'
 import { hyp, isActive, manAdvantage, moveAgents, nearestOpponent, startLinePosition, toWorld, updateTargets } from './movement.js'
-import { CONTACT, DEAD_TIME, DIST, DT, POOL, RULES, SHOOTING, TURNOVERS, shootoutDecided } from './rules.js'
+import { ATTACK, CONTACT, DEAD_TIME, DEFENSE, DIST, DROP, DT, POOL, RULES, SHOOTING, TURNOVERS, blend, matchup, shootoutDecided } from './rules.js'
 import { lobEdge, penaltySave, penaltyShot, quickRelease } from './skills.js'
-import { BENCH_RECOVERY, fatigueFactor, maxSpeed, recover } from './stamina.js'
+import { BENCH_RECOVERY, maxSpeed, recover } from './stamina.js'
 import { counterTargets, decideCounter, openCounter } from './transition.js'
 
 // תכונות המשחק: מי ששובץ בספק חלש יותר, ועוזר המאמן מוסיף קור רוח
@@ -69,6 +71,7 @@ export class MatchEngine {
       powerplay: t.powerplay ?? 50, // רמת אימון 0-100, 50 = ממוצע
       mandown: t.mandown ?? 50,
       cohesion: t.cohesion ?? 50,
+      zonal: t.zonal ?? 50,
       drain: t.drain ?? 1,
       hurtable: t.hurtable ?? new Set(), // ריק: בלי פציעות מגע (כיול ובדיקות)
       isAI: idx !== userTeam,
@@ -85,6 +88,7 @@ export class MatchEngine {
         ...bodyOf(p),
         attrs: matchAttrs(p, t.composure ?? 0),
         stamina: p.stamina,
+        sharpness: p.sharpness,
         morale: p.morale,
         fouls: 0,
         hurt: false,
@@ -92,6 +96,7 @@ export class MatchEngine {
         stats: newStats(),
       })),
     }))
+    this.applyTactics()
 
     this.agents = this.teams.flatMap((team, i) =>
       SLOTS.map((slot, k) => {
@@ -174,7 +179,7 @@ export class MatchEngine {
     if (this.possession === null || manAdvantage(this, this.possession) > 0) return
     for (const a of this.agents) {
       if (a.team !== this.possession || a === this.ball.holder || !['LD', 'RD', 'CB'].includes(a.slot)) continue
-      if (this.time > a.driveUntil + 4 && this.rng.chance(0.09)) a.driveUntil = this.time + 2.6
+      if (this.time > a.driveUntil + 4 && this.rng.chance(0.09 * this.teams[a.team].att.drives)) a.driveUntil = this.time + 2.6
     }
   }
 
@@ -578,7 +583,7 @@ export class MatchEngine {
   tryHurt(agent, line, chance) {
     const team = this.teams[agent.team]
     const { p } = agent
-    if (!this.hurtRng.chance(chance) || agent.slot === 'GK' || !team.hurtable.has(p.id)) return
+    if (!this.hurtRng.chance(chance * injuryFactor(p.stamina)) || agent.slot === 'GK' || !team.hurtable.has(p.id)) return
     const fresh = agent.subIn ?? this.bestBench(team, agent.slot)
     if (!fresh) return
     p.hurt = true
@@ -675,7 +680,7 @@ export class MatchEngine {
       ...team.pendingSubs.map((s) => s.inId),
       ...this.agents.filter((a) => a.subIn).map((a) => a.subIn.id),
     ])
-    const score = (p) => p.overall * positionFit(p.position, slot) * fatigueFactor(p.stamina) * (p.fouls === 2 ? 0.93 : 1)
+    const score = (p) => p.overall * positionFit(p.position, slot) * freshFactor(p.stamina) * sharpFactor(p.sharpness) * (p.fouls === 2 ? 0.93 : 1)
     return this.bench(team).filter((p) => !planned.has(p.id) && positionFit(p.position, slot) > 0).sort((a, b) => score(b) - score(a))[0] ?? null
   }
 
@@ -758,6 +763,20 @@ export class MatchEngine {
 
   setTactics(teamIdx, patch) {
     Object.assign(this.teams[teamIdx].tactics, patch)
+    this.applyTactics()
+  }
+
+  // הטקטיקות של שתי הקבוצות הופכות למספרים שהמנוע קורא: פרופיל התקפה, פרופיל הגנה ומי שנסוג פנימה
+  applyTactics() {
+    for (const t of this.teams) {
+      const { attack, defense } = t.tactics
+      t.att = blend(ATTACK, attack)
+      t.def = blend(DEFENSE, defense)
+      t.dropped = droppedSlots(t.tactics)
+      t.drop = DROP[defense.find((id) => DROP[id])] ?? null
+      t.zonalDefense = defense.some((id) => ZONES.has(id))
+    }
+    for (const t of this.teams) t.edge = matchup(t.tactics.attack, this.teams[1 - t.idx].tactics.defense)
   }
 
   // ---------- פלט ----------
@@ -841,6 +860,7 @@ const view = (p) => ({
   position: p.position,
   overall: p.overall,
   stamina: p.stamina,
+  sharpness: p.sharpness,
   fouls: p.fouls,
   goals: p.stats.goals,
   out: isOut(p),

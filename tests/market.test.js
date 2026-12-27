@@ -4,6 +4,7 @@ import { homeGate, totalsByType, wageBill, weeklySponsor } from '../src/world/fi
 import { isValidLineup, lineupIds } from '../src/world/lineup.js'
 import { createRng } from '../src/world/rng.js'
 import { SQUAD_MAX, squadOf } from '../src/world/squads.js'
+import { noUnits } from '../src/data/training.js'
 import { ageRate, trainPlayer, trainWeek } from '../src/world/training.js'
 import { MAX_ATTEMPTS, answerOffer, askingPrice, buyerBlock, isInterested, makeOffer, offerBlock, searchPlayers, sellBlock, toggleListed, weeklyOffers } from '../src/world/transfers.js'
 import { make, mine, playDay, rich, target, valid, withStaff } from './helpers.js'
@@ -128,19 +129,21 @@ test('אימונים: המיקוד קובע מה משתפר, וצעירים מת
   const season = (player, focus) => {
     const rng = createRng(1)
     let x = player
-    for (let i = 0; i < 18; i++) x = trainPlayer(x, focus, rng)
+    for (let i = 0; i < 18; i++) x = trainPlayer(x, { [focus]: 1 }, rng)
     return x
   }
   const young = season({ ...p, age: 18 }, 'shooting')
   const old = season({ ...p, age: 32 }, 'shooting')
   assert.ok(young.attrs.power - p.attrs.power > 3)
   assert.equal(young.attrs.speed, p.attrs.speed)
-  assert.ok(old.attrs.power - p.attrs.power < 0.5)
+  // ותיק מתאמן כדי להאט את הדעיכה, ומרוויח הרבה פחות מצעיר
+  assert.ok(old.attrs.power > p.attrs.power && old.attrs.power - p.attrs.power < (young.attrs.power - p.attrs.power) / 3)
   assert.ok(ageRate(18) > ageRate(24) && ageRate(24) > ageRate(30))
   assert.ok(season({ ...p, age: 18 }, 'swimming').attrs.speed > p.attrs.speed)
 
-  const c = trainWeek({ ...withStaff(make()), training: { focus: 'powerplay', sessions: 6, powerplay: 50, mandown: 90, cohesion: 80 } })
-  assert.equal(c.training.powerplay, 55.4) // בלי עוזר מאמן: 90% מהקצב
+  const c = trainWeek({ ...withStaff(make()), training: { units: { ...noUnits(), powerplay: 12 }, sessions: 6, powerplay: 50, mandown: 90, cohesion: 80, zonal: 50 } })
+  assert.equal(c.training.powerplay, 53.9) // בלי עוזר מאמן: 90% מהקצב
+  assert.equal(c.training.zonal, 50) // לא יורד מתחת ל-50
   assert.equal(c.training.mandown, 88.5)
   assert.equal(c.training.cohesion, 78.5)
 })

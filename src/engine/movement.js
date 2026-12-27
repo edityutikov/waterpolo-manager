@@ -1,4 +1,4 @@
-import { ATTACK, DEFENSE, DIST, INTENSITY, POOL, REENTRY, TRANSITION } from './rules.js'
+import { DIST, INTENSITY, POOL, REENTRY, TRANSITION } from './rules.js'
 import { clamp } from '../world/rng.js'
 import { drainAgent, maxSpeed } from './stamina.js'
 
@@ -41,6 +41,8 @@ const ZONE_SPOTS = [
 ]
 // מי שומר על מי. ההתאמה הדדית ולכן נשמרת גם במעבר מהגנה להתקפה.
 export const MARKS = { CF: 'CB', CB: 'CF', LW: 'RD', RD: 'LW', RW: 'LD', LD: 'RW' }
+// הכנף ממלאת את המקום של מי שחתך לידה
+const FILLS = { LW: 'LD', RW: 'RD' }
 // עמדות פתיחה אחרי שער: [u, מרחק מהשער של עצמי]
 const KICKOFF = { CB: [10, 11.8], LD: [6, 10.8], RD: [14, 10.8], LW: [2.8, 11.2], RW: [17.2, 11.2], CF: [10, 9.4] }
 const START_U = { LW: 2, LD: 5.2, CB: 8.4, CF: 11.6, RD: 14.8, RW: 18 }
@@ -104,12 +106,14 @@ function attackTarget(m, a, team, adv) {
   const pp = adv > 0 && toAttack(team, m.ball.x, m.ball.y).d < 13
   let [u, d] = (pp ? POWER_PLAY : SET_ATTACK)[a.slot]
   const here = toAttack(team, a.x, a.y)
-  const boost = ATTACK[team.tactics.attack].transition
+  const boost = team.att.transition
 
   if (!pp) {
     u += Math.sin(m.time * 0.55 + a.phase) * 0.7
     d += Math.cos(m.time * 0.4 + a.phase) * 0.45
-    if (team.tactics.defense === 'retreat' && a.slot === 'CB') d += 1.6
+    if (team.tactics.defense.includes('retreat') && a.slot === 'CB') d += 1.6
+    if (team.tactics.attack.includes('wide')) u += (u - 10) * 0.07
+    if (team.tactics.attack.includes('drive') && FILLS[a.slot] && m.agents.some((o) => o.team === a.team && o.slot === FILLS[a.slot] && m.time < o.driveUntil)) [u, d] = [u + (10 - u) * 0.15, 5.6]
   }
   if (m.ball.holder === a) {
     const near = nearestOpponent(m, a)
@@ -119,7 +123,7 @@ function attackTarget(m, a, team, adv) {
       return
     }
   } else if (m.time < a.driveUntil) {
-    aim(a, toWorld(team, 10 + (u - 10) * 0.35, 3.4), 1)
+    aim(a, toWorld(team, 10 + (u - 10) * 0.35, team.tactics.attack.includes('drive') ? 2.8 : 3.4), 1)
     return
   }
   const pos = toWorld(team, u, d)
@@ -128,21 +132,21 @@ function attackTarget(m, a, team, adv) {
 }
 
 // חזרה להגנה: שוחים לנקודה שבין היעד של התוקף לשער, בקצב שלו, ולא רודפים אחרי המיקום הנוכחי שלו
-function retreatTarget(a, opp, mark, at, tactic) {
+function retreatTarget(a, opp, mark, at, def) {
   const mine = toAttack(opp, a.x, a.y)
   const goal = toAttack(opp, mark.tx, mark.ty)
-  const gap = Math.max(1, tactic.gap)
+  const gap = Math.max(1, def.gap)
   const len = hyp(10 - goal.u, goal.d) || 1
   const pos = toWorld(opp, goal.u + ((10 - goal.u) / len) * gap, Math.max(1.2, goal.d - (goal.d / len) * gap))
   const match = (maxSpeed(mark) * mark.pace) / maxSpeed(a)
   const [low, high] = mine.d < at.d - 0.6 ? TRANSITION.match : TRANSITION.chase
   const pace = clamp(mine.d < at.d - 0.6 ? match : match * 1.12, low, high)
-  aim(a, pos, pace * tactic.transition)
+  aim(a, pos, pace * def.transition)
 }
 
 function defendTarget(m, a, team, rivals, zoneIndex) {
   const opp = m.teams[1 - a.team]
-  const tactic = DEFENSE[team.tactics.defense]
+  const { def, tactics } = team
   let spot
   if (zoneIndex >= 0) {
     const [u, d] = ZONE_SPOTS[zoneIndex]
@@ -154,27 +158,35 @@ function defendTarget(m, a, team, rivals, zoneIndex) {
     const at = toAttack(opp, mark.x, mark.y)
     // התוקף עדיין בדרך לעמדה שלו: ממשיכים לחזור, ולא מאטים לשמירה צמודה
     const ahead = at.d - toAttack(opp, mark.tx, mark.ty).d
-    if (at.d > TRANSITION.line || (at.d > TRANSITION.set && ahead > 1.5)) return retreatTarget(a, opp, mark, at, tactic)
-    let gap = tactic.gap
+    if (at.d > TRANSITION.line || (at.d > TRANSITION.set && ahead > 1.5)) return retreatTarget(a, opp, mark, at, def)
+    let gap = def.gap
     if (at.d < 4.6) gap = Math.min(gap, 0.9)
     gap *= INTENSITY[team.tactics.intensity].gap
     if (m.ball.holder === mark) gap *= 0.75
+    const drops = team.dropped.has(mark.slot)
+    if (team.drop && !drops && mark.slot !== 'CF') gap *= team.drop.tight
     // עומדים בין התוקף למרכז השער
     const gx = 10 - at.u
     const len = hyp(gx, at.d) || 1
     let u = at.u + (gx / len) * gap
     let d = at.d - (at.d / len) * gap
-    if (team.tactics.defense === 'double' && a.slot === 'CF' && rivals.CF && m.ball.holder !== mark) {
+    if (drops && rivals.CF && rivals.CF !== mark) {
+      // עוזב את השחקן שלו ונסוג לעזור על הסנטר. כשהכדור מגיע אליו הוא יוצא חזרה, אבל באיחור.
+      const c = toAttack(opp, rivals.CF.x, rivals.CF.y)
+      const pull = m.ball.holder === mark ? team.drop.ball : team.drop.pull
+      u += (c.u - u) * pull
+      d += (c.d + 0.7 - d) * pull
+    } else if (tactics.defense.includes('double') && a.slot === 'CF' && rivals.CF && m.ball.holder !== mark) {
       const c = toAttack(opp, rivals.CF.x, rivals.CF.y)
       // יורד רוב הדרך לסנטר, אבל נשאר בטווח חזרה לשומר החוד
       u += (c.u - u) * 0.85
       d += (c.d + 1.1 - d) * 0.85
     }
-    if (team.tactics.defense === 'zone' && at.d > 4.6) u += (10 - u) * 0.18
+    if (tactics.defense.includes('zone') && at.d > 4.6) u += (10 - u) * 0.18
     spot = toWorld(opp, u, Math.max(0.9, d))
   }
   const dist = hyp(spot.x - a.x, spot.y - a.y)
-  aim(a, spot, dist > 2.6 ? tactic.transition : 0.72)
+  aim(a, spot, dist > 2.6 ? def.transition : 0.72)
 }
 
 export function updateTargets(m) {

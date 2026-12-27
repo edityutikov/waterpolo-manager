@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DEFAULT_TACTICS } from '../src/data/labels.js'
+import { DEFAULT_TACTICS } from '../src/data/tactics.js'
 import { decide } from '../src/engine/decisions.js'
 import { MatchEngine } from '../src/engine/matchEngine.js'
 import { MARKS, toAttack } from '../src/engine/movement.js'
@@ -151,8 +151,8 @@ test('עבירה מאחור של מגן רודף: פנדל בתוך 6 מטר, ה
 test('הסיכוי למתפרצת: טקטיקה, מהירות, עייפות ומסירת היציאה', () => {
   const odds = (change = () => {}, cause = 'steal', home = {}, away = {}) => {
     const { m, winner } = steal(21)
-    m.teams[winner.team].tactics = { ...DEFAULT_TACTICS, defense: 'zone', ...home }
-    m.teams[1 - winner.team].tactics = { ...DEFAULT_TACTICS, defense: 'zone', ...away }
+    m.setTactics(winner.team, { ...DEFAULT_TACTICS, defense: ['zone'], ...home })
+    m.setTactics(1 - winner.team, { ...DEFAULT_TACTICS, defense: ['zone'], ...away })
     const all = m.agents.map((a) => a.p)
     for (const p of all) p.attrs = { ...p.attrs }
     const by = cause === 'save' ? m.agents.find((a) => a.team === winner.team && a.slot === 'GK') : winner
@@ -163,9 +163,9 @@ test('הסיכוי למתפרצת: טקטיקה, מהירות, עייפות ומ
   }
   const base = odds()
   assert.ok(base > 0.02 && base < 0.3)
-  assert.ok(odds(undefined, 'steal', { attack: 'counter' }) > base * 1.3)
-  assert.ok(odds(undefined, 'steal', {}, { defense: 'press' }) > base * 1.3)
-  assert.ok(odds(undefined, 'steal', {}, { defense: 'retreat' }) < base * 0.5)
+  assert.ok(odds(undefined, 'steal', { attack: ['counter'] }) > base * 1.3)
+  assert.ok(odds(undefined, 'steal', {}, { defense: ['press'] }) > base * 1.3)
+  assert.ok(odds(undefined, 'steal', {}, { defense: ['retreat'] }) < base * 0.5)
   assert.ok(odds(({ mine }) => mine.forEach((p) => (p.attrs.speed = Math.min(99, p.attrs.speed + 15)))) > base * 1.1)
   assert.ok(odds(({ mine }) => mine.forEach((p) => (p.stamina = 25))) < base * 0.8)
   assert.ok(odds(({ theirs }) => theirs.forEach((p) => (p.stamina = 25))) > base * 1.2)

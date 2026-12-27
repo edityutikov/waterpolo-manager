@@ -7,7 +7,7 @@ import { useGame } from '../../state/useGame.js'
 import { COMP_NAMES } from '../../world/cups.js'
 import { clubReport } from '../../world/scouting.js'
 import { offerBlock } from '../../world/transfers.js'
-import { Button, Card, Column, Columns, FormDots, Page, SectionTitle, StaminaBar } from '../components/bits.jsx'
+import { Button, Card, Column, Columns, FormDots, Page, SectionTitle, Condition, ConditionKey } from '../components/bits.jsx'
 import ClubBadge from '../components/ClubBadge.jsx'
 import Flag from '../components/Flag.jsx'
 import PlayerAvatar from '../components/PlayerAvatar.jsx'
@@ -55,7 +55,7 @@ export default function ClubReport({ clubId, onBack, onOffer }) {
           )}
         </Column>
         <Column>
-          <SectionTitle>{isMine ? 'ההרכב הפותח' : 'הרכב משוער'}</SectionTitle>
+          <SectionTitle action={<ConditionKey />}>{isMine ? 'ההרכב הפותח' : 'הרכב משוער'}</SectionTitle>
           <Card flush>
             <ul>{report.starters.map(({ slot, player }) => row(player, slot))}</ul>
           </Card>
@@ -202,10 +202,8 @@ function ScoutRow({ player: p, club, slot, isKey, isScorer, selected, onClick })
             <span>הרחקות {p.season.exclusions}</span>
           </span>
         </span>
-        <span className="w-10 shrink-0">
-          <span className="num block text-center text-lg leading-tight font-black">{p.overall}</span>
-          <StaminaBar value={p.stamina} />
-        </span>
+        <Condition player={p} className="w-17 shrink-0 gap-y-1" />
+        <span className="num w-7 shrink-0 text-center text-lg leading-tight font-black">{p.overall}</span>
       </button>
     </li>
   )

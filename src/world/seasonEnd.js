@@ -3,6 +3,7 @@ import { LEAGUES } from '../data/leagues.js'
 import { attrsOf } from '../data/positions.js'
 import { roleName } from '../data/staff.js'
 import { SEASON_DAYS, seasonLabel } from './calendar.js'
+import { summerSharpness } from './condition.js'
 import { cupRun, cupWinner } from './cups.js'
 import { leaguePrize, pay, prizeUnit } from './finance.js'
 import { openSeason } from './generateWorld.js'
@@ -10,6 +11,7 @@ import { notify } from './inbox.js'
 import { repairLineup } from './lineup.js'
 import { FIELD_TEMPLATE, createProspect, emptySeason, priceOf, withAttrs } from './players.js'
 import { clamp, createRng, hashSeed } from './rng.js'
+import { returns } from '../data/training.js'
 import { DRILLS } from './training.js'
 import { MIN_FIELD, MIN_KEEPERS, SQUAD_SIZE, leagueClubIds, squadOf } from './squads.js'
 import { computeStandings, topScorers } from './standings.js'
@@ -67,12 +69,12 @@ const DECLINE = { speed: 1.5, endurance: 1.3, reflexes: 1.3 }
 export function agePlayer(p, rng) {
   const age = p.age + 1
   const change =
-    age <= 24 ? (p.potential - p.overall) * rng.range(0.08, 0.28) :
-    age <= 28 ? (p.potential - p.overall) * rng.range(0, 0.15) :
-    age <= 30 ? rng.range(-0.8, 0.4) :
-    -(age - 29) * rng.range(0.25, 0.7)
+    age <= 24 ? (p.potential - p.overall) * rng.range(0.04, 0.2) :
+    age <= 28 ? (p.potential - p.overall) * rng.range(0, 0.1) :
+    age <= 30 ? rng.range(-1.6, 0) :
+    -(age - 28.5) * rng.range(0.26, 0.72)
   const attrs = {}
-  for (const key of attrsOf(p.position)) attrs[key] = p.attrs[key] + change * (change < 0 ? (DECLINE[key] ?? 1) : 1)
+  for (const key of attrsOf(p.position)) attrs[key] = p.attrs[key] + change * (change < 0 ? (DECLINE[key] ?? 1) : returns(p.attrs[key]))
   const next = withAttrs({ ...p, age, potential: age >= 29 ? 1 : p.potential }, attrs)
   return {
     ...next,
@@ -80,6 +82,7 @@ export function agePlayer(p, rng) {
     startOverall: next.overall,
     injury: null, // הפגרה מספיקה להחלמה
     stamina: 100,
+    sharpness: summerSharpness(p.sharpness), // הפגרה מחלידה
     morale: Math.round((p.morale + 70) / 2),
     ratings: [],
     season: emptySeason(),

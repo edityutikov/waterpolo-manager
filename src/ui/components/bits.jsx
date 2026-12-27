@@ -1,4 +1,5 @@
 import { ArrowRight } from 'lucide-react'
+import { Fragment } from 'react'
 import { staminaTone } from '../format.js'
 
 const BUTTONS = {
@@ -30,13 +31,29 @@ export const SectionTitle = ({ children, action }) => (
   </div>
 )
 
-export function StaminaBar({ value, className = '' }) {
+export function StaminaBar({ value, label = 'רעננות', className = '' }) {
   return (
-    <span className={`block h-1.5 overflow-hidden rounded-full bg-deep ${className}`} role="img" aria-label={`כושר ${Math.round(value)}`}>
+    <span className={`block h-1.5 overflow-hidden rounded-full bg-deep ${className}`} role="img" aria-label={`${label} ${Math.round(value)}`}>
       <span className={`block h-full rounded-full ${staminaTone(value)}`} style={{ width: `${value}%` }} />
     </span>
   )
 }
+
+// רעננות וכושר משחק זה מתחת לזה, עם אות ומספר, לשורות ברשימה. המקרא: ConditionKey.
+export function Condition({ player, className = '' }) {
+  return (
+    <span className={`grid grid-cols-[auto_1fr_auto] items-center gap-x-1 text-xs leading-none ${className}`}>
+      {[['ר', 'רעננות', player.stamina], ['כ', 'כושר משחק', player.sharpness]].map(([letter, label, value]) => (
+        <Fragment key={letter}>
+          <span aria-hidden="true" className="text-mist">{letter}</span>
+          <StaminaBar value={value} label={label} />
+          <span aria-hidden="true" className="num w-[1.4rem] text-end">{Math.round(value)}</span>
+        </Fragment>
+      ))}
+    </span>
+  )
+}
+export const ConditionKey = ({ className = '' }) => <span className={`text-xs text-mist ${className}`}>ר = רעננות, כ = כושר משחק</span>
 
 // בחירה אחת מתוך כמה אפשרויות
 export function Segmented({ options, value, onChange, label, compact = false }) {
@@ -48,7 +65,7 @@ export function Segmented({ options, value, onChange, label, compact = false }) 
           type="button"
           aria-pressed={value === o.id}
           onClick={() => onChange(o.id)}
-          className={`min-h-10 flex-1 rounded-lg px-2 text-sm font-semibold whitespace-nowrap ${value === o.id ? 'bg-raised text-buoy' : 'text-mist'}`}
+          className={`min-h-10 flex-1 rounded-lg ${compact ? 'px-1' : 'px-2'} text-sm font-semibold whitespace-nowrap ${value === o.id ? 'bg-raised text-buoy' : 'text-mist'}`}
         >
           {o.name}
         </button>

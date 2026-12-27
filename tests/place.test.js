@@ -57,7 +57,7 @@ test('מיקום שמור: מידע חסר או פגום מחזיר למסך ה�
     assert.equal(resumeLast(s), null, bad)
   }
   savePlace({ slot: 1, tab: 'home' }, s)
-  s.setItem([...s.map.keys()].find((k) => k.includes('save')), '{"career":{"version":5}}')
+  s.setItem([...s.map.keys()].find((k) => k.includes('save')), '{"career":{"version":6}}')
   assert.equal(resumeLast(s), null)
   deleteCareer(1, s)
   assert.equal(resumeLast(s), null)

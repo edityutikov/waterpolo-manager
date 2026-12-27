@@ -1,6 +1,7 @@
 import { NAME_POOLS } from '../data/namePools.js'
 import { MAX_LEFTIES, NATURAL, createPhysique } from '../data/physique.js'
 import { WEIGHTS, attrsOf, overallOf } from '../data/positions.js'
+import { OPENING_SHARPNESS } from './condition.js'
 import { clamp } from './rng.js'
 import { foreignCap, isForeign } from './squads.js'
 
@@ -81,6 +82,7 @@ export function createPlayer(rng, { id, club, position, number, age, base, growt
     startOverall: overall, // הדירוג בפתיחת העונה, להצגת ההתקדמות
     ...priceOf({ overall, potential, age }),
     stamina: rng.int(94, 100),
+    sharpness: OPENING_SHARPNESS,
     morale: rng.int(60, 80),
     attrs,
     injury: null, // { type, days }

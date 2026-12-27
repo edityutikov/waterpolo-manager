@@ -122,6 +122,7 @@ test('שמירה, טעינה, גרסה קודמת וקובץ פגום', () => {
     [2, 'broken', /אינו שמירה תקינה/], // גרסה שאפשר להמיר, אבל הקובץ ריק
     [3, 'broken', /אינו שמירה תקינה/],
     [4, 'broken', /אינו שמירה תקינה/],
+    [5, 'broken', /אינו שמירה תקינה/],
     ['2', 'broken', /גרסה אחרת/],
   ]) {
     store.setItem('waterpolo-manager:save:1', JSON.stringify({ career: { version } }))
@@ -147,8 +148,24 @@ test('שמירה, טעינה, גרסה קודמת וקובץ פגום', () => {
     (c) => (c.lineup.starters.GK = c.lineup.starters.CF),
     (c) => c.fixtures.pop(),
     (c) => (c.day = 5),
-    (c) => (c.tactics.attack = 'x'),
-    (c) => (c.training.focus = 'x'),
+    (c) => (c.tactics.attack = 'normal'),
+    (c) => (c.tactics.attack = ['x']),
+    (c) => (c.tactics.attack = []),
+    (c) => (c.tactics.attack = ['counter', 'patient']), // סותרות
+    (c) => (c.tactics.attack = ['center', 'wide', 'drive']),
+    (c) => (c.tactics.defense = ['press', 'press']),
+    (c) => (c.tactics.side = 'up'),
+    (c) => (c.tactics.spot = 'CF'),
+    (c) => delete c.training.units,
+    (c) => delete c.training.units.zonal,
+    (c) => (c.training.units.center = -1),
+    (c) => (c.training.units.center = 1), // 13 יחידות ב-6 אימונים
+    (c) => delete c.training.zonal,
+    (c) => delete c.players['hun-1-p2'].sharpness,
+    (c) => (c.players['hun-1-p2'].sharpness = 101),
+    (c) => delete c.lineup.starters.CF,
+    (c) => (c.lineup.starters.CF = ''),
+    (c) => Object.assign(c.lineup.starters, { CF: null, GK: c.lineup.starters.LW }), // שחקן שדה בשער, גם בהרכב חלקי
     (c) => (c.training.sessions = 11),
     (c) => delete c.training.mandown,
     (c) => (c.players['isr-1-p2'].hand = 'x'),

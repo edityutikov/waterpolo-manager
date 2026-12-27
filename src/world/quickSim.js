@@ -1,5 +1,6 @@
 import { FIELD_SLOTS } from '../data/positions.js'
-import { shootoutDecided } from '../engine/rules.js'
+import { pickBaseTactics } from '../engine/coachAI.js'
+import { PAIR_SHARE, shootoutDecided } from '../engine/rules.js'
 import { autoLineup, matchSquad, teamStrength } from './lineup.js'
 import { clamp, createRng } from './rng.js'
 
@@ -9,6 +10,22 @@ const SCORER_WEIGHT = { CF: 1.25, CB: 0.6, LW: 1, RW: 1, LD: 1.15, RD: 1.15 }
 export const BASE_GOALS = 11
 export const GAP_FACTOR = 0.03
 export const HOME_BONUS = 1.03
+
+// כמה טקטיקה מקלה או מקשה מול ההגנה שלפניה. במנוע המלא זה קורה במים, וכאן זה תיקון קטן לצפי השערים.
+const EDGES = {
+  center: { zone: 0.96, double: 0.95, wings: 0.97 },
+  outside: { press: 0.97, zone: 1.05, spot: 1.03 },
+  counter: { press: 1.05, retreat: 0.95 },
+  drive: { press: 1.06, zone: 0.97 },
+  wide: { press: 0.97, zone: 1.04, double: 1.05, wings: 1.04 },
+  patient: { press: 0.98 },
+}
+const EDGE_LIMIT = 0.06
+export function tacticEdge(attack, defense) {
+  let sum = 1
+  for (const a of attack) for (const d of defense) sum += ((EDGES[a]?.[d] ?? 1) - 1) * (attack.length > 1 ? PAIR_SHARE : 1)
+  return clamp(sum, 1 - EDGE_LIMIT, 1 + EDGE_LIMIT)
+}
 
 export function expectedGoals(att, def, homeFactor = 1) {
   const gap = att.attack - (def.defense * 0.48 + def.keeper * 0.52)
@@ -21,7 +38,7 @@ function simSide(rng, squad, lineup, lambda) {
   const field = squad.filter((p) => p.position !== 'GK')
   const starters = new Set(FIELD_SLOTS.map((s) => lineup.starters[s]))
   const players = {}
-  for (const p of squad) players[p.id] = { goals: 0, assists: 0, saves: 0, exclusions: 0, played: true }
+  for (const p of squad) players[p.id] = { goals: 0, assists: 0, saves: 0, exclusions: 0, played: true, seconds: p.position === 'GK' ? SECONDS.keeper : starters.has(p.id) ? SECONDS.starter : SECONDS.bench }
   const weight = (p) => SCORER_WEIGHT[p.position] * Math.pow((p.attrs.power + p.attrs.technique) / 100, 2) * (starters.has(p.id) ? 1 : 0.4)
   for (let i = 0; i < goals; i++) {
     const scorer = rng.weighted(field, weight)
@@ -33,7 +50,7 @@ function simSide(rng, squad, lineup, lambda) {
     players[p.id].exclusions = Math.min(3, players[p.id].exclusions + 1)
   }
   const backupKeeper = squad.find((p) => p.position === 'GK' && p.id !== lineup.starters.GK)
-  if (backupKeeper) players[backupKeeper.id].played = false
+  if (backupKeeper) Object.assign(players[backupKeeper.id], { played: false, seconds: 0 })
   return { goals, quarters, players }
 }
 
@@ -50,6 +67,9 @@ function simShootout(rng, home, away) {
   return goals
 }
 
+// דקות משוערות: שוער פותח משחק שלם, ושחקני השדה מתחלפים
+const SECONDS = { keeper: 32 * 60, starter: 22 * 60, bench: 8.5 * 60 }
+
 // knockout: תיקו מוכרע בפנדלים. neutral: בלי יתרון ביתיות.
 export function quickSim(homePlayers, awayPlayers, seed, { knockout = false, neutral = false } = {}) {
   const rng = createRng(seed)
@@ -60,8 +80,10 @@ export function quickSim(homePlayers, awayPlayers, seed, { knockout = false, neu
   const hs = teamStrength(homeSquad, hl)
   const as = teamStrength(awaySquad, al)
   const bonus = neutral ? 1 : HOME_BONUS
-  const home = simSide(rng, homeSquad, hl, expectedGoals(hs, as, bonus))
-  const away = simSide(rng, awaySquad, al, expectedGoals(as, hs, 1 / bonus))
+  const plans = createRng(seed ^ 0x1234)
+  const [ht, at] = [pickBaseTactics(homeSquad, plans), pickBaseTactics(awaySquad, plans)]
+  const home = simSide(rng, homeSquad, hl, expectedGoals(hs, as, bonus) * tacticEdge(ht.attack, at.defense))
+  const away = simSide(rng, awaySquad, al, expectedGoals(as, hs, 1 / bonus) * tacticEdge(at.attack, ht.defense))
   home.players[hl.starters.GK].saves = Math.round(rng.range(0.75, 1.1) * away.goals)
   away.players[al.starters.GK].saves = Math.round(rng.range(0.75, 1.1) * home.goals)
   return {

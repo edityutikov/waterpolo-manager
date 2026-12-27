@@ -1,9 +1,10 @@
 // כלי כיול ידני. כל תרחיש רץ בנפרד, ואפשר להריץ כמה במקביל:
-// node tests/calibrate.js equal|weak|gap|topgap|midgap|attack:center|defense:zone|intensity:calm
+// node tests/calibrate.js equal|weak|gap|topgap|midgap|attack:center|attack:center+wide|defense:zone+retreat|intensity:calm
+// GAMES=30 מקצר את תרחישי הטקטיקה ל-60 משחקים. הכושר הוא של אמצע עונה: פותחים 82 וספסל 66.
 // משווה את המנוע המלא לסימולציה המהירה לפי פער בין הקבוצות.
 import { pickBaseTactics } from '../src/engine/coachAI.js'
 import { runHeadless } from '../src/engine/matchEngine.js'
-import { DEFAULT_TACTICS } from '../src/data/labels.js'
+import { DEFAULT_TACTICS } from '../src/data/tactics.js'
 import { GAME_SPEED } from '../src/engine/rules.js'
 import { createCareer } from '../src/world/generateWorld.js'
 import { autoLineup, teamStrength } from '../src/world/lineup.js'
@@ -14,8 +15,10 @@ import { squadOf } from '../src/world/squads.js'
 const career = createCareer({ seed: 7, managerName: 'x', clubId: 'isr-1' })
 const rng = createRng(1)
 const side = (id, tactics) => {
-  const players = squadOf(career, id)
-  return { club: career.clubs[id], players, lineup: autoLineup(players), tactics: tactics ?? pickBaseTactics(players, rng), lockTactics: Boolean(tactics) }
+  const lineup = autoLineup(squadOf(career, id))
+  const first = new Set(Object.values(lineup.starters))
+  const players = squadOf(career, id).map((p) => ({ ...p, sharpness: first.has(p.id) ? 82 : 66 }))
+  return { club: career.clubs[id], players, lineup, tactics: tactics ?? pickBaseTactics(players, rng), lockTactics: Boolean(tactics) }
 }
 
 function batch(label, pairs, n, homeTactics) {
@@ -65,10 +68,10 @@ function batch(label, pairs, n, homeTactics) {
 
 const pair = [['esp-3', 'esp-4'], ['esp-4', 'esp-3']]
 // הקבוצה הראשונה עם הטקטיקה הנבדקת, מול יריבה שווה עם ברירת המחדל
-const variant = (key, value) => batch(`${key} ${value}`, pair, 25, { ...DEFAULT_TACTICS, [key]: value })
+const variant = (key, value) => batch(`${key} ${value}`, pair, Number(process.env.GAMES ?? 60), { ...DEFAULT_TACTICS, [key]: key === 'intensity' ? value : value.split('+') })
 const SCENARIOS = {
-  equal: () => batch('equal (hun 4-5)', [['hun-4', 'hun-5'], ['hun-5', 'hun-4']], 15),
-  weak: () => batch('equal weak (isr 3-4)', [['isr-3', 'isr-4'], ['isr-4', 'isr-3']], 15),
+  equal: () => batch('equal (hun 4-5)', [['hun-4', 'hun-5'], ['hun-5', 'hun-4']], 40),
+  weak: () => batch('equal weak (isr 3-4)', [['isr-3', 'isr-4'], ['isr-4', 'isr-3']], 40),
   gap: () => batch('big gap (isr 1-8)', [['isr-1', 'isr-8']], 25),
   topgap: () => batch('big gap (ita 1-8)', [['ita-1', 'ita-8']], 25),
   midgap: () => batch('mid gap (cro 3-6)', [['cro-3', 'cro-6']], 25),

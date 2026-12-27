@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DEFAULT_TACTICS } from '../src/data/labels.js'
+import { DEFAULT_TACTICS } from '../src/data/tactics.js'
 import { MatchEngine, runHeadless } from '../src/engine/matchEngine.js'
 import { DIST, DT, POOL, RULES, shootoutDecided } from '../src/engine/rules.js'
 import { createCareer } from '../src/world/generateWorld.js'

@@ -1,4 +1,4 @@
-// כמות אימונים בשבוע. progress: קצב ההתקדמות. recovery: נקודות כושר לשבוע מלא. risk: סיכון פציעה שבועי לשחקן.
+// כמות אימונים בשבוע. progress: קצב ההתקדמות. recovery: נקודות רעננות לשבוע מלא. risk: סיכון פציעה שבועי לשחקן.
 const LOADS = {
   3: { progress: 0.6, recovery: 62, morale: 1, risk: 0.005 },
   4: { progress: 0.75, recovery: 58, morale: 1, risk: 0.0075 },
@@ -20,6 +20,33 @@ const LEVELS = [
   { max: 4, id: 'light', name: 'קל', hint: 'התאוששות מהירה ומעט פציעות, אבל ההתקדמות איטית' },
   { max: 6, id: 'normal', name: 'רגיל', hint: 'איזון בין התקדמות להתאוששות' },
   { max: 8, id: 'intense', name: 'אינטנסיבי', hint: 'התקדמות מהירה, פחות התאוששות ויותר פציעות' },
-  { max: 10, id: 'extreme', name: 'קיצוני', hint: 'התקדמות מרבית, אבל הכושר והמורל נשחקים וסיכון הפציעות גבוה' },
+  { max: 10, id: 'extreme', name: 'קיצוני', hint: 'התקדמות מרבית, אבל הרעננות והמורל נשחקים וסיכון הפציעות גבוה' },
 ]
 export const loadLevel = (sessions) => LEVELS.find((l) => sessions <= l.max)
+
+// ---------- יחידות אימון ----------
+
+export const UNITS_PER_SESSION = 2
+export const unitsFor = (sessions) => sessions * UNITS_PER_SESSION
+export const FOCUS_IDS = ['shooting', 'swimming', 'strength', 'center', 'attack', 'defense', 'powerplay', 'mandown', 'zonal', 'tactics']
+export const unitsUsed = (units) => FOCUS_IDS.reduce((s, id) => s + units[id], 0)
+export const noUnits = () => Object.fromEntries(FOCUS_IDS.map((id) => [id, 0]))
+// חלוקה מאוזנת ל-6 אימונים: נקודת הפתיחה של קריירה חדשה
+export const defaultUnits = () => ({ ...noUnits(), shooting: 2, swimming: 2, strength: 2, attack: 2, defense: 2, tactics: 2 })
+
+// פחות אימונים: העודף יורד יחידה אחר יחידה, תמיד מהנושא הגדול ביותר
+export function trimUnits(units, total) {
+  const next = { ...units }
+  while (unitsUsed(next) > total) next[FOCUS_IDS.reduce((big, id) => (next[id] >= next[big] ? id : big))]--
+  return next
+}
+
+// WEAR: נקודות רעננות שיורדות מההתאוששות כשכל השבוע מוקדש לנושא (שלילי = שבוע קל). PHYSICAL: כמה הוא בונה כושר משחק.
+const WEAR = { swimming: 5, strength: 5, center: 2, powerplay: -2, mandown: -2, zonal: -2, tactics: -3 }
+const PHYSICAL_SHARE = { swimming: 1, strength: 1, center: 0.4 }
+const weigh = (units, total, table) => FOCUS_IDS.reduce((s, id) => s + (units[id] / total) * (table[id] ?? 0), 0)
+export const wearOf = (units, sessions) => weigh(units, unitsFor(sessions), WEAR)
+export const physicalShare = (units, sessions) => weigh(units, unitsFor(sessions), PHYSICAL_SHARE)
+
+// תשואה פוחתת: שיפור מלא עד 80, יורד ל-40% ב-88 ול-5% מ-95
+export const returns = (value) => (value <= 80 ? 1 : value <= 88 ? 1 - 0.075 * (value - 80) : Math.max(0.05, 0.4 - 0.05 * (value - 88)))

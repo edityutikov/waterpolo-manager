@@ -1,10 +1,11 @@
-// המרת קריירות אמיתיות מגרסאות 2, 3 ו-4. הקבצים ב-fixtures נוצרו עם הקוד של הגרסאות עצמן, אחרי עונה ו-11 מועדים.
+// המרת קריירות אמיתיות מגרסאות 2 עד 5. הקבצים ב-fixtures נוצרו עם הקוד של הגרסאות עצמן, אחרי עונה ו-11 מועדים.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { gunzipSync } from 'node:zlib'
 import { MAX_LEFTIES } from '../src/data/physique.js'
 import { attrsOf, overallOf } from '../src/data/positions.js'
+import { noUnits } from '../src/data/training.js'
 import { migrateCareer } from '../src/state/migrate.js'
 import { SLOT_IDS, listSaves, loadCareer, parseImport, saveCareer } from '../src/state/saves.js'
 import { seasonBudgets, wageBill } from '../src/world/finance.js'
@@ -15,7 +16,7 @@ import { promoteBlock, promoteYouth } from '../src/world/youth.js'
 import { mine, playDay, playSeason, valid } from './helpers.js'
 
 const read = (v) => gunzipSync(readFileSync(new URL(`./fixtures/save-${v}.json.gz`, import.meta.url))).toString()
-const text = { v2: read('v2'), v3: read('v3'), v4: read('v4') }
+const text = { v2: read('v2'), v3: read('v3'), v4: read('v4'), v5: read('v5') }
 const old = Object.fromEntries(Object.entries(text).map(([v, t]) => [v, JSON.parse(t).career]))
 const now = Object.fromEntries(Object.entries(text).map(([v, t]) => [v, parseImport(t)]))
 const KEY = 'waterpolo-manager:save:1'
@@ -29,11 +30,16 @@ function finite(value, path = '') {
   else if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) finite(v, `${path}.${k}`)
 }
 
+// v6: הטקטיקה הקודמת נשארת כטקטיקה יחידה, וכל היחידות עוברות למיקוד הקודם
+const sameTactics = ({ tactics: a }, { tactics: b }) => assert.deepEqual(b, { attack: [a.attack], defense: [a.defense], intensity: a.intensity, side: 'right', spot: 'CB' })
+const sameTraining = ({ training: { focus, ...a } }, { training: b }) => assert.deepEqual(b, { ...a, units: { ...noUnits(), [focus]: a.sessions * 2 }, zonal: 50 })
+
 for (const v of ['v2', 'v3']) {
   test(`${v}: ממשיכים מאותה נקודה, בלי לאבד דבר`, () => {
     const [a, b] = [old[v], now[v]]
-    assert.equal(b.version, 5)
-    for (const key of ['seed', 'managerName', 'clubId', 'year', 'day', 'clubs', 'fixtures', 'seeds', 'history', 'tactics']) assert.deepEqual(b[key], a[key], key)
+    assert.equal(b.version, 6)
+    for (const key of ['seed', 'managerName', 'clubId', 'year', 'day', 'clubs', 'fixtures', 'seeds', 'history']) assert.deepEqual(b[key], a[key], key)
+    sameTactics(a, b)
     assert.deepEqual(b.finance.ledger, a.finance.ledger)
     for (const key of ['listed', 'offers', 'talks']) assert.deepEqual(b.market[key], a.market[key])
     assert.deepEqual(b.inbox.slice(-a.inbox.length), a.inbox.slice(0, b.inbox.length))
@@ -43,7 +49,7 @@ for (const v of ['v2', 'v3']) {
     // כל שחקן נשאר, עם אותם נתונים חוץ מתכונות, גוף ופציעה
     for (const p of [...Object.values(a.players), ...a.youth.candidates]) {
       const kid = b.youth.u18.find((x) => x.id === p.id)
-      const { attrs, hand, height, weight, injury, ...rest } = b.players[p.id] ?? kid
+      const { attrs, hand, height, weight, injury, sharpness, ...rest } = b.players[p.id] ?? kid
       const { attrs: before, ...same } = p
       if (kid) {
         assert.deepEqual(rest.marks, [])
@@ -58,6 +64,7 @@ for (const v of ['v2', 'v3']) {
       assert.equal(overallOf(attrs, p.position), p.overall)
       assert.deepEqual(Object.keys(attrs), attrsOf(p.position))
       assert.ok(before && hand && height && weight && injury === null)
+      assert.ok(kid ? sharpness === 57 : [62, 70, 82].includes(sharpness))
     }
     finite(b)
   })
@@ -88,7 +95,7 @@ for (const v of ['v2', 'v3']) {
     for (const id of Object.keys(c.clubs)) assert.ok(squadOf(c, id).filter((p) => p.hand === 'left').length <= MAX_LEFTIES)
     assert.equal(c.training.sessions, 6)
     assert.equal(c.training.mandown, 50)
-    assert.equal(c.training.focus, v === 'v2' ? 'swimming' : 'shooting')
+    assert.deepEqual(c.training.units, { ...noUnits(), [v === 'v2' ? 'swimming' : 'shooting']: 12 })
     assert.equal(c.training.powerplay, old[v].training.powerplay)
     const { transferBudget, wageCap } = v === 'v2' ? seasonBudgets(c.clubs[c.clubId].budget, wageBill(mine(c))) : old.v3.finance
     assert.deepEqual([c.finance.transferBudget, c.finance.wageCap], [transferBudget, wageCap])
@@ -166,11 +173,17 @@ test('הגנת קיים: זרים מעל המכסה נשארים, ואי אפש�
 
 test('v4: ימי פציעה, מועמדי הנוער ב-עד 18, צוות לפי יוקרה וליגת נוער עד המחזור הנוכחי', () => {
   const [a, b] = [old.v4, now.v4]
-  assert.equal(b.version, 5)
-  for (const key of ['seed', 'managerName', 'clubId', 'year', 'day', 'clubs', 'fixtures', 'seeds', 'history', 'tactics', 'lineup', 'market', 'finance', 'training']) assert.deepEqual(b[key], a[key], key)
+  assert.equal(b.version, 6)
+  for (const key of ['seed', 'managerName', 'clubId', 'year', 'day', 'clubs', 'fixtures', 'seeds', 'history', 'lineup', 'market', 'finance']) assert.deepEqual(b[key], a[key], key)
+  sameTactics(a, b)
+  sameTraining(a, b)
   const types = { shoulder: 'shoulder', finger: 'sprain', strain: 'groin' }
   assert.ok(Object.values(a.players).filter((p) => p.injury).length > 10)
-  for (const p of Object.values(a.players)) assert.deepEqual(b.players[p.id], { ...p, injury: p.injury && { type: types[p.injury.type], days: p.injury.weeks * 7 } })
+  for (const p of Object.values(a.players)) {
+    const { sharpness, ...rest } = b.players[p.id]
+    assert.deepEqual(rest, { ...p, injury: p.injury && { type: types[p.injury.type], days: p.injury.weeks * 7 } })
+    assert.equal(sharpness === 45, Boolean(p.injury))
+  }
   for (const p of a.youth.candidates) {
     const kid = b.youth.u18.find((x) => x.id === p.id)
     assert.deepEqual([kid.name, kid.overall, kid.potential, kid.attrs, kid.height], [p.name, p.overall, p.potential, p.attrs, p.height])
@@ -191,7 +204,43 @@ test('v4: ימי פציעה, מועמדי הנוער ב-עד 18, צוות לפי
   assert.deepEqual(source, a)
 })
 
-for (const v of ['v2', 'v3', 'v4']) {
+test('v5: כל השאר נשמר בדיוק, וכושר המשחק נקבע לפי המקום בסגל', () => {
+  const [a, b] = [old.v5, now.v5]
+  assert.equal(b.version, 6)
+  assert.deepEqual(a.tactics, { attack: 'counter', defense: 'zone', intensity: 'aggressive' })
+  sameTactics(a, b)
+  sameTraining(a, b)
+  assert.equal(b.training.units.powerplay, 14)
+  const { players, youth, inbox } = b
+  const changed = ['version', 'players', 'tactics', 'training', 'youth', 'inbox']
+  for (const key of Object.keys(b)) if (!changed.includes(key)) assert.deepEqual(b[key], a[key], key)
+  assert.deepEqual(Object.keys(b).sort(), Object.keys(a).sort())
+  assert.deepEqual(inbox.slice(1), a.inbox.slice(0, inbox.length - 1))
+  assert.match(inbox[0].text, /14 היחידות/)
+
+  const starters = new Set(Object.values(a.lineup.starters))
+  for (const p of Object.values(a.players)) {
+    assert.deepEqual(players[p.id], { ...p, sharpness: players[p.id].sharpness })
+    if (p.clubId !== a.clubId) assert.ok([45, 62, 70, 82].includes(players[p.id].sharpness))
+    else assert.equal(players[p.id].sharpness, p.injury ? 45 : starters.has(p.id) ? 82 : a.lineup.bench.includes(p.id) ? 70 : 62)
+  }
+  for (const id of Object.keys(a.clubs)) assert.equal(squadOf(b, id).filter((p) => p.sharpness === 82).length, 7)
+  for (const layer of ['u18', 'u16']) assert.deepEqual(youth[layer], a.youth[layer].map((p) => ({ ...p, sharpness: 57 })))
+  assert.deepEqual({ ...youth, u18: 0, u16: 0 }, { ...a.youth, u18: 0, u16: 0 })
+  finite(b)
+  assert.deepEqual(parseImport(text.v5), b)
+  const source = structuredClone(a)
+  migrateCareer(source)
+  assert.deepEqual(source, a)
+})
+
+test('v5: בפתיחת עונה כולם מתחילים מאותו כושר משחק', () => {
+  const a = structuredClone(old.v5)
+  a.day = 0
+  assert.ok(Object.values(migrateCareer(a).players).every((p) => p.sharpness === 57))
+})
+
+for (const v of ['v2', 'v3', 'v4', 'v5']) {
   test(`${v}: שלוש עונות אחרי ההמרה, בלי קריסה או NaN`, () => {
     let c = now[v]
     for (let y = 0; y < 3; y++) {
@@ -206,7 +255,7 @@ for (const v of ['v2', 'v3', 'v4']) {
 }
 
 test('הדפדפן: השמירה הישנה מוצגת, נפתחת, ומוחלפת רק בשמירה הבאה', () => {
-  for (const v of ['v2', 'v3', 'v4']) {
+  for (const v of ['v2', 'v3', 'v4', 'v5']) {
     const store = memory({ [KEY]: text[v] })
     const [card] = listSaves(store)
     assert.equal(card.converts, true)
@@ -268,6 +317,23 @@ test('קובץ ישן פגום: נדחה בהודעה ברורה, מסומן כ�
     const c = structuredClone(old.v4)
     fn(c)
     assert.throws(() => parseImport(JSON.stringify({ career: c })), /אינו שמירה תקינה/, `v4 ${fn}`)
+  }
+  // ולגרסה 5
+  for (const fn of [
+    (c) => (c.training.focus = 'zonal'), // נושא שלא היה קיים אז
+    (c) => (c.training.focus = 'x'),
+    (c) => (c.training.sessions = 11),
+    (c) => (c.tactics.attack = 'patient2'),
+    (c) => (c.tactics.defense = ['zone', 'press']),
+    (c) => delete c.tactics,
+    (c) => delete c.youth.u16,
+    (c) => delete c.staff,
+    (c) => delete c.lineup,
+    (c) => delete user(c).stamina,
+  ]) {
+    const c = structuredClone(old.v5)
+    fn(c)
+    assert.throws(() => parseImport(JSON.stringify({ career: c })), /אינו שמירה תקינה/, `v5 ${fn}`)
   }
   // הרכב חסר או שבור נבנה מחדש מהסגל
   const noLineup = { ...old.v2, lineup: undefined }

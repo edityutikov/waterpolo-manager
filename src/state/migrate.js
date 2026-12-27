@@ -1,11 +1,14 @@
 import { NATURAL, MAX_LEFTIES, createPhysique } from '../data/physique.js'
 import { WEIGHTS, attrsOf } from '../data/positions.js'
-import { DEFAULT_SESSIONS } from '../data/training.js'
+import { DEFAULT_SESSIONS, FOCUS_IDS, noUnits, unitsFor } from '../data/training.js'
+import { DEFAULT_TACTICS } from '../data/tactics.js'
+import { TRAINING_FOCUSES } from '../data/labels.js'
+import { OPENING_SHARPNESS } from '../world/condition.js'
 import { seasonBudgets, wageBill } from '../world/finance.js'
 import { CALENDAR } from '../world/calendar.js'
 import { SAVE_VERSION } from '../world/generateWorld.js'
 import { notify } from '../world/inbox.js'
-import { repairLineup } from '../world/lineup.js'
+import { autoLineup, repairLineup } from '../world/lineup.js'
 import { BIAS, FIELD_TEMPLATE, createPlayer, freeNumber, levelOf } from '../world/players.js'
 import { clamp, createRng, hashSeed } from '../world/rng.js'
 import { createAllStaff, refreshStaffMarket, staffOf } from '../world/staff.js'
@@ -15,7 +18,7 @@ import { playYouthRound } from '../world/youthLeague.js'
 import { MIN_FIELD, MIN_KEEPERS, SQUAD_SIZE, foreignCap, foreignCount, squadOf } from '../world/squads.js'
 
 // גרסאות שאפשר להמשיך מהן. v1 הייתה לפני הגביעים, הכספים והעונות.
-const MIGRATABLE = [2, 3, 4]
+const MIGRATABLE = [2, 3, 4, 5]
 export const canMigrate = (version) => MIGRATABLE.includes(version)
 
 const isKeeper = (p) => p.position === 'GK'
@@ -200,7 +203,7 @@ function toV5(old) {
   const { candidates } = old.youth
   if (candidates.length > 4) throw new Error('נוער לא תקין')
   const players = Object.fromEntries(Object.entries(old.players).map(([id, p]) => [id, { ...p, injury: injuryInDays(p.injury) }]))
-  let next = { ...old, version: SAVE_VERSION, players, staff: createAllStaff(old.seed, old.clubs), staffMarket: [] }
+  let next = { ...old, version: 5, players, staff: createAllStaff(old.seed, old.clubs), staffMarket: [] }
   // המועמדים הקיימים נכנסים ל-עד 18, והשכבות מושלמות סביבם
   next = refreshStaffMarket(createYouth(next, candidates))
   // ליגת הנוער משלימה את המחזורים שכבר שוחקו העונה
@@ -210,6 +213,45 @@ function toV5(old) {
   return notify(next, 'youth', `נפתחה מחלקת נוער מלאה: ${next.youth.u18.length} שחקנים ב-עד 18 ו-${next.youth.u16.length} ב-עד 16. המועמדים מהגרסה הקודמת נמצאים ב-עד 18.`)
 }
 
+// ---------- v5 לגרסה 6: טקטיקות משולבות, כושר משחק נפרד ויחידות אימון ----------
+
+const STARTING = { starter: 82, bench: 70, out: 62, injured: 45 }
+
+// כושר המשחק לא נמדד עד עכשיו, ולכן הוא מוערך מהתפקיד בסגל. בפתיחת עונה כולם באותה נקודה.
+function withSharpness(career) {
+  const players = Object.fromEntries(Object.entries(career.players).map(([id, p]) => [id, { ...p, sharpness: OPENING_SHARPNESS }]))
+  if (career.day === 0) return players
+  for (const club of Object.values(career.clubs)) {
+    const squad = squadOf({ players }, club.id)
+    const { starters, bench } = club.id === career.clubId ? career.lineup : autoLineup(squad)
+    const first = new Set(Object.values(starters))
+    for (const p of squad) p.sharpness = p.injury ? STARTING.injured : first.has(p.id) ? STARTING.starter : bench.includes(p.id) ? STARTING.bench : STARTING.out
+  }
+  return players
+}
+
+const V6_FOCUSES = ['center', 'zonal'] // נושאים שלא היו לפני גרסה 6
+
+function toV6(old) {
+  const { focus, sessions, ...drills } = old.training
+  const { attack, defense, intensity } = old.tactics
+  if (!FOCUS_IDS.includes(focus) || V6_FOCUSES.includes(focus)) throw new Error('מיקוד לא מוכר')
+  const fresh = (p) => ({ ...p, sharpness: OPENING_SHARPNESS })
+  const next = {
+    ...old,
+    version: SAVE_VERSION,
+    players: withSharpness(old),
+    youth: { ...old.youth, u18: old.youth.u18.map(fresh), u16: old.youth.u16.map(fresh) },
+    tactics: { ...DEFAULT_TACTICS, attack: [attack], defense: [defense], intensity },
+    training: { ...drills, sessions, units: { ...noUnits(), [focus]: unitsFor(sessions) }, zonal: 50 },
+  }
+  const { name } = TRAINING_FOCUSES.find((f) => f.id === focus)
+  return notify(next, 'season', `כל אימון מתחלק עכשיו ל-2 יחידות. כל ${unitsFor(sessions)} היחידות שלך על "${name}", וחלוקה לכמה נושאים מקדמת את השחקנים מהר יותר.`)
+}
+
 // מחזירה קריירה חדשה בגרסה הנוכחית בלי לשנות את המקור. אותה שמירה נותנת תמיד אותה תוצאה.
 // הקלט עוד לא נבדק: קובץ פגום עלול לזרוק שגיאה כאן, או להיפסל אחר כך ב-validateCareer.
-export const migrateCareer = (old) => toV5(old.version === 4 ? old : toV4(old))
+export function migrateCareer(old) {
+  if (old.version === 5) return toV6(old)
+  return toV6(toV5(old.version === 4 ? old : toV4(old)))
+}

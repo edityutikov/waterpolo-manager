@@ -15,6 +15,7 @@ import NewCareerScreen from './ui/screens/NewCareerScreen.jsx'
 import StartScreen from './ui/screens/StartScreen.jsx'
 import TeamScreen from './ui/screens/TeamScreen.jsx'
 import TrainingScreen from './ui/screens/TrainingScreen.jsx'
+import { keepAwake } from './ui/wakeLock.js'
 import { usePortrait } from './ui/usePortrait.js'
 
 export default function App() {
@@ -27,6 +28,8 @@ export default function App() {
   const [inMatch, setInMatch] = useState(false)
   const portrait = usePortrait()
   const open = Boolean(career)
+
+  useEffect(() => keepAwake(), [])
 
   // משחק חי לא נשמר באמצע, ולכן סגירה בתוכו מחזירה למסך הבית
   useEffect(() => {

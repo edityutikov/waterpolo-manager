@@ -20,7 +20,7 @@ const SORTS = [
 
 const statsText = (p) => {
   const form = average(p.ratings)
-  return `${p.season.apps} מש׳, ${p.position === 'GK' ? `${p.season.saves} הצלות` : `${p.season.goals} שערים`}${form ? `, כושר ${form.toFixed(1)}` : ''}`
+  return `${p.season.apps} מש׳, ${p.position === 'GK' ? `${p.season.saves} הצלות` : `${p.season.goals} שערים`}${form ? `, יכולת ${form.toFixed(1)}` : ''}`
 }
 
 export default function YouthScreen({ tabs }) {

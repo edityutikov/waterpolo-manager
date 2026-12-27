@@ -25,7 +25,7 @@ export function createUserMatch(career) {
       composure: effect(career, 'assistant', 'composure', clubId),
       drain: effect(career, 'fitness', 'drain', clubId),
       hurtable: hurtableIds(career, clubId),
-      ...(mine && { powerplay: career.training.powerplay, mandown: career.training.mandown, cohesion: career.training.cohesion }),
+      ...(mine && { powerplay: career.training.powerplay, mandown: career.training.mandown, cohesion: career.training.cohesion, zonal: career.training.zonal }),
     }
   }
   return new MatchEngine({

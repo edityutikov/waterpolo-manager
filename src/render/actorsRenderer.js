@@ -123,7 +123,7 @@ function drawPlayer(ctx, v, { a, X, Y }, engine, now) {
   ctx.fill()
   ctx.stroke()
 
-  // טבעת כושר
+  // טבעת הרעננות
   const ring = RADIUS + 0.14
   ctx.lineWidth = 0.15
   ctx.strokeStyle = 'rgba(4, 30, 44, 0.6)'

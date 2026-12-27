@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { EFFECTS } from '../src/data/staff.js'
-import { MAX_SESSIONS, MIN_SESSIONS, loadLevel, loadOf } from '../src/data/training.js'
+import { MAX_SESSIONS, MIN_SESSIONS, loadLevel, loadOf, noUnits } from '../src/data/training.js'
 import { createUserMatch } from '../src/engine/createMatch.js'
 import { runHeadless } from '../src/engine/matchEngine.js'
 import { gameReducer } from '../src/state/gameReducer.js'
@@ -38,12 +38,12 @@ test('עומס: יותר אימונים = יותר התקדמות וסיכון, 
   const at = (sessions) => {
     const next = playDay(act(c, { type: 'SET_SESSIONS', sessions }))
     const starter = next.players[c.lineup.starters.LW]
-    return { ...starter, drill: trainWeek({ ...c, training: { ...c.training, focus: 'mandown', sessions } }).training.mandown }
+    return { ...starter, drill: trainWeek({ ...c, training: { ...c.training, sessions, units: { ...noUnits(), mandown: Math.floor(sessions / 3) } } }).training.mandown }
   }
   const [low, high] = [at(3), at(10)]
   assert.ok(low.stamina > high.stamina && low.morale > high.morale && low.drill < high.drill)
   const young = { ...mine(c).find((p) => p.position === 'LW'), age: 18, potential: 95 }
-  const power = (progress) => trainPlayer(young, 'shooting', createRng(1), progress).attrs.power
+  const power = (progress) => trainPlayer(young, { shooting: 1 }, createRng(1), progress).attrs.power
   assert.ok(power(1.42) > power(0.6))
 })
 

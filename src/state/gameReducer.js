@@ -1,8 +1,8 @@
-import { loadOf } from '../data/training.js'
-import { FOCUS_IDS } from '../world/training.js'
+import { FOCUS_IDS, loadOf, trimUnits, unitsFor, unitsUsed } from '../data/training.js'
+import { SLOTS } from '../data/positions.js'
 import { advanceDay } from '../world/advanceDay.js'
 import { setWageCap } from '../world/finance.js'
-import { autoLineup, swapPlayers } from '../world/lineup.js'
+import { clearStarters, placePlayer, swapPlayers } from '../world/lineup.js'
 import { startNextSeason } from '../world/seasonEnd.js'
 import { squadOf } from '../world/squads.js'
 import { answerOffer, makeOffer, toggleListed } from '../world/transfers.js'
@@ -17,14 +17,26 @@ function careerReducer(career, action) {
       const lineup = swapPlayers(career.lineup, action.a, action.b, squadOf(career, career.clubId))
       return lineup ? { ...career, lineup } : career
     }
-    case 'AUTO_LINEUP':
-      return { ...career, lineup: autoLineup(squadOf(career, career.clubId)) }
+    case 'CLEAR_LINEUP':
+      return { ...career, lineup: clearStarters(career.lineup) }
+    case 'PLACE_PLAYER': {
+      const lineup = SLOTS.includes(action.slot) && placePlayer(career.lineup, action.slot, action.playerId, squadOf(career, career.clubId))
+      return lineup ? { ...career, lineup } : career
+    }
     case 'SET_TACTICS':
       return { ...career, tactics: { ...career.tactics, ...action.patch } }
-    case 'SET_FOCUS':
-      return FOCUS_IDS.includes(action.focus) ? { ...career, training: { ...career.training, focus: action.focus } } : career
-    case 'SET_SESSIONS':
-      return Number.isInteger(action.sessions) && loadOf(action.sessions) ? { ...career, training: { ...career.training, sessions: action.sessions } } : career
+    case 'CHANGE_UNITS': {
+      const { units, sessions } = career.training
+      const { focus, by } = action
+      if (!FOCUS_IDS.includes(focus) || (by !== 1 && by !== -1)) return career
+      if (units[focus] + by < 0 || unitsUsed(units) + by > unitsFor(sessions)) return career
+      return { ...career, training: { ...career.training, units: { ...units, [focus]: units[focus] + by } } }
+    }
+    case 'SET_SESSIONS': {
+      const { sessions } = action
+      if (!Number.isInteger(sessions) || !loadOf(sessions)) return career
+      return { ...career, training: { ...career.training, sessions, units: trimUnits(career.training.units, unitsFor(sessions)) } }
+    }
     case 'FINISH_DAY':
       // day מונע סגירה כפולה של אותו מועד. result חסר כשאין למשתמש משחק.
       return action.day === career.day ? advanceDay(career, action.result) : career

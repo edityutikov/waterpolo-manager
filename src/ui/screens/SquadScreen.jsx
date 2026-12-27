@@ -1,13 +1,13 @@
-import { Info, Wand2 } from 'lucide-react'
+import { Eraser, Info, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { POSITION_LABELS } from '../../data/labels.js'
 import { SLOTS, positionFit } from '../../data/positions.js'
 import { DIST, POOL } from '../../engine/rules.js'
 import { useGame } from '../../state/useGame.js'
-import { lineupIds, swapPlayers } from '../../world/lineup.js'
+import { emptySlots, lineupIds, placePlayer, slotScore, swapPlayers } from '../../world/lineup.js'
 import { isDoubtful, isForeign, squadOf } from '../../world/squads.js'
 import { pendingDeal } from '../../world/transfers.js'
-import { Button, Column, Columns, Empty, Page, SectionTitle, Segmented, StaminaBar } from '../components/bits.jsx'
+import { Button, Column, Columns, Empty, Page, SectionTitle, Segmented, Condition, ConditionKey } from '../components/bits.jsx'
 import Flag from '../components/Flag.jsx'
 import { HandText, InjuryTag } from '../components/playerTags.jsx'
 import PlayerAvatar from '../components/PlayerAvatar.jsx'
@@ -31,21 +31,46 @@ export default function SquadScreen({ tabs }) {
   const [view, setView] = useState('squad')
   const [selected, setSelected] = useState(null)
   const [shownId, setShownId] = useState(null)
+  const [openSlot, setOpenSlot] = useState(null) // המשבצת הריקה שהלחיצה הבאה על שחקן ממלאת
   const squad = squadOf(career, career.clubId)
   const club = career.clubs[career.clubId]
   const { colors } = club
   const { lineup } = career
   const registered = new Set(lineupIds(lineup))
+  const empty = emptySlots(lineup)
+  const target = empty.includes(openSlot) ? openSlot : null
+  const canPlace = (slot, id) => placePlayer(lineup, slot, id, squad) !== null
+  // ממלאים משבצת ריקה: מי שיכול לשחק בה ועוד לא פותח עולה לראש הרשימה, כדי לא לחפש אותו בגלילה
+  const candidates = target
+    ? squad.filter((p) => !SLOTS.some((s) => lineup.starters[s] === p.id) && canPlace(target, p.id)).sort((a, b) => slotScore(b, target) - slotScore(a, target)).map((p) => p.id)
+    : []
   // כל הסגל בשלוש קבוצות: מי שבמים, מי שעל הספסל, ומי שלא רשום (כולל פצועים)
-  const groups = [
-    { title: `הרכב פותח (${SLOTS.length})`, ids: SLOTS.map((s) => lineup.starters[s]), roleOf: (id) => POSITION_LABELS[SLOTS.find((s) => lineup.starters[s] === id)] },
+  const squadGroups = [
+    { title: `הרכב פותח (${SLOTS.length - empty.length}${empty.length ? ` מתוך ${SLOTS.length}` : ''})`, ids: SLOTS.map((s) => lineup.starters[s]).filter(Boolean), roleOf: (id) => POSITION_LABELS[SLOTS.find((s) => lineup.starters[s] === id)] },
     { title: `ספסל (${lineup.bench.length})`, ids: lineup.bench, roleOf: (id) => career.players[id].position === 'GK' && 'שוער מחליף' },
     { title: `מחוץ לטופס (${squad.length - registered.size})`, ids: squad.filter((p) => !registered.has(p.id)).sort((a, b) => b.overall - a.overall).map((p) => p.id) },
   ]
+  const groups = target
+    ? [{ title: `מתאימים ל${POSITION_LABELS[target]} (${candidates.length})`, ids: candidates }, ...squadGroups.map((g) => ({ ...g, ids: g.ids.filter((id) => !candidates.includes(id)) }))]
+    : squadGroups
 
   const canSwap = (id) => selected && id !== selected && swapPlayers(lineup, selected, id, squad) !== null
-  const dimmed = (id) => Boolean(selected) && id !== selected && !canSwap(id)
+  const dimmed = (id) => (target ? !canPlace(target, id) : Boolean(selected) && id !== selected && !canSwap(id))
+  // שיבוץ במשבצת ריקה, ומעבר למשבצת הריקה הבאה
+  const place = (slot, id) => {
+    dispatch({ type: 'PLACE_PLAYER', slot, playerId: id })
+    setSelected(null)
+    setShownId(id)
+    setOpenSlot(empty.find((s) => s !== slot) ?? null)
+  }
+  const tapSlot = (slot) => {
+    if (selected && canPlace(slot, selected)) return place(slot, selected)
+    setSelected(null)
+    setOpenSlot(slot === target ? null : slot)
+  }
   const tap = (id) => {
+    if (target && canPlace(target, id)) return place(target, id)
+    setOpenSlot(null)
     if (id === selected) return setSelected(null)
     if (canSwap(id)) {
       dispatch({ type: 'SWAP_PLAYERS', a: selected, b: id })
@@ -62,10 +87,16 @@ export default function SquadScreen({ tabs }) {
       actions={
         <>
           <p aria-live="polite" className="min-w-0 flex-1 text-sm leading-tight text-mist">
-            {selected ? (
+            {target ? (
+              <span className="inline-block max-w-full truncate rounded-lg bg-raised px-2.5 py-1.5">
+                מי ישחק <b className="text-buoy">{POSITION_LABELS[target]}</b>? {empty.length === 1 ? 'זו המשבצת האחרונה' : `נשארו ${empty.length} משבצות`}
+              </span>
+            ) : selected ? (
               <span className="inline-block max-w-full truncate rounded-lg bg-raised px-2.5 py-1.5">
                 נבחר: <b className="text-buoy">{career.players[selected].name}</b> — {hint(career.players[selected])}
               </span>
+            ) : empty.length > 0 ? (
+              <span className="font-semibold text-rope">{empty.length === 1 ? 'חסרה עמדה אחת' : `חסרות ${empty.length} עמדות`}. לחץ על משבצת ריקה</span>
             ) : (
               'לחץ על שחקן ואז על מחליף'
             )}
@@ -80,11 +111,13 @@ export default function SquadScreen({ tabs }) {
             className="shrink-0 px-3 text-sm"
             onClick={() => {
               setSelected(null)
-              dispatch({ type: 'AUTO_LINEUP' })
+              setView('squad')
+              setOpenSlot(SLOTS[0])
+              dispatch({ type: 'CLEAR_LINEUP' })
             }}
           >
-            <Wand2 size={18} aria-hidden="true" />
-            הרכב מומלץ
+            <Eraser size={18} aria-hidden="true" />
+            נקה הרכב
           </Button>
         </>
       }
@@ -102,7 +135,23 @@ export default function SquadScreen({ tabs }) {
             <div aria-hidden="true" className="absolute inset-y-0 left-1/2 border-s border-foam/50" />
             <div aria-hidden="true" className="absolute top-1/2 left-0 h-24 w-2 -translate-y-1/2 bg-foam" />
             <div aria-hidden="true" className="absolute top-1/2 right-0 h-24 w-2 -translate-y-1/2 bg-foam" />
-            {SLOTS.map((slot) => {
+            {empty.map((slot) => (
+              <button
+                key={slot}
+                type="button"
+                aria-pressed={slot === target}
+                aria-label={`משבצת ריקה: ${POSITION_LABELS[slot]}`}
+                onClick={() => tapSlot(slot)}
+                className="absolute flex w-22 -translate-x-1/2 -translate-y-1/2 flex-col items-center"
+                style={{ left: `${SPOTS[slot][0]}%`, top: `${SPOTS[slot][1]}%` }}
+              >
+                <span className={`grid size-13 place-items-center rounded-full border-2 border-dashed ${slot === target ? 'border-buoy bg-deep/70 text-buoy ring-4 ring-buoy/50' : 'border-foam/80 bg-deep/45'}`}>
+                  <Plus size={22} aria-hidden="true" />
+                </span>
+                <span className="mt-0.5 rounded-md bg-deep/85 px-1.5 py-0.5 text-xs font-semibold">{POSITION_LABELS[slot]}</span>
+              </button>
+            ))}
+            {SLOTS.filter((slot) => lineup.starters[slot]).map((slot) => {
               const p = career.players[lineup.starters[slot]]
               return (
                 <button
@@ -155,6 +204,7 @@ export default function SquadScreen({ tabs }) {
               בטופס המשחק: <b className="text-foam">{`\u2066${registered.size}/${squad.length}\u2069`}</b>
             </span>
             <ForeignCount />
+            {view === 'squad' && <ConditionKey className="ms-auto" />}
           </p>
           <Column key={view === 'card' ? shownId : view} className="flex-1">
             {view === 'tactics' && <TacticsPicker tactics={career.tactics} onChange={(patch) => dispatch({ type: 'SET_TACTICS', patch })} />}
@@ -211,10 +261,8 @@ function SquadRow({ player: p, role, colors, selected, dimmed, onClick }) {
             {form && `, יכולת ${form.toFixed(1)}`}
           </span>
         </span>
-        <span className="w-12">
-          <span className="num block text-center text-lg leading-tight font-black">{p.overall}</span>
-          <StaminaBar value={p.stamina} />
-        </span>
+        <Condition player={p} className="w-17 shrink-0 gap-y-1" />
+        <span className="num w-7 shrink-0 text-center text-lg leading-tight font-black">{p.overall}</span>
       </button>
     </li>
   )

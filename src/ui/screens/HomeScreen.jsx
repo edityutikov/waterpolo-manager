@@ -4,7 +4,7 @@ import { LEAGUE_BY_ID } from '../../data/leagues.js'
 import { useGame } from '../../state/useGame.js'
 import { CALENDAR, seasonLabel } from '../../world/calendar.js'
 import { COMP_NAMES, cupRun, roundName } from '../../world/cups.js'
-import { autoLineup, teamStrength } from '../../world/lineup.js'
+import { autoLineup, emptySlots, fullLineup, teamStrength } from '../../world/lineup.js'
 import { isSeasonOver } from '../../world/seasonEnd.js'
 import { leagueClubIds, squadOf, userFixture } from '../../world/squads.js'
 import { computeStandings } from '../../world/standings.js'
@@ -218,12 +218,16 @@ function NextMatch({ career, fixture, table, onPlay, onSquad, onClub }) {
   const rivalId = isHome ? fixture.away : fixture.home
   const mySquad = squadOf(career, clubId)
   const rivals = squadOf(career, rivalId)
-  const mine = teamStrength(mySquad, career.lineup)
+  const missing = emptySlots(career.lineup).length
+  const mine = teamStrength(mySquad, fullLineup(career.lineup, mySquad))
   const theirs = teamStrength(rivals, autoLineup(rivals))
   const rivalPos = table.findIndex((r) => r.clubId === rivalId)
   const ranked = rivalPos >= 0 && table[rivalPos].played > 0
   const starters = mySquad.filter((p) => Object.values(career.lineup.starters).includes(p.id))
-  const stamina = average(starters.map((p) => p.stamina))
+  const condition = [
+    ['רעננות', average(starters.map((p) => p.stamina))],
+    ['כושר משחק', average(starters.map((p) => p.sharpness))],
+  ]
 
   return (
     <Card>
@@ -270,8 +274,13 @@ function NextMatch({ career, fixture, table, onPlay, onSquad, onClub }) {
         <span>הקבוצה שלך</span>
         <span>{clubs[rivalId].short}</span>
       </p>
+      {missing > 0 && (
+        <p role="status" className="mt-2 rounded-xl bg-rope px-3 py-1.5 text-sm font-semibold text-deep">
+          {missing === 1 ? 'חסרה עמדה אחת בהרכב' : `חסרות ${missing} עמדות בהרכב`}. צריך למלא את ההרכב לפני המשחק.
+        </p>
+      )}
       <div className="mt-2 flex gap-2">
-        <Button variant="primary" className="flex-1" onClick={onPlay}>
+        <Button variant="primary" className="flex-1" disabled={missing > 0} onClick={onPlay}>
           למשחק
         </Button>
         <Button className="flex-1 px-2 text-sm whitespace-nowrap" onClick={() => onClub(rivalId)}>
@@ -281,11 +290,17 @@ function NextMatch({ career, fixture, table, onPlay, onSquad, onClub }) {
           הרכב וטקטיקה
         </Button>
       </div>
-      <div className="mt-2.5 flex items-center gap-3 text-sm">
-        <span className="text-mist">כושר ההרכב</span>
-        <StaminaBar value={stamina} className="flex-1" />
-        <span className="num font-bold">{Math.round(stamina)}</span>
-      </div>
+      {starters.length > 0 && (
+        <div className="mt-2.5 grid grid-cols-2 gap-3 text-sm">
+          {condition.map(([label, value]) => (
+            <span key={label} className="flex items-center gap-2">
+              <span className="shrink-0 text-mist">{label}</span>
+              <StaminaBar value={value} label={`${label} של ההרכב`} className="flex-1" />
+              <span className="num font-bold">{Math.round(value)}</span>
+            </span>
+          ))}
+        </div>
+      )}
     </Card>
   )
 }

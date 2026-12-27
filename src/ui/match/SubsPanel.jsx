@@ -2,7 +2,7 @@ import { ArrowLeft, X } from 'lucide-react'
 import { useState } from 'react'
 import { POSITION_LABELS } from '../../data/labels.js'
 import { positionFit } from '../../data/positions.js'
-import { StaminaBar } from '../components/bits.jsx'
+import { Condition, ConditionKey } from '../components/bits.jsx'
 import PlayerAvatar from '../components/PlayerAvatar.jsx'
 
 function SubRow({ player: p, face, side, note, selected, disabled, onClick, children }) {
@@ -19,10 +19,8 @@ function SubRow({ player: p, face, side, note, selected, disabled, onClick, chil
             {p.fouls} א׳
           </span>
         )}
-        <span className="w-8 shrink-0">
-          <span className="num block text-center text-sm leading-tight font-bold">{p.overall}</span>
-          <StaminaBar value={p.stamina} />
-        </span>
+        <span className="num shrink-0 text-sm font-bold">{p.overall}</span>
+        <Condition player={p} className="w-15 shrink-0 gap-y-0.5" />
       </button>
       {children}
     </li>
@@ -52,6 +50,7 @@ export default function SubsPanel({ team, side, faces, onSub, onCancel, stopped 
           </button>
         )}
       </div>
+      <ConditionKey className="mb-1 block" />
       <ul className="space-y-1">
         {(out ? [out] : team.pool).map((x) => {
           const incoming = pendingFor(x)

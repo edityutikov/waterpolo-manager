@@ -8,6 +8,7 @@ import ClubBadge from '../components/ClubBadge.jsx'
 import FullscreenButton from '../components/FullscreenButton.jsx'
 import MuteButton from '../components/MuteButton.jsx'
 import Sheet from '../components/Sheet.jsx'
+import VersionTag from '../components/VersionTag.jsx'
 import { formatStamp } from '../format.js'
 
 const MAX_IMPORT_BYTES = 5 * 1024 * 1024
@@ -44,7 +45,8 @@ export default function StartScreen({ onNew }) {
   }
 
   return (
-    <main className="mx-auto grid min-h-0 w-full max-w-5xl flex-1 grid-cols-[1fr_1.2fr] gap-6 pt-[env(safe-area-inset-top)] pr-[max(1.5rem,env(safe-area-inset-right))] pb-[env(safe-area-inset-bottom)] pl-[max(1rem,env(safe-area-inset-left))]">
+    <main className="relative mx-auto grid min-h-0 w-full max-w-5xl flex-1 grid-cols-[1fr_1.2fr] gap-6 pt-[env(safe-area-inset-top)] pr-[max(1.5rem,env(safe-area-inset-right))] pb-[env(safe-area-inset-bottom)] pl-[max(1rem,env(safe-area-inset-left))]">
+      <VersionTag className="absolute right-[max(1rem,env(safe-area-inset-right))] bottom-[env(safe-area-inset-bottom)] min-h-11 px-2" />
       <div className="flex min-h-0 flex-col justify-center">
         <h1 className="text-5xl leading-none font-black">
           מנג׳ר

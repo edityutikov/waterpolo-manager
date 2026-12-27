@@ -1,17 +1,17 @@
 import { CALENDAR, SEASON_DAYS, restDays } from './calendar.js'
+import { playSharpness, restSharpness } from './condition.js'
 import { isKnockout, settleCups } from './cups.js'
 import { homeGate, pay, wageBill, weeklySponsor } from './finance.js'
 import { MATCH_RISK, aggravate, contactInjuries, healDays, rollInjuries } from './injuries.js'
 import { notify } from './inbox.js'
 import { healthyLineup } from './lineup.js'
-import { DEFAULT_SESSIONS, loadOf } from '../data/training.js'
 import { quickSim } from './quickSim.js'
 import { matchRating } from './rating.js'
 import { clamp, createRng, hashSeed } from './rng.js'
 import { closeSeason } from './seasonEnd.js'
 import { MARKET_REFRESH, effect, refreshStaffMarket, staffBill, staffOf, staffReminder } from './staff.js'
 import { squadOf, userFixture } from './squads.js'
-import { trainWeek, trainingRisk } from './training.js'
+import { conditionOf, trainWeek, trainingRisk } from './training.js'
 import { executeTransfers, weeklyOffers } from './transfers.js'
 import { youthWeek } from './youth.js'
 
@@ -22,7 +22,7 @@ function afterMatch(p, stat, goalsAgainst, margin, rng) {
   const outcome = margin > 0 ? 3 : margin < 0 ? -3 : 0
   // stamina קיים רק במשחק של המשתמש; לשאר הקבוצות מוערכת עייפות טיפוסית
   const stamina = stat?.stamina ?? (played ? Math.max(15, p.stamina - rng.range(30, 55)) : p.stamina)
-  const next = { ...p, stamina, morale: clamp(Math.round(p.morale + outcome + (played ? 1 : -1)), 20, 100) }
+  const next = { ...p, stamina, sharpness: played ? playSharpness(p.sharpness, stat.seconds) : p.sharpness, morale: clamp(Math.round(p.morale + outcome + (played ? 1 : -1)), 20, 100) }
   if (!played) return next
   next.season = {
     apps: p.season.apps + 1,
@@ -60,16 +60,15 @@ function playMatches(career, mine, userResult) {
   return { next: { ...career, players, fixtures }, played }
 }
 
-// התאוששות עד המועד הבא: כ-52 נקודות בשבוע מלא בעומס רגיל, פחות לוותיקים
+// עד המועד הבא: הרעננות חוזרת (כ-52 נקודות בשבוע מלא בעומס רגיל, פחות לוותיקים), וכושר המשחק מתקרב לרצפת האימונים
 function rest(career) {
   const days = restDays(career.day)
-  const normal = loadOf(DEFAULT_SESSIONS).recovery
-  const mine = loadOf(career.training.sessions).recovery
+  const condition = Object.fromEntries(Object.keys(career.clubs).map((id) => [id, conditionOf(career, id)]))
   const physio = Object.fromEntries(Object.keys(career.clubs).map((id) => [id, effect(career, 'physio', 'recovery', id)]))
   const players = {}
   for (const [id, p] of Object.entries(career.players)) {
-    const recovery = ((p.clubId === career.clubId ? mine : normal) - Math.max(0, p.age - 27) * 1.2) * physio[p.clubId] * (days / 7)
-    players[id] = { ...p, stamina: Math.round(clamp(p.stamina + recovery, 0, 100)) }
+    const recovery = (condition[p.clubId].recovery - Math.max(0, p.age - 27) * 1.2) * physio[p.clubId] * (days / 7)
+    players[id] = { ...p, stamina: Math.round(clamp(p.stamina + recovery, 0, 100)), sharpness: restSharpness(p, days, condition[p.clubId].floor) }
   }
   return { ...career, players }
 }
@@ -92,7 +91,7 @@ function settleWeek(career) {
 }
 
 const WARN_EVERY = 3 // מחזורים
-const TIRED = 55 // כושר לפני משחק שממנו הפיזיותרפיסט מתריע. לבני 30 ומעלה מוקדם יותר.
+const TIRED = 55 // רעננות לפני משחק שממנו הפיזיותרפיסט מתריע. לבני 30 ומעלה מוקדם יותר.
 
 // התרעת עומס, אחרי ההתאוששות: מי יעלה למשחק הבא עייף מדי
 function loadWarning(career, day) {
@@ -102,7 +101,7 @@ function loadWarning(career, day) {
     .filter((p) => !p.injury && p.stamina < TIRED + (p.age >= 30 ? 10 : 0))
     .sort((a, b) => a.stamina - b.stamina)
   if (!tired.length) return career
-  const names = tired.slice(0, 3).map((p) => `${p.name} (כושר ${p.stamina})`)
+  const names = tired.slice(0, 3).map((p) => `${p.name} (רעננות ${p.stamina})`)
   const more = tired.length > 3 ? ` ועוד ${tired.length - 3}` : ''
   return notify(career, 'staff', `התרעת עומס מהפיזיותרפיסט: ${names.join(', ')}${more}. כדאי לתת מנוחה או להפחית אימונים.`)
 }

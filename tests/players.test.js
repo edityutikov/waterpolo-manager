@@ -2,17 +2,18 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { capOf } from '../src/art/avatar.js'
 import { CLUBS } from '../src/data/clubs.js'
-import { DEFAULT_TACTICS, TRAINING_FOCUSES, attrGroups, attrLabel } from '../src/data/labels.js'
+import { TRAINING_FOCUSES, attrGroups, attrLabel } from '../src/data/labels.js'
 import { LEAGUES, LEAGUE_BY_ID } from '../src/data/leagues.js'
 import { MAX_LEFTIES, bodyOf, bodyRange } from '../src/data/physique.js'
 import { FIELD_ATTRS, KEEPER_ATTRS, WEIGHTS, attrsOf } from '../src/data/positions.js'
+import { DEFAULT_TACTICS } from '../src/data/tactics.js'
+import { FOCUS_IDS } from '../src/data/training.js'
 import { goalChance } from '../src/engine/decisions.js'
 import { MatchEngine } from '../src/engine/matchEngine.js'
 import { blockEdge, duel, lobEdge, penaltySave, penaltyShot, saveSkill } from '../src/engine/skills.js'
 import { drainAgent, maxSpeed } from '../src/engine/stamina.js'
 import { autoLineup, matchSquad, slotScore, teamStrength } from '../src/world/lineup.js'
 import { squadOf } from '../src/world/squads.js'
-import { FOCUS_IDS } from '../src/world/training.js'
 import { make } from './helpers.js'
 
 const worlds = [make(), make({ seed: 7 }), make({ seed: 99 })]
@@ -31,7 +32,7 @@ test('תכונות: 9 לשחקן שדה, 6 לשוער, עם תווית לכל א
   assert.equal(attrGroups('CF').length, 3)
   for (const p of players) assert.deepEqual(Object.keys(p.attrs), attrsOf(p.position))
   assert.deepEqual(TRAINING_FOCUSES.map((f) => f.id), FOCUS_IDS)
-  assert.equal(FOCUS_IDS.length, 8)
+  assert.equal(FOCUS_IDS.length, 10)
 })
 
 test('יד חזקה: 12%-15% שמאליים, עד 3 בסגל, ובעיקר בצד ימין', () => {

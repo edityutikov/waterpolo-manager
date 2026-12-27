@@ -1,6 +1,6 @@
 import { clamp } from '../world/rng.js'
 import { hyp, isActive, nearestOpponent, toAttack, toWorld } from './movement.js'
-import { ATTACK, COUNTER, DEFENSE, DIST, INTENSITY, SHOOTING } from './rules.js'
+import { COUNTER, DIST, INTENSITY, SHOOTING } from './rules.js'
 import { handFactor, passing, saveSkill, shotSkill } from './skills.js'
 import { maxSpeed } from './stamina.js'
 
@@ -30,7 +30,7 @@ export function counterOdds(m, winner, cause) {
   const edge = mean(runners.map(maxSpeed)) / mean(field(m, rival.idx).map(maxSpeed)) - 1
   const p =
     COUNTER.open[cause] * Math.exp(edge * COUNTER.speed) * Math.exp((passing(winner) - 65) * COUNTER.pass) *
-    ATTACK[team.tactics.attack].counter * DEFENSE[rival.tactics.defense].counter
+    team.att.counter * rival.att.exposed * rival.def.counter
   return clamp(p, 0, 0.85)
 }
 
@@ -47,7 +47,7 @@ export function openCounter(m, winner, cause, size = 0) {
   const defenders = field(m, rival.idx).sort((a, b) => spot(m, winner.team, a).d - spot(m, winner.team, b).d)
   const back = defenders.slice(0, n - 1)
   const caught = new Map(
-    defenders.slice(n - 1).map((a) => [a, m.time + m.rng.range(...COUNTER.react) * DEFENSE[rival.tactics.defense].react]),
+    defenders.slice(n - 1).map((a) => [a, m.time + m.rng.range(...COUNTER.react) * rival.def.react]),
   )
   m.counter = { team: winner.team, thrower: winner, runners, back, caught, type: null, start: m.time, passes: 0, sprinters: new Set(runners) }
 }

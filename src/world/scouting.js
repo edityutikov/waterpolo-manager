@@ -1,9 +1,10 @@
-import { ATTACK_TACTICS, DEFENSE_TACTICS } from '../data/labels.js'
+import { ATTACK_TACTICS, DEFENSE_TACTICS, SPOT_LABELS } from '../data/labels.js'
 import { BODY_EFFECT, bodyOf, massOf } from '../data/physique.js'
 import { FIELD_SLOTS, SLOTS } from '../data/positions.js'
 import { winnerOf } from './cups.js'
 import { returnText } from './injuries.js'
-import { autoLineup, teamStrength } from './lineup.js'
+import { weakestShooters } from '../engine/coachAI.js'
+import { autoLineup, fullLineup, teamStrength } from './lineup.js'
 import { isFit, leagueClubIds, squadOf } from './squads.js'
 import { effect } from './staff.js'
 import { computeStandings } from './standings.js'
@@ -56,6 +57,7 @@ function profile(squad, lineup) {
     speed: mean((p) => p.attrs.speed),
     weight: mean((p) => bodyOf(p).weight),
     stamina: SLOTS.reduce((s, slot) => s + at[slot].stamina, 0) / SLOTS.length,
+    sharpness: SLOTS.reduce((s, slot) => s + at[slot].sharpness, 0) / SLOTS.length,
     strength: teamStrength(squad, lineup),
   }
 }
@@ -89,7 +91,12 @@ function coachInsights(career, squad, me, rival, scorer, limit) {
   if (rival.level - strength.keeper >= 5) add('weakKeeper', `השוער הוא נקודת תורפה: ${at.GK.name} (${at.GK.overall}). שווה לנסות ${attack('outside')}.`)
 
   if (me.speed - rival.speed >= 3) add('slow', `קבוצה איטית ממך: הזדמנות ל${attack('counter')}.`)
-  if (rival.stamina < 70) add('tired', `ההרכב שלהם עייף: כושר ממוצע ${Math.round(rival.stamina)}.`)
+  if (rival.stamina < 70) add('tired', `ההרכב שלהם עייף: רעננות ממוצעת ${Math.round(rival.stamina)}.`)
+  if (rival.sharpness < 65 && me.sharpness - rival.sharpness >= 5) add('rusty', `ההרכב שלהם חלוד: כושר משחק ממוצע ${Math.round(rival.sharpness)}.`)
+
+  // שחקן קשת חלש בהרבה מהשאר: אפשר לעזוב אותו ולעזור על הסנטר
+  const { spot } = weakestShooters(at)
+  if (rival.level - at[spot].overall >= 6) add('spot', `${at[spot].name} (${at[spot].overall}) הוא החוליה החלשה בקשת, ב${SPOT_LABELS[spot]}. שקול ${defense('spot')}.`)
 
   const goals = squad.reduce((s, p) => s + p.season.goals, 0)
   if (scorer && scorer.season.goals >= 5 && scorer.season.goals / goals >= 0.2)
@@ -117,7 +124,7 @@ export function clubReport(career, clubId) {
   // אותה בחירה שהמחשב עושה לפני משחק, ולכן זה ההרכב שיעלה למים
   const lineup = isMine ? career.lineup : autoLineup(squad)
   const byId = new Map(squad.map((p) => [p.id, p]))
-  const starters = SLOTS.map((slot) => ({ slot, player: byId.get(lineup.starters[slot]) }))
+  const starters = SLOTS.filter((slot) => lineup.starters[slot]).map((slot) => ({ slot, player: byId.get(lineup.starters[slot]) }))
   const starting = new Set(Object.values(lineup.starters))
 
   const table = computeStandings(
@@ -133,7 +140,7 @@ export function clubReport(career, clubId) {
   const limit = effect(career, 'analyst', 'insights', career.clubId)
   const insights = () => {
     const mySquad = squadOf(career, career.clubId)
-    return coachInsights(career, squad, profile(mySquad, career.lineup), profile(squad, lineup), scorer, limit)
+    return coachInsights(career, squad, profile(mySquad, fullLineup(career.lineup, mySquad)), profile(squad, lineup), scorer, limit)
   }
   return {
     club,

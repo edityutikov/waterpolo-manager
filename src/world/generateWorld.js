@@ -1,7 +1,7 @@
 import { CLUBS } from '../data/clubs.js'
-import { DEFAULT_TACTICS } from '../data/labels.js'
+import { DEFAULT_TACTICS } from '../data/tactics.js'
 import { LEAGUES } from '../data/leagues.js'
-import { DEFAULT_SESSIONS } from '../data/training.js'
+import { DEFAULT_SESSIONS, defaultUnits } from '../data/training.js'
 import { openingCupFixtures } from './cups.js'
 import { EURO_ENTRY, pay, seasonBudgets, wageBill } from './finance.js'
 import { autoLineup } from './lineup.js'
@@ -12,7 +12,7 @@ import { leagueClubIds, squadOf } from './squads.js'
 import { createAllStaff, refreshStaffMarket } from './staff.js'
 import { createYouth } from './youth.js'
 
-export const SAVE_VERSION = 5
+export const SAVE_VERSION = 6
 export const FIRST_YEAR = 2026
 
 // פתיחת עונה: לוח ליגות, הגרלות גביעים, יומן כספים, תקציבים ומועמדים חדשים לצוות. נדרש career.seeds.
@@ -60,8 +60,8 @@ export function createCareer({ seed, managerName, clubId, customClub }) {
     seeds,
     nextId: 1,
     lineup: autoLineup(squadOf({ players }, clubId)),
-    tactics: { ...DEFAULT_TACTICS },
-    training: { focus: 'swimming', sessions: DEFAULT_SESSIONS, powerplay: 50, mandown: 50, cohesion: 50 },
+    tactics: DEFAULT_TACTICS,
+    training: { sessions: DEFAULT_SESSIONS, units: defaultUnits(), powerplay: 50, mandown: 50, cohesion: 50, zonal: 50 },
     market: { listed: [], offers: [], talks: {}, pending: [] },
     inbox: [],
     history: [],

@@ -1,5 +1,6 @@
 import { effect } from './staff.js'
 import { restDays } from './calendar.js'
+import { injuryFactor } from './condition.js'
 import { notify } from './inbox.js'
 import { clamp, createRng, hashSeed } from './rng.js'
 import { DOUBT_DAYS, futureSquadOf, futureSquads, hasEnoughFit, isFit, squadOf } from './squads.js'
@@ -60,7 +61,7 @@ export function returnText(career, player) {
 }
 
 // מי שמותש או ותיק נפצע יותר
-const fragility = (p) => (p.stamina < 40 ? 1.5 : 1) * (p.age >= 30 ? 1.25 : 1)
+const fragility = (p) => injuryFactor(p.stamina) * (p.age >= 30 ? 1.25 : 1)
 
 function createInjury(career, player, rng, contact) {
   const grade = rng.weighted(Object.keys(GRADES), (g) => GRADES[g].odds)

@@ -85,13 +85,17 @@ export default function PlayerCard({ player: p, club, youth = false, children })
             <Fact label="העונה">
               <Trend player={p} />
             </Fact>
-            <Fact label="כושר משחק">{form ? form.toFixed(1) : 'אין'}</Fact>
+            <Fact label="יכולת אחרונה">{form ? form.toFixed(1) : 'אין'}</Fact>
           </>
         ) : (
           <>
-            <Fact label="כושר">
-              {p.stamina}
+            <Fact label="רעננות">
+              {Math.round(p.stamina)}%
               <StaminaBar value={p.stamina} className="mt-0.5 w-14" />
+            </Fact>
+            <Fact label="כושר משחק">
+              {Math.round(p.sharpness)}%
+              <StaminaBar value={p.sharpness} label="כושר משחק" className="mt-0.5 w-14" />
             </Fact>
             <Fact label="מורל">{p.morale}</Fact>
             <Fact label="יכולת אחרונה">{form ? form.toFixed(1) : 'אין'}</Fact>

@@ -8,6 +8,7 @@ import { committedWages, totalsByType, wageBill, weeklySponsor } from '../src/wo
 import { createRng } from '../src/world/rng.js'
 import { startNextSeason } from '../src/world/seasonEnd.js'
 import { extendStaff, fireStaff, hireBlock, hireStaff, levelIn, severance, staffBill, staffOf } from '../src/world/staff.js'
+import { noUnits } from '../src/data/training.js'
 import { staffBoost, trainPlayer, trainWeek } from '../src/world/training.js'
 import { askingEstimate, askingPrice, searchPlayers } from '../src/world/transfers.js'
 import { make, mine, playDay, playSeason, playUntil, valid, withStaff } from './helpers.js'
@@ -50,7 +51,8 @@ test('אימונים: עוזר מאמן ומאמן כושר לשדה, מאמן �
   const c = make()
   const field = { ...mine(c).find((p) => p.position === 'LW'), age: 18, overall: 60, potential: 90 }
   const keeper = { ...mine(c).find((p) => p.position === 'GK'), age: 18, overall: 60, potential: 90 }
-  const gain = (p, focus, key, staff) => trainPlayer(p, focus, createRng(4), 1, staffBoost(withStaff(c, staff), c.clubId)).attrs[key] - p.attrs[key]
+  // קצב פי 10, כדי שעיגול התכונות לא ישפיע על היחס
+  const gain = (p, focus, key, staff) => trainPlayer(p, { [focus]: 1 }, createRng(4), 10, staffBoost(withStaff(c, staff), c.clubId)).attrs[key] - p.attrs[key]
   const near = (a, b) => assert.ok(Math.abs(a - b) < 0.05, `${a} ${b}`)
   const base = gain(field, 'shooting', 'power', {})
   near(gain(field, 'shooting', 'power', { assistant: 5 }) / base, 1.2 / 0.9)
@@ -59,7 +61,7 @@ test('אימונים: עוזר מאמן ומאמן כושר לשדה, מאמן �
   near(gain(keeper, 'defense', 'angles', { keepers: 1 }) / gain(keeper, 'defense', 'angles', {}), 2)
   near(gain(keeper, 'defense', 'angles', { assistant: 5, fitness: 5 }) / gain(keeper, 'defense', 'angles', {}), 1)
   // התרגול הקבוצתי
-  const drill = (staff) => trainWeek({ ...withStaff(c, staff), training: { ...c.training, focus: 'powerplay' } }).training.powerplay
+  const drill = (staff) => trainWeek({ ...withStaff(c, staff), training: { ...c.training, units: { ...noUnits(), powerplay: 2 } } }).training.powerplay
   assert.ok(rising(levels.map((level) => drill(level ? { assistant: level } : {}))))
 })
 
