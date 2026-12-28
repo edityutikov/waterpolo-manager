@@ -2,14 +2,17 @@ import { Star } from 'lucide-react'
 import { useState } from 'react'
 import { useGame } from '../../state/useGame.js'
 import { staffOf } from '../../world/staff.js'
-import { LAYERS, LAYER_NAMES, graduates, layerOf, promoteBlock, starsAccuracy, starsOf, seasonGain, youthPlayers } from '../../world/youth.js'
+import { releaseCost } from '../../world/freeAgents.js'
+import { isUnsigned } from '../../world/players.js'
+import { LAYERS, LAYER_NAMES, PROMOTE_AGE, graduates, layerOf, needsContract, promoteBlock, starsAccuracy, starsOf, seasonGain, youthPlayers } from '../../world/youth.js'
 import { youthPosition, youthTable } from '../../world/youthLeague.js'
 import { Button, Card, Column, Columns, Page, SectionTitle, Segmented, Select } from '../components/bits.jsx'
+import ContractCard from '../components/ContractCard.jsx'
 import PlayerCard from '../components/PlayerCard.jsx'
 import PlayerRow from '../components/PlayerRow.jsx'
 import { Stars, Trend } from '../components/playerTags.jsx'
 import StandingsTable from '../components/StandingsTable.jsx'
-import { average } from '../format.js'
+import { average, formatMoney } from '../format.js'
 
 const SORTS = [
   ['overall', 'דירוג'],
@@ -123,27 +126,37 @@ export default function YouthScreen({ tabs }) {
   )
 }
 
+// קידום, חוזה בוגרים מגיל 16, ובסוף העונה החתמה או שחרור. בוגר נוער בלי חוזה לעונה הבאה עולה רק דרך משא ומתן.
 function Promotion({ career, player, act }) {
+  const [talking, setTalking] = useState(false)
   const blocked = promoteBlock(career, player)
   const leaving = graduates(career).includes(player)
+  const mustSign = needsContract(career, player)
+  const cost = releaseCost(career, player)
   return (
     <div className="mt-2">
-      {blocked && <p className="mb-2 rounded-xl bg-raised px-3 py-1.5 text-sm text-mist">{blocked}.</p>}
+      {blocked && !mustSign && <p className="mb-2 rounded-xl bg-raised px-3 py-1.5 text-sm text-mist">{blocked}.</p>}
       <div className="flex gap-2">
-        {!blocked && (
-          <Button variant="primary" className="flex-1 text-sm" onClick={() => act({ type: 'PROMOTE_YOUTH', playerId: player.id })}>
-            {leaving ? 'החתמה לבוגרים' : 'קידום לבוגרים'}
+        {!blocked && !mustSign && (
+          <Button variant="primary" className="flex-1 px-2 text-sm" onClick={() => act({ type: 'PROMOTE_YOUTH', playerId: player.id })}>
+            קידום לבוגרים
+          </Button>
+        )}
+        {!leaving && player.age >= PROMOTE_AGE && player.contract <= 2 && (
+          <Button className="flex-1 px-2 text-sm" aria-expanded={talking} onClick={() => setTalking(!talking)}>
+            {isUnsigned(player) ? 'חוזה בוגרים מוקדם' : 'חידוש חוזה'}
           </Button>
         )}
         {leaving && (
-          <Button className="flex-1 text-sm" onClick={() => act({ type: 'RELEASE_YOUTH', playerIds: [player.id] })}>
-            שחרור
+          <Button className="num flex-1 px-2 text-sm" onClick={() => act({ type: 'RELEASE_YOUTH', playerIds: [player.id] })}>
+            {cost ? `שחרור בפיצוי ${formatMoney(cost)}` : 'שחרור'}
           </Button>
         )}
       </div>
+      {(mustSign || talking) && <ContractCard player={player} />}
       {!leaving && (
         <p className="mt-1.5 text-xs text-mist">
-          משחק בקבוצת {LAYER_NAMES[layerOf(career, player.id)]}. {player.signed ? 'יש לו חוזה בוגרים, והשכר משולם גם בנוער.' : 'בקידום הוא משחק בלי חוזה ובלי שכר, עד החתימה בגיל 19.'} אפשר להחזיר אותו לנוער בהמשך העונה.
+          משחק בקבוצת {LAYER_NAMES[layerOf(career, player.id)]}. {isUnsigned(player) ? 'בקידום הוא משחק בלי חוזה ובלי שכר, עד החתימה בגיל 19.' : 'יש לו חוזה בוגרים, והשכר משולם גם בנוער.'} אפשר להחזיר אותו לנוער בהמשך העונה.
         </p>
       )}
     </div>
@@ -157,7 +170,7 @@ function Graduates({ list, career, row, act }) {
     <section className="mb-4 rounded-2xl ring-2 ring-buoy">
       <Card>
         <h2 className="font-bold">מגיעים לגיל 19: החתמה או שחרור</h2>
-        <p className="mt-0.5 text-sm text-mist">{full ? `${full}.` : 'לחץ על שחקן כדי להחתים אותו לבוגרים או לשחרר.'} העונה הבאה תיפתח רק אחרי שתחליט על כולם.</p>
+        <p className="mt-0.5 text-sm text-mist">{full ? `${full}.` : 'לחץ על שחקן כדי להציע לו חוזה או לשחרר.'} מי שלא יוחתם יעבור לקבוצה אחרת או לשוק החופשיים, ומי שלא ברמה יפרוש. העונה הבאה תיפתח רק אחרי שתחליט על כולם.</p>
         <ul className="mt-2 overflow-hidden rounded-xl bg-deep/40">{list.map(row)}</ul>
         <Button className="mt-2 w-full text-sm" onClick={() => act({ type: 'RELEASE_YOUTH', playerIds: list.map((p) => p.id) })}>
           לשחרר את השאר ({list.length})

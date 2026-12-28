@@ -1,11 +1,11 @@
-import { isWindowOpen } from './calendar.js'
+import { BOSMAN_DAY, BOSMAN_WEEK, isWindowOpen } from './calendar.js'
 import { committedWages, pay, spendable } from './finance.js'
 import { notify } from './inbox.js'
 import { repairLineup } from './lineup.js'
-import { createProspect, freeNumber, levelOf, priceOf } from './players.js'
+import { AUTO_YEARS, createProspect, freeNumber, levelOf, priceOf } from './players.js'
 import { createRng, hashSeed } from './rng.js'
 import { effect } from './staff.js'
-import { MIN_FIELD, MIN_KEEPERS, SQUAD_MAX, SQUAD_SIZE, foreignCap, foreignCount, futureSquadOf, futureSquads, hasEnoughFit, isFit, isForeign, leaveBlock, squadOf } from './squads.js'
+import { MIN_FIELD, MIN_KEEPERS, SQUAD_SIZE, futureSquadOf, futureSquads, hasEnoughFit, hasForeignRoom, isFit, leaveBlock, roomBlock, squadOf } from './squads.js'
 
 export const MAX_ATTEMPTS = 3
 const COOLDOWN = 6 // מועדים עד שאפשר לחזור לשולחן
@@ -14,11 +14,26 @@ const AI_SQUAD_MAX = 19
 const COUNTER_FROM = 0.6 // מתחת לזה מהמחיר המבוקש: דחייה
 const round500 = (v) => Math.round(v / 500) * 500
 
+// talks = מו"מ על רכישה, contracts = מו"מ על חוזה (contracts.js), approaches = קבוצות שפנו לשחקנים שלי,
+// approachFrom = מאיזה סוף שבוע מותר להן לפנות
+export const emptyMarket = (listed = []) => ({ listed, offers: [], talks: {}, pending: [], contracts: {}, approaches: [], approachFrom: BOSMAN_WEEK })
+
+// ---------- השפעת החוזה ----------
+
+// השווי בשוק לפי כמה עונות נשארו בחוזה. בעונה האחרונה, ובמיוחד מפתיחת בוסמן, המוכרת מתפשרת.
+export function contractFactor({ contract }, day) {
+  if (contract === 1) return day < BOSMAN_DAY ? 0.7 : 0.55
+  return { 3: 1.15, 4: 1.25 }[contract] ?? 1
+}
+export const marketValue = (career, player) => round500(player.value * contractFactor(player, career.day))
+
+// בהעברה השחקן חותם לפחות עד סוף העונה הבאה, והשכר עולה אם הדירוג שלו כבר שווה יותר
+export const moveTerms = (p) => ({ salary: Math.max(p.salary, priceOf(p).salary), contract: Math.max(p.contract, AUTO_YEARS) })
+
 // עסקה שסוכמה כשהחלון היה סגור: { playerId, from, to, fee }. הקונה כבר שילמה.
+// קדם-חוזה: { free: true, fee: 0, salary, years, bonus }. מתבצע רק בפתיחת העונה הבאה.
 export const pendingDeal = (career, playerId) => career.market.pending.find((d) => d.playerId === playerId)
 
-// האם יש במכסת הזרים של המועדון מקום לשחקן, כולל ההעברות הממתינות
-const fitsQuota = (squad, club, player) => !isForeign(player, club) || foreignCount(squad, club) < foreignCap(club)
 
 // ---------- קנייה ----------
 
@@ -32,7 +47,7 @@ export function askingPrice(career, player) {
     (isKey ? 1.2 : 1) *
     (1 + Math.max(0, seller.prestige - buyer.prestige) / 170) *
     (seller.leagueId === buyer.leagueId ? 1.1 : 1)
-  return round500(player.value * factor * mood)
+  return round500(marketValue(career, player) * factor * mood)
 }
 
 // טווח הדרישה הצפויה לפי האנליסט. תמיד כולל את הדרישה האמיתית, ומצטמצם עם הרמה. null = אין אנליסט.
@@ -55,12 +70,11 @@ export function offerBlock(career, player) {
   if (deal) return deal.to === career.clubId ? 'העסקה כבר סוכמה: הוא יצטרף בחלון הבא' : 'השחקן כבר סיכם עם קבוצה אחרת'
   if (!isInterested(career, player)) return 'השחקן לא מעוניין: הקבוצה שלך חלשה מדי בשבילו כרגע'
   const club = career.clubs[career.clubId]
-  const future = futureSquadOf(career, club.id)
-  if (future.length >= SQUAD_MAX) return `הסגל מלא (${SQUAD_MAX} שחקנים, כולל העברות ממתינות)`
-  if (!fitsQuota(future, club, player)) return `מכסת הזרים מלאה (${foreignCount(future, club)}/${foreignCap(club)}, כולל העברות ממתינות)`
+  const full = roomBlock(career, player)
+  if (full) return full
   const talk = career.market.talks[player.id]
   if (talk?.closedUntil > career.day) return 'המועדון הפסיק את המשא ומתן. אפשר לנסות שוב בעוד כמה שבועות'
-  if (committedWages(career) + player.salary > career.finance.wageCap) return 'השכר שלו לא נכנס בתקרת השכר. אפשר להעביר כסף לתקרה במסך הכספים'
+  if (committedWages(career) + moveTerms(player).salary > career.finance.wageCap) return 'השכר שלו לא נכנס בתקרת השכר. אפשר להעביר כסף לתקרה במסך הכספים'
   if (club.budget <= 0) return 'אין כסף בקופה'
   if (career.finance.transferBudget <= 0) return 'תקציב ההעברות נגמר. אפשר להעביר אליו כסף במסך הכספים'
   return null
@@ -85,11 +99,14 @@ export function makeOffer(career, playerId, amount) {
 
 // ---------- ביצוע עסקאות ----------
 
+const without = (map, playerId) => Object.fromEntries(Object.entries(map).filter(([id]) => id !== playerId))
 export const forgetPlayer = (market, playerId) => ({
   ...market,
   listed: market.listed.filter((id) => id !== playerId),
   offers: market.offers.filter((o) => o.playerId !== playerId),
-  talks: Object.fromEntries(Object.entries(market.talks).filter(([id]) => id !== playerId)),
+  approaches: market.approaches.filter((a) => a.playerId !== playerId),
+  talks: without(market.talks, playerId),
+  contracts: without(market.contracts, playerId),
 })
 
 // עסקה סוכמה: הקונה משלמת מיד. כשהחלון פתוח השחקן עובר עכשיו, אחרת העסקה ממתינה.
@@ -105,12 +122,12 @@ function agree(career, player, to, fee) {
   return notify(waiting, 'transfer', text)
 }
 
-// השחקנים עוברים למועדון החדש, עם מספר כובע פנוי. צעיר בלי חוזה בוגרים חותם שם על חוזה ראשון.
+// השחקנים עוברים למועדון החדש, עם מספר כובע פנוי ועם החוזה שלהם שם
 export function movePlayers(players, deals) {
   const next = { ...players }
-  for (const { playerId, to } of deals) {
+  for (const { playerId, to, free, salary, years } of deals) {
     const player = next[playerId]
-    next[playerId] = { ...player, clubId: to, salary: player.salary || priceOf(player).salary, number: freeNumber(squadOf({ players: next }, to), player.position) }
+    next[playerId] = { ...player, clubId: to, ...(free ? { salary, contract: years } : moveTerms(player)), number: freeNumber(squadOf({ players: next }, to), player.position) }
   }
   return next
 }
@@ -118,11 +135,11 @@ export function movePlayers(players, deals) {
 // המוכרת מקבלת את הכסף כשהשחקן עוזב
 export function collectSales(career, deals) {
   let next = career
-  for (const { playerId, from, to, fee } of deals) {
+  for (const { playerId, from, to, fee, free } of deals) {
     const player = next.players[playerId]
     next = pay(next, from, 'sell', fee, player.name)
-    if (to === next.clubId) next = notify(next, 'transfer', `${player.name} הגיע מ${next.clubs[from].name}.`)
-    if (from === next.clubId) next = notify(next, 'transfer', `${player.name} נמכר ל${next.clubs[to].name}.`)
+    if (to === next.clubId) next = notify(next, 'transfer', `${player.name} הגיע מ${next.clubs[from].name}${free ? ' בסיום החוזה, בלי דמי העברה' : ''}.`)
+    if (from === next.clubId) next = notify(next, 'transfer', free ? `החוזה של ${player.name} הסתיים והוא עבר ל${next.clubs[to].name}.` : `${player.name} נמכר ל${next.clubs[to].name}.`)
   }
   return next
 }
@@ -144,11 +161,11 @@ function deliver(career, deals) {
   return { ...next, lineup: repairLineup(next.lineup, squadOf(next, next.clubId)) }
 }
 
-// מבצע את כל ההעברות הממתינות, אם החלון פתוח במועד הנוכחי
+// מבצע את ההעברות הממתינות, אם החלון פתוח במועד הנוכחי. קדם-חוזים נשארים עד העונה הבאה.
 export function executeTransfers(career) {
-  const { pending } = career.market
-  if (!pending.length || !isWindowOpen(career.day)) return career
-  return deliver({ ...career, market: { ...career.market, pending: [] } }, pending)
+  const now = career.market.pending.filter((d) => !d.free)
+  if (!now.length || !isWindowOpen(career.day)) return career
+  return deliver({ ...career, market: { ...career.market, pending: career.market.pending.filter((d) => d.free) } }, now)
 }
 
 // ---------- מכירה ----------
@@ -159,15 +176,15 @@ export function sellBlock(career, player) {
   return leaveBlock(futureSquadOf(career, career.clubId), player)
 }
 
-function clubBlock(buyer, squad, player, amount) {
+function clubBlock(career, buyer, squad, player, amount) {
   if (buyer.budget < amount) return `ל${buyer.name} אין כרגע את הסכום`
   if (squad.length >= AI_SQUAD_MAX) return `הסגל של ${buyer.name} מלא`
-  return fitsQuota(squad, buyer, player) ? null : `מכסת הזרים של ${buyer.name} מלאה`
+  return hasForeignRoom(career, buyer, player) ? null : `מכסת הזרים של ${buyer.name} מלאה`
 }
 
 // למה הקונה לא יכולה להשלים את ההצעה. null = יכולה.
 export const buyerBlock = (career, offer) =>
-  clubBlock(career.clubs[offer.clubId], futureSquadOf(career, offer.clubId), career.players[offer.playerId], offer.amount)
+  clubBlock(career, career.clubs[offer.clubId], futureSquadOf(career, offer.clubId), career.players[offer.playerId], offer.amount)
 
 export function toggleListed(career, playerId) {
   if (career.players[playerId]?.clubId !== career.clubId || pendingDeal(career, playerId)) return career
@@ -201,10 +218,10 @@ export function weeklyOffers(career) {
   const squads = futureSquads(career)
   let next = career
   for (const [player, factor] of bids) {
-    const amount = round500(player.value * factor)
+    const amount = round500(marketValue(career, player) * factor)
     const buyers = Object.values(clubs).filter((c) => {
       const gap = player.overall - levelOf(c.prestige)
-      return c.id !== clubId && gap >= -5 && gap <= 10 && !clubBlock(c, squads[c.id], player, amount)
+      return c.id !== clubId && gap >= -5 && gap <= 10 && !clubBlock(career, c, squads[c.id], player, amount)
     })
     if (!buyers.length || amount <= 0) continue
     const buyer = rng.pick(buyers)
@@ -216,17 +233,20 @@ export function weeklyOffers(career) {
 
 // ---------- חיפוש ----------
 
-export function searchPlayers(career, { leagueId, position, maxAge, minOverall, maxValue, onlyInterested, sort = 'overall' }) {
-  const list = Object.values(career.players).filter(
+// pool: '' = שחקני כל הקבוצות, 'bosman' = רק בעונתם האחרונה, 'free' = בלי קבוצה (הליגה שלהם היא לפי הלאום, ואין מחיר)
+export function searchPlayers(career, { pool = '', leagueId, position, maxAge, minOverall, maxValue, onlyInterested, sort = 'overall' }) {
+  const free = pool === 'free'
+  const list = Object.values(free ? career.freeAgents : career.players).filter(
     (p) =>
       p.clubId !== career.clubId &&
-      (!leagueId || career.clubs[p.clubId].leagueId === leagueId) &&
+      (pool !== 'bosman' || (p.contract === 1 && !pendingDeal(career, p.id))) &&
+      (!leagueId || (free ? p.nationality : career.clubs[p.clubId].leagueId) === leagueId) &&
       (!position || p.position === position) &&
       (!maxAge || p.age <= maxAge) &&
       (!minOverall || p.overall >= minOverall) &&
-      (!maxValue || p.value <= maxValue) &&
+      (!maxValue || free || marketValue(career, p) <= maxValue) &&
       (!onlyInterested || isInterested(career, p)),
   )
-  const key = { overall: (p) => -p.overall, potential: (p) => -p.potential, age: (p) => p.age, value: (p) => p.value }[sort]
+  const key = { overall: (p) => -p.overall, potential: (p) => -p.potential, age: (p) => p.age, value: (p) => marketValue(career, p) }[sort]
   return list.sort((a, b) => key(a) - key(b) || b.overall - a.overall || a.id.localeCompare(b.id))
 }

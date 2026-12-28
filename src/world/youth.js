@@ -4,9 +4,11 @@ import { DEFAULT_SESSIONS, loadOf } from '../data/training.js'
 import { playSharpness, restSharpness, summerSharpness, trainingFloor } from './condition.js'
 import { notify } from './inbox.js'
 import { repairLineup } from './lineup.js'
-import { CONTRACT_AGE, FIELD_TEMPLATE, createPlayer, emptySeason, freeNumber, isUnsigned, levelOf, priceOf, resetSeason, withAttrs } from './players.js'
+import { pay } from './finance.js'
+import { placeGraduate, releaseCost } from './freeAgents.js'
+import { AUTO_YEARS, CONTRACT_AGE, FIELD_TEMPLATE, createPlayer, emptySeason, freeNumber, isUnsigned, levelOf, priceOf, resetSeason, withAttrs } from './players.js'
 import { clamp, createRng, hashSeed } from './rng.js'
-import { SQUAD_MAX, foreignCap, foreignCount, futureSquadOf, isForeign, leaveBlock, squadOf } from './squads.js'
+import { futureSquadOf, leaveBlock, roomBlock, squadOf } from './squads.js'
 import { effect, potentialError, staffOf } from './staff.js'
 import { forgetPlayer, pendingDeal } from './transfers.js'
 import { playYouthRound, youthPosition } from './youthLeague.js'
@@ -14,7 +16,7 @@ import { playYouthRound, youthPosition } from './youthLeague.js'
 // מחלקת הנוער נשמרת רק למועדון של המשתמש:
 // career.youth = { u18: [שחקנים], u16: [שחקנים], watch: { id: הדירוג בעדכון האחרון }, tables: { u18, u16 } }
 // שחקן נוער הוא שחקן רגיל, עם marks: הדירוג המדויק ב-4 המחזורים האחרונים.
-// signed: כבר יש לו חוזה בוגרים (נקנה, למשל), והשכר שלו משולם גם בנוער. לכל השאר אין שכר, גם אחרי הקידום ועד גיל 19.
+// contract גדול מ-0: כבר יש לו חוזה בוגרים, והשכר שלו משולם גם בנוער. לכל השאר אין שכר, גם אחרי הקידום ועד גיל 19.
 // elsewhere: { season, ratings } של הרמה השנייה, נוער או בוגרים, כדי ששערי נוער לא ייספרו בבוגרים.
 
 export const LAYERS = ['u18', 'u16']
@@ -92,7 +94,7 @@ const remove = (squad, p) => squad.splice(squad.indexOf(p), 1)[0]
 function trimLayer(squad) {
   const gone = []
   // מי שיש לו חוזה לא מוותרים עליו כל עוד יש אחר
-  const weakest = (list) => [...list].sort((a, b) => Boolean(b.signed) - Boolean(a.signed) || byOverall(a, b)).at(-1)
+  const weakest = (list) => [...list].sort((a, b) => isUnsigned(a) - isUnsigned(b) || byOverall(a, b)).at(-1)
   while (squad.filter(isKeeper).length > LAYER_KEEPERS[1]) gone.push(remove(squad, weakest(squad.filter(isKeeper))))
   while (squad.length > LAYER_MAX) gone.push(remove(squad, weakest(squad.filter((p) => !isKeeper(p)))))
   return gone
@@ -209,37 +211,36 @@ export function toggleWatch(career, id) {
 
 // null = אפשר לקדם. עם player נבדקים גם הגיל ומכסת הזרים: בקריירה שהומרה מגרסה 2 יכול להיות זר בנוער.
 export function promoteBlock(career, player) {
-  const size = Math.max(squadOf(career, career.clubId).length, futureSquadOf(career, career.clubId).length)
-  if (size >= SQUAD_MAX) return `הסגל מלא (${SQUAD_MAX} שחקנים, כולל העברות ממתינות)`
-  if (!player) return null
-  if (player.age < PROMOTE_AGE) return `אפשר לקדם רק מגיל ${PROMOTE_AGE}`
-  const club = career.clubs[career.clubId]
-  if (isForeign(player, club) && foreignCount(futureSquadOf(career, club.id), club) >= foreignCap(club)) return `מכסת הזרים מלאה (${foreignCap(club)})`
-  return null
+  if (player?.age < PROMOTE_AGE) return `אפשר לקדם רק מגיל ${PROMOTE_AGE}`
+  return roomBlock(career, player, { immediate: true })
 }
 
 // מחליף בין הסטטיסטיקה של הנוער לזו של הבוגרים, ושומר את השנייה בצד
 const switchLevel = ({ season, ratings, elsewhere }) => ({ ...(elsewhere ?? { season: emptySeason(), ratings: [] }), elsewhere: { season, ratings } })
 
 // שחקן נוער הופך לבוגר: בלי נתוני המעקב, עם מספר כובע פנוי ושווי לפי הדירוג הנוכחי.
-// שכר: מי שחתום ממשיך עם החוזה שלו, מי שחותם עכשיו (או כבר בן 19) לפי הדירוג, וכל השאר בלי שכר.
-export function toSenior(player, squad, signing = player.age >= CONTRACT_AGE) {
+// מי שחתום ממשיך עם החוזה שלו, מי שכבר בן 19 חותם לפי הדירוג, וכל השאר בלי חוזה ובלי שכר.
+export function toSenior(player, squad) {
   const { value, salary } = priceOf(player)
-  const p = { ...player, number: freeNumber(squad, player.position), value, salary: player.signed ? player.salary : signing ? salary : 0, ...switchLevel(player) }
+  const auto = isUnsigned(player) && player.age >= CONTRACT_AGE
+  const terms = auto ? { salary, contract: AUTO_YEARS } : { salary: isUnsigned(player) ? 0 : player.salary }
+  const p = { ...player, number: freeNumber(squad, player.position), value, ...terms, ...switchLevel(player) }
   delete p.marks
-  delete p.signed
   return p
 }
 
+// בסוף העונה בוגר הנוער עולה רק עם חוזה שנמשך גם לעונה הבאה
+export const needsContract = (career, player) => graduates(career).includes(player) && player.contract < 2
+
 export function promoteYouth(career, id) {
   const player = youthPlayers(career).find((p) => p.id === id)
-  if (!player || promoteBlock(career, player)) return career
+  if (!player || promoteBlock(career, player) || needsContract(career, player)) return career
   const youth = { ...career.youth, u18: career.youth.u18.filter((p) => p !== player), u16: career.youth.u16.filter((p) => p !== player) }
   const rng = createRng(hashSeed(career.seed, career.year, 'promote', id))
   const maker = factory(career, rng)
   if (!isOver(career)) fillLayers(youth, maker, rng) // אחרי סוף העונה השכבות מתמלאות במעבר
   const squad = squadOf(career, career.clubId)
-  const senior = toSenior(player, squad, graduates(career).includes(player))
+  const senior = toSenior(player, squad)
   // בספסל שהתקצר בגלל פצועים הוא נכנס מיד לטופס
   const lineup = repairLineup(career.lineup, [...squad, senior])
   return notify(
@@ -278,7 +279,7 @@ export function returnToYouth(career, id) {
   if (player?.clubId !== career.clubId || returnBlock(career, player)) return career
   const layer = layerFor(career, player)
   const squad = career.youth[layer]
-  const young = { ...player, number: freeNumber(squad, player.position), marks: [], ...(!isUnsigned(player) && { signed: true }), ...switchLevel(player) }
+  const young = { ...player, number: freeNumber(squad, player.position), marks: [], ...switchLevel(player) }
   const players = { ...career.players }
   delete players[id]
   const next = { ...career, players, market: forgetPlayer(career.market, id), youth: { ...career.youth, [layer]: [...squad, young] } }
@@ -289,21 +290,32 @@ export function returnToYouth(career, id) {
 // מי שמגיע ל-19 ומחכה להחלטת המאמן בסוף העונה
 export const graduates = (career) => (isOver(career) ? career.youth.u18.filter((p) => p.age >= GRADUATE_AGE).sort(byOverall) : [])
 
+// מי שלא הוחתם: קבוצה אחרת לוקחת אותו, או שוק החופשיים, או פרישה. חוזה שעוד בתוקף עולה פיצוי התרה.
 export function releaseGraduates(career, ids) {
   const gone = graduates(career).filter((p) => ids.includes(p.id))
   if (!gone.length) return career
-  const youth = cleanWatch({ ...career.youth, u18: career.youth.u18.filter((p) => !gone.includes(p)) })
-  const text = gone.length === 1 ? `${gone[0].name} שוחרר ממחלקת הנוער.` : `שוחררו ממחלקת הנוער: ${gone.map((p) => p.name).join(', ')}.`
-  return notify({ ...career, youth }, 'youth', text.slice(0, 199))
+  let next = { ...career, youth: cleanWatch({ ...career.youth, u18: career.youth.u18.filter((p) => !gone.includes(p)) }) }
+  const retired = []
+  for (const player of gone) {
+    next = pay(next, next.clubId, 'release', -releaseCost(next, player), player.name)
+    const { next: placed, fate, club } = placeGraduate(next, player)
+    next = placed
+    if (fate === 'retired') retired.push(player.name)
+    else next = notify(next, 'youth', fate === 'signed' ? `${player.name} לא הוחתם אצלך וחתם ב${club.name}.` : `${player.name} לא הוחתם ועבר לשוק השחקנים החופשיים.`)
+  }
+  return retired.length ? notify(next, 'youth', `${retired.length === 1 ? 'עזב את הנוער ופרש' : 'עזבו את הנוער ופרשו'}: ${retired.join(', ')}.`.slice(0, 199)) : next
 }
 
 // ---------- מעבר עונה ----------
 
+// חוזה שנגמר בנוער פשוט מסתיים: השחקן ממשיך כמו כל השאר, בלי שכר
 const ageYouth = (p) => ({
   ...resetSeason(p),
   age: p.age + 1,
   startOverall: p.overall,
   ...priceOf({ ...p, age: p.age + 1 }),
+  ...(p.contract > 1 && { salary: p.salary }),
+  contract: Math.max(0, p.contract - 1),
   stamina: 100,
   sharpness: summerSharpness(p.sharpness),
   marks: [],

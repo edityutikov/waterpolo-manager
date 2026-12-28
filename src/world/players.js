@@ -2,7 +2,7 @@ import { NAME_POOLS } from '../data/namePools.js'
 import { MAX_LEFTIES, NATURAL, createPhysique } from '../data/physique.js'
 import { WEIGHTS, attrsOf, overallOf } from '../data/positions.js'
 import { OPENING_SHARPNESS } from './condition.js'
-import { clamp } from './rng.js'
+import { clamp, createRng, hashSeed } from './rng.js'
 import { foreignCap, isForeign } from './squads.js'
 
 const WING = { speed: 6, endurance: 3, strength: -6, power: 0, technique: 3, passing: 0, marking: -2, blocking: -4, composure: 0 }
@@ -45,9 +45,27 @@ export function resetSeason(p) {
   return next
 }
 
+// ---------- חוזה ----------
+
+// contract = כמה עונות נשארו בחוזה הבוגרים, כולל הנוכחית. 1 = עונה אחרונה, 0 = אין חוזה.
+// השכר נקבע בחתימה ולא משתנה עד החוזה הבא.
+export const MAX_YEARS = 4
 export const CONTRACT_AGE = 19 // עד אז מי שגדל בנוער משחק בלי חוזה ובלי שכר
-// צעיר מהנוער בלי חוזה בוגרים: שכר 0. מי שהגיע בהעברה, או כבר חתם, תמיד עם שכר.
-export const isUnsigned = (p) => p.salary === 0
+export const AUTO_YEARS = 2 // ובגיל 19 הוא חותם לבד על חוזה ראשון באורך הזה
+export const isUnsigned = (p) => !p.contract
+export const isLastSeason = (p) => p.contract === 1
+
+// סיכוי לכל אורך חוזה בעולם חדש, לפי גיל. בסך הכול כ-22% מהשחקנים נמצאים בעונתם האחרונה.
+const YEARS_BY_AGE = [
+  [23, [15, 25, 32, 28]],
+  [30, [22, 30, 28, 20]],
+  [99, [45, 55, 0, 0]],
+]
+export function startContract(rng, age, max = MAX_YEARS) {
+  const weights = YEARS_BY_AGE.find(([to]) => age <= to)[1]
+  return rng.weighted([1, 2, 3, 4].slice(0, max), (years) => weights[years - 1])
+}
+export const withStartContract = (seed, p) => ({ ...p, contract: startContract(createRng(hashSeed(seed, 'contract', p.id)), p.age) })
 
 function pickName(rng, club, used, local) {
   const foreign = !local && rng.chance(0.06 + club.prestige / 700)
@@ -92,6 +110,7 @@ export function createPlayer(rng, { id, club, position, number, age, base, growt
     potential,
     startOverall: overall, // הדירוג בפתיחת העונה, להצגת ההתקדמות
     ...priceOf({ overall, potential, age }),
+    contract: 0, // בלי חוזה בוגרים. סגלי הבוגרים מקבלים אותו אחרי היצירה.
     stamina: rng.int(94, 100),
     sharpness: OPENING_SHARPNESS,
     morale: rng.int(60, 80),
@@ -139,9 +158,10 @@ export function freeNumber(squad, position) {
   return n
 }
 
+const PROSPECT_YEARS = 3
 // שחקן צעיר שממלא מקום בסגל של מועדון (AI, או השלמת סגל)
 export function createProspect(rng, { id, club, position, squad, age = rng.int(18, 21), bonus = 0 }) {
-  return createPlayer(rng, {
+  const player = createPlayer(rng, {
     id,
     club,
     position,
@@ -153,6 +173,7 @@ export function createProspect(rng, { id, club, position, squad, age = rng.int(1
     local: true,
     canBeLefty: leftiesIn(squad) < MAX_LEFTIES,
   })
+  return { ...player, contract: PROSPECT_YEARS }
 }
 
 // שינוי תכונות עם חישוב מחדש של הדירוג. הפוטנציאל אף פעם לא נמוך מהדירוג.

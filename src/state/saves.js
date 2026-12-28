@@ -8,13 +8,15 @@ import { MAX_CONTRACT, MAX_LEVEL, ROLE_IDS } from '../data/staff.js'
 import { CALENDAR, SEASON_DAYS, dayOfStage } from '../world/calendar.js'
 import { CUP_FINAL, EURO_FINAL, cupStageSize, isKnockout } from '../world/cups.js'
 import { SAVE_VERSION } from '../world/generateWorld.js'
+import { POOL_MAX } from '../world/freeAgents.js'
 import { INJURIES, MAX_DAYS } from '../world/injuries.js'
+import { MAX_YEARS } from '../world/players.js'
 import { canField, isLegalLineup } from '../world/lineup.js'
 import { leagueRounds } from '../world/schedule.js'
 import { SQUAD_MAX, futureSquads, isLegalSquad, leagueClubIds, squadOf } from '../world/squads.js'
 import { DRILLS } from '../world/training.js'
 import { LAYERS, LAYER_MAX, LAYER_MIN } from '../world/youth.js'
-import { canMigrate, fillDefaults, migrateCareer } from './migrate.js'
+import { canMigrate, migrateCareer } from './migrate.js'
 
 export const SLOT_IDS = [1, 2, 3]
 const keyOf = (slot) => `waterpolo-manager:save:${slot}`
@@ -43,13 +45,18 @@ function validPlayer(p, id) {
     isObject(p.attrs) && attrsOf(p.position).every((k) => isNum(p.attrs[k], 1, 99)) &&
     ['left', 'right'].includes(p.hand) && isInt(p.height, 150, 230) && isInt(p.weight, 50, 160) &&
     (p.injury === null || (isObject(p.injury) && Object.hasOwn(INJURIES, p.injury.type) && isInt(p.injury.days, 1, MAX_DAYS))) &&
-    validStats(p) && validExtras(p)
+    validStats(p) && isInt(p.contract, 0, MAX_YEARS) &&
+    // הסטטיסטיקה של הרמה השנייה, נוער או בוגרים
+    (p.elsewhere === undefined || (isObject(p.elsewhere) && validStats(p.elsewhere)))
   )
 }
 
-// שדות שנוספו בתוך גרסה 6: הסטטיסטיקה של הרמה השנייה, וחוזה בוגרים של שחקן נוער
-const validExtras = ({ elsewhere, signed }) =>
-  (signed === undefined || signed === true) && (elsewhere === undefined || (isObject(elsewhere) && validStats(elsewhere)))
+// בבוגרים יש שכר אם ורק אם יש חוזה
+const validSenior = (p, id, clubs) => validPlayer(p, id) && Object.hasOwn(clubs, p.clubId) && p.contract > 0 === p.salary > 0
+
+const validFreeAgents = (c) =>
+  isObject(c.freeAgents) && Object.keys(c.freeAgents).length <= POOL_MAX &&
+  Object.entries(c.freeAgents).every(([id, p]) => validPlayer(p, id) && p.clubId === null && p.contract === 0 && p.salary === 0 && isInt(p.idle, 0, 100) && !Object.hasOwn(c.players, id))
 
 const isPair = (v, max) => Array.isArray(v) && v.length === 2 && v.every((x) => isInt(x, 0, max))
 
@@ -95,13 +102,17 @@ function validHistory(h, clubs) {
   )
 }
 
+const isSalary = (v) => isInt(v, 1, 1e6)
+const validDeal = (d, player) =>
+  d.free ? d.free === true && d.fee === 0 && isSalary(d.salary) && isInt(d.years, 1, MAX_YEARS) && isInt(d.bonus, 0, 1e8) && player.contract === 1 : isInt(d.fee, 1, 1e10)
+
 // עסקה ממתינה: השחקן עדיין אצל המוכרת, אחת הצדדים הוא המשתמש, ואין שתיים על אותו שחקן
 function validPending(list, c) {
   const club = (id) => Object.hasOwn(c.clubs, id)
   return (
     isList(list, 60, (d) =>
       isObject(d) && Object.hasOwn(c.players, d.playerId) && c.players[d.playerId].clubId === d.from &&
-      club(d.from) && club(d.to) && d.from !== d.to && (d.from === c.clubId || d.to === c.clubId) && isInt(d.fee, 1, 1e10),
+      club(d.from) && club(d.to) && d.from !== d.to && (d.from === c.clubId || d.to === c.clubId) && validDeal(d, c.players[d.playerId]),
     ) && new Set(list.map((d) => d.playerId)).size === list.length
   )
 }
@@ -109,7 +120,14 @@ function validPending(list, c) {
 function validMarket(m, c) {
   const mine = (id) => Object.hasOwn(c.players, id) && c.players[id].clubId === c.clubId
   return (
-    isObject(m) && isList(m.listed, SQUAD_MAX, mine) &&
+    isObject(m) && isList(m.listed, SQUAD_MAX, mine) && isInt(m.approachFrom, 0, 100) &&
+    isList(m.approaches, 10, (a) => isObject(a) && mine(a.playerId) && a.clubId !== c.clubId && Object.hasOwn(c.clubs, a.clubId) && isInt(a.week, 0, 100)) &&
+    isObject(m.contracts) &&
+    Object.entries(m.contracts).every(
+      ([id, t]) =>
+        isText(id, 40) && isObject(t) && isInt(t.rounds, 1, 3) && isSalary(t.lastOffer) && isInt(t.lastYears, 1, MAX_YEARS) &&
+        isNum(t.ask, 1, 1e6) && (t.closedUntil === undefined || isInt(t.closedUntil, 0, 100)),
+    ) &&
     isList(m.offers, 40, (o) => isObject(o) && isText(o.id, 60) && mine(o.playerId) && o.clubId !== c.clubId && Object.hasOwn(c.clubs, o.clubId) && isInt(o.amount, 1, 1e10) && isInt(o.expires, 0, 100)) &&
     isObject(m.talks) &&
     Object.entries(m.talks).every(
@@ -174,7 +192,7 @@ export function validateCareer(c) {
     check(isText(club.name, 40) && isText(club.short, 40) && isNum(club.prestige, 1, 100) && isMoney(club.budget))
     check(isList(club.colors, 2, (x) => HEX.test(x)) && club.colors.length === 2)
   }
-  check(Object.entries(c.players).every(([id, p]) => validPlayer(p, id) && Object.hasOwn(c.clubs, p.clubId)))
+  check(Object.entries(c.players).every(([id, p]) => validSenior(p, id, c.clubs)) && validFreeAgents(c))
   check(CLUBS.every((club) => isLegalSquad(squadOf(c, club.id)) && canField(squadOf(c, club.id))))
   check(isObject(c.market) && validPending(c.market.pending, c))
   const future = futureSquads(c)
@@ -207,7 +225,7 @@ const isNewer = (version) => Number.isInteger(version) && version > SAVE_VERSION
 // המקור לא משתנה. הוא מוחלף רק בשמירה הבאה, אחרי שהקריירה נפתחה.
 function readCareer(career) {
   if (isNewer(career?.version)) throw new Error('השמירה נוצרה בגרסה חדשה יותר של המשחק. צריך לעדכן את המשחק כדי לפתוח אותה')
-  if (!canMigrate(career?.version)) return validateCareer(fillDefaults(career))
+  if (!canMigrate(career?.version)) return validateCareer(career)
   let next
   try {
     next = migrateCareer(career)

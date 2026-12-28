@@ -179,7 +179,7 @@ test('עסקה שסוכמה אחרי החלון האחרון מתבצעת בפת
   const incoming = searchPlayers(c, { onlyInterested: true }).find((p) => p.age < 30 && !offerBlock(c, p))
   c = makeOffer(c, incoming.id, askingPrice(c, incoming))
   const end = playSeason(c)
-  assert.equal(end.market.pending.length, 2)
+  assert.equal(end.market.pending.filter((d) => !d.free).length, 2)
   const next = startNextSeason(end)
   assert.equal(next.market.pending.length, 0)
   assert.equal(next.players[incoming.id].clubId, 'isr-1')
@@ -263,7 +263,7 @@ function invariants(c) {
   }
   assert.ok(isLegalSquad(futureSquadOf(c, c.clubId)))
   assert.ok(c.finance.transferBudget >= 0 && c.finance.wageCap >= 0)
-  if (isWindowOpen(c.day)) assert.equal(c.market.pending.length, 0, 'בחלון פתוח לא נשארות עסקאות ממתינות')
+  if (isWindowOpen(c.day)) assert.equal(c.market.pending.filter((d) => !d.free).length, 0, 'בחלון פתוח לא נשארות עסקאות ממתינות')
 }
 
 for (const clubId of ['isr-10', 'mne-6', 'hun-1']) {

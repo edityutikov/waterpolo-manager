@@ -10,6 +10,7 @@ import { startNextSeason } from '../src/world/seasonEnd.js'
 import { SQUAD_MAX, isLegalSquad, leagueClubIds } from '../src/world/squads.js'
 import { potentialError } from '../src/world/staff.js'
 import { LAYERS, graduates, layerOf, promoteBlock, promoteYouth, seasonGain, starsOf, trendOf, youthPlayers } from '../src/world/youth.js'
+import { askingTerms } from '../src/world/contracts.js'
 import { youthPosition, youthTable } from '../src/world/youthLeague.js'
 import { make, mine, playDay, playSeason, playUntil, valid, withStaff } from './helpers.js'
 
@@ -180,7 +181,8 @@ test('סוף עונה: בני 18 מחכים להחתמה או שחרור, ואח
   const waiting = graduates(end)
   assert.ok(waiting.length > 0 && waiting.every((p) => p.age === 18))
   assert.equal(graduates(playUntil(make(), 5)).length, 0)
-  const signed = act(end, { type: 'PROMOTE_YOUTH', playerId: waiting[0].id })
+  const { years, salaryFor } = askingTerms(end, waiting[0])
+  const signed = act(end, { type: 'OFFER_CONTRACT', playerId: waiting[0].id, salary: salaryFor(years), years })
   assert.ok(signed.players[waiting[0].id])
   valid(signed)
   const rest = graduates(signed).map((p) => p.id)
@@ -192,7 +194,7 @@ test('סוף עונה: בני 18 מחכים להחתמה או שחרור, ואח
   const next = act(decided, { type: 'NEXT_SEASON', year: decided.year })
   assert.equal(next.year, end.year + 1)
   checkLayers(next)
-  for (const id of rest) assert.ok(!next.players[id] && !layerOf(next, id))
+  for (const id of rest) assert.ok(next.players[id]?.clubId !== next.clubId && !layerOf(next, id))
   for (const p of end.youth.u16) {
     const now = youthPlayers(next).find((x) => x.id === p.id)
     if (!now) continue

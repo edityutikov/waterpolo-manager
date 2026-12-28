@@ -150,7 +150,7 @@ export function matchup(attack, defense) {
 export const NO_DRILLS = { attack: 50, defense: 50, center: 50 }
 export const DRILL = {
   attack: { pass: 0.2, shot: 0.055 }, // פחות מסירות כושלות, מצבי זריקה טובים יותר
-  defense: { shot: 0.055, block: 0.2, steal: 0.125 }, // זריקות גרועות יותר ליריבה, חסימות, חטיפות
+  defense: { shot: 0.07, block: 0.2, steal: 0.16 }, // זריקות גרועות יותר ליריבה, חסימות, חטיפות
   center: { pass: 0.15, shot: 0.06, foul: 0.1 }, // מסירות עומק, סיומות מ-2 מ' וסחיטת הרחקות
 }
 export const drillEdge = (level, effect) => 1 + ((level - 50) / 50) * effect

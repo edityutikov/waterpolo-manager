@@ -6,6 +6,7 @@ const stamp = new Intl.DateTimeFormat('he-IL', { dateStyle: 'short', timeStyle: 
 // תווי הבידוד (LRI/PDI) שומרים על סדר הסימן, המטבע והמספר בתוך טקסט עברי
 export const formatMoney = (v, { plus = false } = {}) =>
   `\u2066${v < 0 ? '-' : plus && v > 0 ? '+' : ''}€${Math.abs(Math.round(v)).toLocaleString('en-US')}\u2069`
+export const FREE_COLORS = ['#5f7f8c', '#cfe3ea'] // כובע לשחקן בלי קבוצה
 export const formatDay = (year, day) => dayMonth.format(eventDate(year, day))
 export const formatStamp = (ms) => stamp.format(ms)
 export const formatClock = (seconds) => {

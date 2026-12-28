@@ -4,6 +4,7 @@ import { LEAGUE_BY_ID } from '../../data/leagues.js'
 import { useGame } from '../../state/useGame.js'
 import { CALENDAR, seasonLabel } from '../../world/calendar.js'
 import { COMP_NAMES, cupRun, roundName } from '../../world/cups.js'
+import { expiring } from '../../world/contracts.js'
 import { autoLineup, emptySlots, fullLineup, teamStrength } from '../../world/lineup.js'
 import { isSeasonOver } from '../../world/seasonEnd.js'
 import { leagueClubIds, squadOf, userFixture } from '../../world/squads.js'
@@ -65,7 +66,7 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
       <Columns>
         <Column>
           {over ? (
-            <SeasonSummary career={career} onNext={() => dispatch({ type: 'NEXT_SEASON', year })} onYouth={() => onGo('team', { teamView: 'youth' })} />
+            <SeasonSummary career={career} onNext={() => dispatch({ type: 'NEXT_SEASON', year })} onYouth={() => onGo('team', { teamView: 'youth' })} onSquad={() => onGo('team', { teamView: 'seniors' })} />
           ) : next ? (
             <NextMatch career={career} fixture={next} table={table} onPlay={onPlay} onSquad={() => onGo('team', { teamView: 'seniors' })} onClub={onClub} />
           ) : (
@@ -80,6 +81,17 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
             >
               {offers === 1 ? 'הצעת רכש אחת מחכה לתשובה' : `${offers} הצעות רכש מחכות לתשובה`}
               <ChevronLeft size={20} aria-hidden="true" />
+            </button>
+          )}
+
+          {!over && career.market.approaches.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onGo('team', { teamView: 'seniors' })}
+              className="mt-2 flex min-h-11 w-full items-center justify-between gap-2 rounded-2xl bg-doubt px-4 py-1.5 text-start text-sm font-bold text-deep"
+            >
+              קבוצות אחרות רוצות להחתים בחינם: {career.market.approaches.map((a) => career.players[a.playerId].name).join(', ')}. אפשר עוד לחדש
+              <ChevronLeft size={20} aria-hidden="true" className="shrink-0" />
             </button>
           )}
 
@@ -315,8 +327,9 @@ function NextMatch({ career, fixture, table, onPlay, onSquad, onClub }) {
   )
 }
 
-function SeasonSummary({ career, onNext, onYouth }) {
+function SeasonSummary({ career, onNext, onYouth, onSquad }) {
   const waiting = graduates(career).length
+  const ending = expiring(career)
   const h = career.history.at(-1)
   const champion = career.clubs[h.champions.league]
   const euro = career.clubs[h.champions.euro]
@@ -341,6 +354,16 @@ function SeasonSummary({ career, onNext, onYouth }) {
           </div>
         ))}
       </dl>
+      {ending.length > 0 && (
+        <div className="mt-3 rounded-xl bg-raised px-3 py-2 text-sm">
+          <p>
+            <b className="text-doubt">{ending.length === 1 ? 'שחקן אחד מסיים חוזה' : `${ending.length} שחקנים מסיימים חוזה`}</b> ויעזבו אם לא יחדשו עכשיו: {ending.map((p) => p.name).join(', ')}.
+          </p>
+          <Button className="mt-1.5 w-full bg-surface text-sm" onClick={onSquad}>
+            לחידוש חוזים
+          </Button>
+        </div>
+      )}
       {waiting > 0 ? (
         <>
           <p className="mt-3 text-sm text-mist">{waiting === 1 ? 'שחקן נוער אחד מגיע' : `${waiting} שחקני נוער מגיעים`} לגיל 19. לפני העונה הבאה צריך להחליט: החתמה לבוגרים או שחרור.</p>

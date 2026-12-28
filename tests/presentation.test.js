@@ -183,6 +183,30 @@ test('שופטים: מואצים ומושהים עם שעון המשחק, ולא
   assert.ok(refs.refs[0].until > 0.1 && refs.refs[0].y < before)
 })
 
+test('שופטים: אחרי שער שניהם חוזרים לקו האמצע לפני שהמשחק נפתח מחדש', () => {
+  assert.deepEqual(refereeTargets({ ...fakeEngine(1, 0), phase: 'goal' }), [POOL.L / 2, POOL.L / 2])
+  const m = createUserMatch(make())
+  const refs = createReferees(false)
+  let goals = 0
+  let started = null
+  for (let i = 0; goals < 6 && i < 60000 && m.phase !== 'finished'; i++) {
+    if (m.awaiting) m.resume()
+    const was = m.phase
+    m.step()
+    const time = i * DT
+    if (was === 'goal' && m.phase === 'live' && started) {
+      goals++
+      for (const [k, r] of refs.refs.entries()) {
+        assert.ok(Math.abs(r.y - POOL.L / 2) < 1, `שופט ${k}: ${r.y}`)
+        assert.ok(r.walk > started[k] || Math.abs(r.y - POOL.L / 2) < 0.1) // הולך, לא קופץ
+      }
+    }
+    if (was !== 'goal' && m.phase === 'goal') started = refs.refs.map((r) => r.walk)
+    refs.update(m, m.fx.splice(0), time / GAME_SPEED, time)
+  }
+  assert.equal(goals, 6)
+})
+
 test('שופטים: במתפרצת המוביל רץ עם הרץ הראשון, ובמשחק שלם הוא לא מפגר אחרי הכדור', () => {
   const counter = { runners: [{ y: 14 }, { y: 9 }] }
   assert.deepEqual(refereeTargets({ ...fakeEngine(18, 0), counter }), [7.5, 23])

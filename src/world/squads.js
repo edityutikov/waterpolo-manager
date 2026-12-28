@@ -17,22 +17,62 @@ export const hasEnoughFit = (fit) => fit.length >= MIN_FIT && fit.some((p) => p.
 
 export const squadOf = (career, clubId) => Object.values(career.players).filter((p) => p.clubId === clubId)
 
+// העברות ממתינות לחלון הבא. קדם-חוזה (free) מתבצע רק בפתיחת העונה הבאה, ולכן לא נספר בסגל של העונה.
+const movesOf = (career) => new Map((career.market?.pending ?? []).filter((d) => !d.free).map((d) => [d.playerId, d.to]))
+
 // כל הסגלים אחרי שההעברות הממתינות יתבצעו, במעבר אחד על השחקנים
 export function futureSquads(career) {
-  const moves = new Map((career.market?.pending ?? []).map((d) => [d.playerId, d.to]))
+  const moves = movesOf(career)
   const squads = Object.fromEntries(Object.keys(career.clubs).map((id) => [id, []]))
   for (const p of Object.values(career.players)) squads[moves.get(p.id) ?? p.clubId].push(p)
   return squads
 }
 
 export function futureSquadOf(career, clubId) {
-  const moves = new Map((career.market?.pending ?? []).map((d) => [d.playerId, d.to]))
+  const moves = movesOf(career)
   return Object.values(career.players).filter((p) => (moves.get(p.id) ?? p.clubId) === clubId)
+}
+
+// הסגל שלי בעונה הבאה לפי מה שחתום היום: בלי מי שהחוזה שלו נגמר, ועם קדם-חוזים בשכר שסוכם
+export function nextSquad(career) {
+  const deals = new Map(career.market.pending.map((d) => [d.playerId, d]))
+  return Object.values(career.players).flatMap((p) => {
+    const deal = deals.get(p.id)
+    if (deal) return deal.to === career.clubId ? [{ ...p, salary: deal.salary ?? p.salary }] : []
+    return p.clubId === career.clubId && p.contract !== 1 ? [p] : []
+  })
+}
+
+// למה אין מקום לשחקן נוסף. null = יש. player חסר: בודקים רק את הגודל. נבדק הסגל אחרי ההעברות הממתינות, ושל העונה הבאה.
+// immediate: הוא מצטרף עכשיו גם כשהחלון סגור, ולכן נבדק גם הסגל של היום. nextOnly: רק העונה הבאה, לקדם-חוזה.
+export function roomBlock(career, player, { immediate = false, nextOnly = false } = {}) {
+  const club = career.clubs[career.clubId]
+  const cap = foreignCap(club)
+  const check = (squad, note) => {
+    if (squad.length >= SQUAD_MAX) return `הסגל מלא (${SQUAD_MAX} שחקנים, ${note})`
+    const count = foreignCount(squad, club)
+    return player && isForeign(player, club) && count >= cap ? `מכסת הזרים מלאה (${count}/${cap}, ${note})` : null
+  }
+  return (
+    (nextOnly ? null : check(futureSquadOf(career, club.id), 'כולל העברות ממתינות')) ??
+    (immediate ? check(squadOf(career, club.id), 'כולל מי שעוד לא עזב') : null) ??
+    check(nextSquad(career), 'בעונה הבאה, כולל קדם-חוזים')
+  )
 }
 
 export const isForeign = (player, club) => player.nationality !== club.leagueId
 export const foreignCap = (club) => LEAGUE_BY_ID[club.leagueId].foreignCap
 export const foreignCount = (players, club) => players.filter((p) => isForeign(p, club)).length
+
+// האם לקבוצת מחשב יש מקום לזר נוסף, היום וגם אחרי כל מה שכבר סוכם: העברות ממתינות, קדם-חוזים ופניות פתוחות
+export function hasForeignRoom(career, club, player) {
+  if (!isForeign(player, club)) return true
+  const { pending, approaches } = career.market
+  const promised = [...pending.filter((d) => d.free && d.to === club.id), ...approaches.filter((a) => a.clubId === club.id)]
+    .filter((d) => d.playerId !== player.id && isForeign(career.players[d.playerId], club)).length
+  const now = Math.max(foreignCount(squadOf(career, club.id), club), foreignCount(futureSquadOf(career, club.id), club))
+  return now + promised < foreignCap(club)
+}
 
 export const leagueClubIds = (career, leagueId) =>
   Object.values(career.clubs).filter((c) => c.leagueId === leagueId).map((c) => c.id)

@@ -6,7 +6,8 @@ import { createUserMatch } from '../src/engine/createMatch.js'
 import { goalChance, passSuccess } from '../src/engine/decisions.js'
 import { DRILL, drillEdge } from '../src/engine/rules.js'
 import { gameReducer } from '../src/state/gameReducer.js'
-import { fillDefaults } from '../src/state/migrate.js'
+import { migrateCareer } from '../src/state/migrate.js'
+import { SAVE_VERSION } from '../src/world/generateWorld.js'
 import { parseImport } from '../src/state/saves.js'
 import { visibleHeight } from '../src/ui/viewport.js'
 import { notify } from '../src/world/inbox.js'
@@ -174,14 +175,16 @@ test('שלושת המדים החדשים: יחידה אחת מתייצבת ב-60
 
 test('שמירת גרסה 6 קיימת: מדים חסרים מתחילים ב-50, אין הודעות חדשות, ומה שקיים נשאר', () => {
   const c = make()
-  const old = structuredClone(c)
+  const old = { ...structuredClone(c), version: 6 }
   for (const key of ['attack', 'defense', 'center']) delete old.training[key]
   delete old.unread
   const loaded = parseImport(JSON.stringify({ career: old }))
-  assert.equal(loaded.version, 6)
-  assert.deepEqual([loaded.training.attack, loaded.training.defense, loaded.training.center, loaded.unread], [50, 50, 50, 0])
-  assert.equal(fillDefaults({ ...c, unread: 7, training: { ...c.training, attack: 88 } }).training.attack, 88)
-  assert.equal(fillDefaults({ ...c, unread: 7 }).unread, 7)
+  assert.equal(loaded.version, SAVE_VERSION)
+  assert.deepEqual([loaded.training.attack, loaded.training.defense, loaded.training.center], [50, 50, 50])
+  assert.ok(loaded.unread <= 2) // רק הודעות ההמרה
+  const kept = migrateCareer({ ...c, version: 6, unread: 7, training: { ...c.training, attack: 88 } })
+  assert.equal(kept.training.attack, 88)
+  assert.ok(kept.unread >= 7)
 })
 
 test('הודעות: המונה עולה עם כל הודעה, מתאפס בפתיחה, ונשמר', () => {

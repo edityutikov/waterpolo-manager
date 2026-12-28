@@ -8,6 +8,7 @@ import { useGame } from '../../state/useGame.js'
 import { emptySlots, lineupIds, placePlayer, slotScore, swapPlayers } from '../../world/lineup.js'
 import { isDoubtful, isForeign, squadOf } from '../../world/squads.js'
 import { isUnsigned } from '../../world/players.js'
+import { ContractActions } from '../components/ContractCard.jsx'
 import { pendingDeal } from '../../world/transfers.js'
 import { LAYER_NAMES, isYouthAge, layerFor, returnBlock } from '../../world/youth.js'
 import { Button, Column, Columns, Empty, Page, SectionTitle, Segmented, Condition, ConditionKey } from '../components/bits.jsx'
@@ -16,7 +17,7 @@ import { HandText, InjuryTag } from '../components/playerTags.jsx'
 import PlayerAvatar from '../components/PlayerAvatar.jsx'
 import PlayerCard from '../components/PlayerCard.jsx'
 import TacticsPicker from '../components/TacticsPicker.jsx'
-import { ForeignCount, ForeignTag, MoveTag } from '../components/transferBits.jsx'
+import { ContractTag, ForeignCount, ForeignTag, MoveTag } from '../components/transferBits.jsx'
 import { average } from '../format.js'
 
 // מיקום באחוזים על הבריכה לרוחב: תוקפים שמאלה, השער שלנו מימין. אותה כיווניות כמו במשחק החי.
@@ -253,12 +254,14 @@ export default function SquadScreen({ tabs }) {
   )
 }
 
-// בני 16-18 יכולים לחזור לנוער. כשאי אפשר, הכפתור חסום והסיבה מופיעה מתחתיו.
+// חוזה, ולבני 16-18 גם חזרה לנוער. כשאי אפשר, הכפתור חסום והסיבה מופיעה מתחתיו.
 function SeniorCard({ career, player, onReturn }) {
-  if (!isYouthAge(player)) return <PlayerCard player={player} />
+  const contract = <ContractActions key={`${player.id}-${player.contract}`} player={player} />
+  if (!isYouthAge(player)) return <PlayerCard player={player}>{contract}</PlayerCard>
   const blocked = returnBlock(career, player)
   return (
     <PlayerCard player={player}>
+      {contract}
       <Button className="mt-2 w-full text-sm" disabled={blocked !== null} onClick={() => onReturn(player.id)}>
         החזר לנוער
       </Button>
@@ -286,9 +289,13 @@ function SquadRow({ player: p, role, colors, selected, dimmed, onClick }) {
             <InjuryTag player={p} />
             <MoveTag playerId={p.id} />
           </span>
-          <span className="num block truncate text-xs text-mist">
-            {role || POSITION_LABELS[p.position]}, גיל {p.age}, <HandText hand={p.hand} />
-            {form && `, יכולת ${form.toFixed(1)}`}
+          <span className="flex min-w-0 items-center gap-1.5">
+            <ContractTag player={p} small />
+            <span className="num block truncate text-xs text-mist">
+              {role || POSITION_LABELS[p.position]}, גיל {p.age}
+              {p.hand === 'left' && <>, <HandText hand={p.hand} /></>}
+              {form && `, יכולת ${form.toFixed(1)}`}
+            </span>
           </span>
         </span>
         <Condition player={p} className="w-17 shrink-0 gap-y-1" />

@@ -3,7 +3,7 @@ import { formatMoney } from '../format.js'
 import { Card } from './bits.jsx'
 import { MoveTag } from './transferBits.jsx'
 
-// ההעברות שסוכמו ומחכות לחלון הבא. onSelect אופציונלי: לחיצה פותחת כרטיס שחקן.
+// ההעברות שסוכמו ומחכות לחלון הבא, וקדם-חוזים שמחכים לעונה הבאה. onSelect אופציונלי: לחיצה פותחת כרטיס שחקן.
 export default function PendingList({ onSelect, selectedId }) {
   const { career } = useGame()
   const Row = onSelect ? 'button' : 'div'
@@ -20,7 +20,7 @@ export default function PendingList({ onSelect, selectedId }) {
                   <span className="block truncate leading-tight font-bold">{career.players[deal.playerId].name}</span>
                   <span className="num block truncate text-xs text-mist">
                     {incoming ? 'מ' : 'ל'}
-                    {other.short}, {formatMoney(deal.fee)}
+                    {other.short}, {deal.free ? `בחינם, ${formatMoney(deal.salary)} לשבוע` : formatMoney(deal.fee)}
                   </span>
                 </span>
                 <MoveTag playerId={deal.playerId} />

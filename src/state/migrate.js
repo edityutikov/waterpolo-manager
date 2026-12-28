@@ -5,11 +5,13 @@ import { DEFAULT_TACTICS } from '../data/tactics.js'
 import { TRAINING_FOCUSES } from '../data/labels.js'
 import { OPENING_SHARPNESS } from '../world/condition.js'
 import { seasonBudgets, wageBill } from '../world/finance.js'
-import { CALENDAR } from '../world/calendar.js'
-import { SAVE_VERSION } from '../world/generateWorld.js'
+import { BOSMAN_WEEK, CALENDAR, SEASON_DAYS } from '../world/calendar.js'
+import { contractNotice } from '../world/contracts.js'
+import { emptyMarket } from '../world/transfers.js'
+import { openingPool } from '../world/freeAgents.js'
 import { notify } from '../world/inbox.js'
 import { autoLineup, repairLineup } from '../world/lineup.js'
-import { BIAS, FIELD_TEMPLATE, createPlayer, freeNumber, levelOf } from '../world/players.js'
+import { AUTO_YEARS, BIAS, FIELD_TEMPLATE, createPlayer, freeNumber, levelOf, withStartContract } from '../world/players.js'
 import { clamp, createRng, hashSeed } from '../world/rng.js'
 import { createAllStaff, refreshStaffMarket, staffOf } from '../world/staff.js'
 import { ROLE_IDS } from '../data/staff.js'
@@ -18,7 +20,7 @@ import { playYouthRound } from '../world/youthLeague.js'
 import { MIN_FIELD, MIN_KEEPERS, SQUAD_SIZE, foreignCap, foreignCount, squadOf } from '../world/squads.js'
 
 // גרסאות שאפשר להמשיך מהן. v1 הייתה לפני הגביעים, הכספים והעונות.
-const MIGRATABLE = [2, 3, 4, 5]
+const MIGRATABLE = [2, 3, 4, 5, 6]
 export const canMigrate = (version) => MIGRATABLE.includes(version)
 
 const isKeeper = (p) => p.position === 'GK'
@@ -239,22 +241,43 @@ function toV6(old) {
   const fresh = (p) => ({ ...p, sharpness: OPENING_SHARPNESS })
   const next = {
     ...old,
-    version: SAVE_VERSION,
+    version: 6,
     players: withSharpness(old),
     youth: { ...old.youth, u18: old.youth.u18.map(fresh), u16: old.youth.u16.map(fresh) },
     tactics: { ...DEFAULT_TACTICS, attack: [attack], defense: [defense], intensity },
-    training: { ...drills, sessions, units: { ...noUnits(), [focus]: unitsFor(sessions) }, zonal: 50, ...NEW_DRILLS },
+    training: { ...drills, sessions, units: { ...noUnits(), [focus]: unitsFor(sessions) }, zonal: 50 },
   }
   const { name } = TRAINING_FOCUSES.find((f) => f.id === focus)
   return notify(next, 'season', `כל אימון מתחלק עכשיו ל-2 יחידות. כל ${unitsFor(sessions)} היחידות שלך על "${name}", וחלוקה לכמה נושאים מקדמת את השחקנים מהר יותר.`)
 }
 
-// שמירת גרסה 6 מלפני שלושת מדי התרגול החדשים ומונה ההודעות. שדה שכבר קיים לא משתנה.
-export const fillDefaults = (c) => (c?.training ? { unread: 0, ...c, training: { ...NEW_DRILLS, ...c.training } } : c)
+// ---------- v6 לגרסה 7: חוזים, שחקנים חופשיים ושלושה מדי תרגול ----------
+
+const GRACE_WEEKS = 2 // קריירה שהומרה אחרי פתיחת בוסמן: כמה סופי שבוע אף קבוצה לא פונה לשחקנים שלך
+
+// שדה שכבר קיים לא משתנה: שמירות שנוצרו בזמן הפיתוח של 1.4 כבר מכילות את מדי התרגול ואת מונה ההודעות
+function toV7(old) {
+  // מי שגדל בנוער ומשחק בלי שכר נשאר בלי חוזה, ולכל השאר נקבעת יתרה לפי הגיל
+  const senior = (p) => (p.salary === 0 ? { ...p, contract: 0 } : withStartContract(old.seed, p))
+  const young = ({ signed, ...p }) => ({ ...p, contract: signed ? AUTO_YEARS : 0 })
+  const week = CALENDAR[Math.min(old.day, SEASON_DAYS - 1)].week
+  const next = {
+    unread: 0,
+    ...old,
+    version: 7,
+    players: Object.fromEntries(Object.entries(old.players).map(([id, p]) => [id, senior(p)])),
+    youth: { ...old.youth, u18: old.youth.u18.map(young), u16: old.youth.u16.map(young) },
+    freeAgents: openingPool(old.seed, old.clubs),
+    training: { ...NEW_DRILLS, ...old.training },
+    market: { ...emptyMarket(), ...old.market, approachFrom: Math.max(BOSMAN_WEEK, week + GRACE_WEEKS) },
+  }
+  return contractNotice(notify(next, 'contract', 'לכל שחקן יש עכשיו חוזה ל-1 עד 4 עונות, והשכר בו קבוע. אפשר לחדש חוזה מכרטיס השחקן, ולהחתים שחקנים חופשיים במסך ההעברות.'))
+}
 
 // מחזירה קריירה חדשה בגרסה הנוכחית בלי לשנות את המקור. אותה שמירה נותנת תמיד אותה תוצאה.
 // הקלט עוד לא נבדק: קובץ פגום עלול לזרוק שגיאה כאן, או להיפסל אחר כך ב-validateCareer.
 export function migrateCareer(old) {
-  if (old.version === 5) return toV6(old)
-  return toV6(toV5(old.version === 4 ? old : toV4(old)))
+  const steps = [toV5, toV6, toV7]
+  const first = old.version <= 3 ? toV4(old) : old
+  return steps.slice(first.version - 4).reduce((career, step) => step(career), first)
 }

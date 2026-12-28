@@ -94,4 +94,6 @@ export const LEDGER_LABELS = {
   staff: 'שכר צוות',
   severance: 'פיצויי פיטורים',
   buy: 'רכישת שחקנים',
+  bonus: 'מענקי חתימה',
+  release: 'פיצויי התרת חוזה',
 }

@@ -5,11 +5,12 @@ import { gameReducer } from '../src/state/gameReducer.js'
 import { CALENDAR } from '../src/world/calendar.js'
 import { committedWages, payroll, wageBill } from '../src/world/finance.js'
 import { isValidLineup, lineupIds } from '../src/world/lineup.js'
-import { isUnsigned, priceOf } from '../src/world/players.js'
+import { askingTerms, talkBlock } from '../src/world/contracts.js'
+import { isUnsigned } from '../src/world/players.js'
 import { startNextSeason } from '../src/world/seasonEnd.js'
 import { topScorers } from '../src/world/standings.js'
 import { movePlayers } from '../src/world/transfers.js'
-import { LAYER_MAX, graduates, layerOf, promoteBlock, promoteYouth, returnBlock, returnToYouth, youthPlayers } from '../src/world/youth.js'
+import { LAYER_MAX, graduates, layerOf, promoteYouth, returnBlock, returnToYouth, youthPlayers } from '../src/world/youth.js'
 import { make, mine, playDay, playSeason, playUntil, valid } from './helpers.js'
 
 const act = (career, action) => gameReducer({ slot: 1, career }, action).career
@@ -20,7 +21,7 @@ const kidOf = (c, age = 17) => c.youth.u18.find((p) => p.age === age && p.positi
 // שחקן שדה שהגיע בהעברה: בסגל, עם חוזה ושכר, בגיל נוער
 const signedTeen = (c, age = 17) => {
   const p = mine(c).find((x) => x.position !== 'GK')
-  return [patch(c, p.id, { age, salary: 900 }), p.id]
+  return [patch(c, p.id, { age, salary: 900, contract: 3 }), p.id]
 }
 
 test('הלוך ושוב: הסטטיסטיקה של כל רמה נשמרת בנפרד, והכושר עובר איתו', () => {
@@ -106,20 +107,20 @@ test('שכר: מי שגדל בנוער משחק בלי שכר עד 19, ומי ש
   assert.ok(isUnsigned(up.players[kid.id]) && up.players[kid.id].value > 0)
   assert.deepEqual([payroll(up), committedWages(up)], [before, before])
   const down = act(up, { type: 'RETURN_TO_YOUTH', playerId: kid.id })
-  assert.ok(youthOf(down, kid.id).signed === undefined)
+  assert.equal(youthOf(down, kid.id).contract, 0)
   assert.equal(payroll(down), before)
 
   const [x, id] = signedTeen(c)
   const total = payroll(x)
   const back = act(x, { type: 'RETURN_TO_YOUTH', playerId: id })
-  assert.ok(youthOf(back, id).signed && youthOf(back, id).salary === 900)
+  assert.deepEqual([youthOf(back, id).contract, youthOf(back, id).salary], [3, 900])
   assert.equal(wageBill(mine(back)), total - 900)
   assert.deepEqual([payroll(back), committedWages(back)], [total, total])
   valid(back)
   const paid = playDay(back).finance.ledger.filter((e) => e.type === 'wages' && e.day === back.day)
   assert.deepEqual(paid.map((e) => e.amount), [-total])
   const again = act(back, { type: 'PROMOTE_YOUTH', playerId: id }).players[id]
-  assert.ok(again.salary === 900 && again.signed === undefined)
+  assert.deepEqual([again.salary, again.contract], [900, 3])
   valid(act(back, { type: 'PROMOTE_YOUTH', playerId: id }))
 })
 
@@ -131,12 +132,17 @@ test('חתימה: בסוף העונה בגיל 19 עם הודעה, בהחתמת 
   assert.ok([k17, k18].every((k) => isUnsigned(end.players[k.id])))
   const next = startNextSeason({ ...end, youth: { ...end.youth, u18: end.youth.u18.filter((p) => p.age < 18) } })
   assert.deepEqual([next.players[k17.id].age, next.players[k17.id].salary], [18, 0])
-  assert.ok(next.players[k18.id].age === 19 && next.players[k18.id].salary > 0)
+  assert.ok(next.players[k18.id].age === 19 && next.players[k18.id].salary > 0 && next.players[k18.id].contract === 2)
   assert.ok(next.inbox.some((m) => m.text.includes(k18.name) && /חוזה בוגרים ראשון/.test(m.text)))
   assert.ok(!next.inbox.some((m) => m.text.includes(k17.name) && /חוזה בוגרים ראשון/.test(m.text)))
 
-  const grad = graduates(end).find((p) => !promoteBlock(end, p))
-  if (grad) assert.equal(promoteYouth(end, grad.id).players[grad.id].salary, priceOf(grad).salary)
+  // בוגר נוער עולה רק אחרי שחתם, והחתימה מעלה אותו מיד
+  const grad = graduates(end).find((p) => !talkBlock(end, p))
+  assert.equal(promoteYouth(end, grad.id), end)
+  const { years, salaryFor } = askingTerms(end, grad)
+  const up = act(end, { type: 'OFFER_CONTRACT', playerId: grad.id, salary: salaryFor(years), years })
+  assert.deepEqual([up.players[grad.id].salary, up.players[grad.id].contract], [salaryFor(years), years])
+  valid(up)
 
   const other = Object.keys(c.clubs).find((x) => x !== c.clubId)
   const moved = movePlayers(c.players, [{ playerId: k17.id, from: c.clubId, to: other, fee: 0 }])

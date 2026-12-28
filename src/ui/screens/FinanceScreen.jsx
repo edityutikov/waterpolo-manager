@@ -1,6 +1,6 @@
 import { LEDGER_LABELS } from '../../data/labels.js'
 import { useGame } from '../../state/useGame.js'
-import { WAGE_RATE, committedWages, payroll, spendable, totalsByType, wageCapRange, weeklySponsor } from '../../world/finance.js'
+import { WAGE_RATE, committedWages, nextWages, payroll, spendable, totalsByType, wageCapRange, weeklySponsor } from '../../world/finance.js'
 import { staffBill } from '../../world/staff.js'
 import { Card, Column, Columns, Meter, Page, SectionTitle } from '../components/bits.jsx'
 import { formatDay, formatMoney } from '../format.js'
@@ -44,6 +44,7 @@ export default function FinanceScreen() {
               <p className="num text-xs text-mist">מתוך תקרה של {formatMoney(wageCap)}</p>
               <Meter value={(100 * committed) / Math.max(1, wageCap)} tone={committed > wageCap ? 'bg-rope' : 'bg-aqua'} className="mt-1" />
               {committed !== wages && <p className="num mt-1 text-xs text-mist">אחרי ההעברות הממתינות: {formatMoney(committed)}</p>}
+              <p className="num mt-1 text-xs text-mist">חתום לעונה הבאה: {formatMoney(nextWages(career))}</p>
             </Card>
           </div>
 

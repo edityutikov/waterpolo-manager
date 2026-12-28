@@ -561,3 +561,50 @@ This section overrides the earlier ones where they differ. `SAVE_VERSION` stays 
 - **Saves** are out of the shots on target faced by the goalkeeper who was in goal. The shootout is not counted. A penalty goal is no longer a man-up goal.
 - **Rating** (`matchRating`, 1.0-10.0): one formula, also for `יכולת אחרונה`. Simulated matches use only the fields they have. Measured in the full engine: field players average 6.6 and goalkeepers 6.5, and a goalkeeper is the best player in about 6% of the matches. Green from 7, yellow from 5.5, red below.
 - **Minimum of 2 minutes:** `matchRating` returns no rating below 120 seconds in the water (`MIN_RATED_SECONDS`), so the rule is the same in the substitutions list, the statistics panel, the match summary, the choice of the best player and `יכולת אחרונה`. The seconds are match-clock seconds in play: stoppages, the bench and time in exclusion do not count. The appearance, goals and sharpness of a shorter stay still count.
+
+## 17. Contracts, Free Agents and Version 1.4.0 - Status and Decisions (built 2026-12-28, on `side-branch`)
+
+This section overrides the earlier ones where they differ. `SAVE_VERSION` is 7 and the version is 1.4.0, which also covers section 16.
+
+### Contracts (`src/world/contracts.js`)
+- `contract` is the number of seasons left, including the current one, 1-4. `1` is the last season, `0` is no senior contract. For seniors `contract > 0` exactly when `salary > 0`. The youth field `signed` is gone.
+- **The salary is locked** for the whole contract. It changes only in a renewal or a transfer (`moveTerms`: at least the salary of the current rating, and a contract to the end of next season at least).
+- It drops by 1 at every rollover. Measured over 5 seasons in 4 worlds: 16%-29% of the players are in their last season, about 23% on average.
+- An academy player aged 16-18 without a contract earns 0. At 19 in the seniors he signs automatically for 2 seasons. He cannot be taken for free, because only `contract: 1` is open to a pre-contract.
+- `עונה אחרונה` is an orange tag in the squad list, the market and the player card. The squad list also shows `חוזה 2/3/4`.
+
+### Negotiation
+- Four kinds (`kindOf`): `renew` (up to 2 seasons left), `first` (academy, from 16), `bosman` and `free`. The user offers a weekly salary and a length, up to 3 rounds. Then the talks close for 6 dates.
+- The player has a hidden minimum and an opening demand 6%-24% above it, different for each player. Every reasonable offer brings the demand halfway to the minimum. An offer under 75% of the minimum does not move it. Each season away from the length he wants costs 5%.
+- **Demand:** rating, promise (up to 23), age 31+ (-5%), appearances (+12% under 35% of the matches, -3% above 70%), morale (-4% to +12%), a rival offer (+10%) and a star in a small club (up to +20%). A renewal is never below 80% of the current salary.
+- **Refusal:** almost no matches with low morale, or a rating 13 or more above the club's level with morale under 80.
+- Playing time is measured by appearances out of the team's matches, because minutes are not saved for a season.
+- The wage cap is checked for this season and for next season, including pre-contracts (`nextWages`).
+
+### Pre-contracts (Bosman)
+- From weekend 9 (`BOSMAN_WEEK`). The deal waits in `market.pending` with `free: true`, is not carried out in the winter window, and moves at the next rollover. It needs a place in next season's squad and foreign quota.
+- Rivals approach my players in their last season: 35% a week, up to 3 open approaches, until weekend 16. There are 2 weekends to renew, otherwise the player signs there.
+- AI clubs renew just before weekend 9: key players 75%, others 50%, with early extensions a season before the end.
+- Notices: season start, before round 8, every approach, and a warning with names in the season summary.
+
+### Free agents (`src/world/freeAgents.js`)
+- `career.freeAgents`, up to 60, shared between nationalities. A new career and a migrated save start with 3 per league. Measured: 17-36 at the season end.
+- They sign at once, at any date, with no fee. The limits are 20 players, the wage cap and the foreign quota. In the pool the league filter works by nationality.
+- Every week without a club lowers the demand by 2% (down to 65%) and the sharpness by 3 (down to 35). After a season without a club they retire. AI clubs sign from the pool too.
+
+### Value, release and bonus
+- `marketValue`: 4 seasons +25%, 3 seasons +15%, 2 seasons unchanged, last season -30%, and -45% from weekend 9. `player.value` stays the base value.
+- **Release:** the full salary to the end of the season and half of the later seasons, from the club balance. It is blocked under 15 players, 2 goalkeepers or 13 field players, also in next season's squad.
+- **Signing bonus:** 6-10 weeks of salary for a player at the league's level or above who comes without a fee.
+
+### Graduates
+- An 18-year-old at the season end signs only through a negotiation, for at least next season. One who is not signed joins an AI club or the free agents if he is worthy (rating up to 8 below the league's level, or potential at it). Otherwise he retires.
+
+### Referees and drills
+- After a goal both referees walk to the halfway line, within the 5 second stoppage.
+- `defense` at 100 against 50 gives -7% rival shot quality, +20% blocks and +16% steals. Measured in goal difference per match (500-650 matches each, equal teams): -0.02 with no drills, +0.58 with `attack` 100, +0.79 with `defense` 100 (it was +0.36). Level 50 is unchanged.
+
+### Saves
+- `migrate.js` converts 2 and 3 to 4, and then each version to the next one, up to 7. The same path is used for `localStorage` and for an imported JSON file.
+- From 6 to 7: every senior gets a contract by age with his current salary, the academy players who had signed get 2 seasons, and rivals make no approaches in the first 2 weekends.
+- When `SAVE_VERSION` changes again, `migrate.js` must also convert version 7.

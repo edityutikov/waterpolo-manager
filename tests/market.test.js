@@ -6,7 +6,7 @@ import { createRng } from '../src/world/rng.js'
 import { SQUAD_MAX, squadOf } from '../src/world/squads.js'
 import { NEW_DRILLS, noUnits } from '../src/data/training.js'
 import { ageRate, trainPlayer, trainWeek } from '../src/world/training.js'
-import { MAX_ATTEMPTS, answerOffer, askingPrice, buyerBlock, isInterested, makeOffer, offerBlock, searchPlayers, sellBlock, toggleListed, weeklyOffers } from '../src/world/transfers.js'
+import { MAX_ATTEMPTS, answerOffer, askingPrice, buyerBlock, isInterested, makeOffer, marketValue, offerBlock, searchPlayers, sellBlock, toggleListed, weeklyOffers } from '../src/world/transfers.js'
 import { make, mine, playDay, rich, target, valid, withStaff } from './helpers.js'
 
 // הצעת רכש מוכנה על שחקן שלי, מקבוצה שיכולה לקלוט אותו
@@ -81,8 +81,8 @@ test('חיפוש: הסינונים מצטברים והשחקנים שלי לא �
   const c = rich()
   const list = searchPlayers(c, { leagueId: 'ita', position: 'GK', maxAge: 30, minOverall: 70, maxValue: 400000, sort: 'value' })
   assert.ok(list.length > 0)
-  assert.ok(list.every((p) => c.clubs[p.clubId].leagueId === 'ita' && p.position === 'GK' && p.age <= 30 && p.overall >= 70 && p.value <= 400000))
-  assert.ok(list.every((p, i) => i === 0 || p.value >= list[i - 1].value))
+  assert.ok(list.every((p) => c.clubs[p.clubId].leagueId === 'ita' && p.position === 'GK' && p.age <= 30 && p.overall >= 70 && marketValue(c, p) <= 400000))
+  assert.ok(list.every((p, i) => i === 0 || marketValue(c, p) >= marketValue(c, list[i - 1])))
   assert.ok(searchPlayers(c, {}).every((p) => p.clubId !== 'isr-1'))
 })
 

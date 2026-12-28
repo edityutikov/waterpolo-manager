@@ -1,8 +1,10 @@
 import { CALENDAR, SEASON_DAYS, restDays } from './calendar.js'
 import { playSharpness, restSharpness } from './condition.js'
+import { contractWeek } from './contracts.js'
 import { isKnockout, settleCups } from './cups.js'
 import { homeGate, pay, payroll, weeklySponsor } from './finance.js'
 import { MATCH_RISK, aggravate, contactInjuries, healDays, rollInjuries } from './injuries.js'
+import { freeWeek } from './freeAgents.js'
 import { notify } from './inbox.js'
 import { healthyLineup } from './lineup.js'
 import { quickSim } from './quickSim.js'
@@ -88,7 +90,7 @@ function settleWeek(career) {
   next = pay(next, career.clubId, 'staff', -staffBill(career))
   next = staffReminder(youthWeek(next))
   if ((CALENDAR[career.day].week + 1) % MARKET_REFRESH === 0) next = refreshStaffMarket(next)
-  return weeklyOffers(next)
+  return weeklyOffers(contractWeek(freeWeek(next)))
 }
 
 const WARN_EVERY = 3 // מחזורים

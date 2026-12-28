@@ -1,17 +1,27 @@
 import { useGame } from '../../state/useGame.js'
 import { windowStatus } from '../../world/calendar.js'
+import { isLastSeason } from '../../world/players.js'
 import { foreignCap, foreignCount, futureSquadOf, isForeign } from '../../world/squads.js'
 import { pendingDeal } from '../../world/transfers.js'
 import { formatDay } from '../format.js'
 
 export const Tag = ({ tone, children }) => <span className={`shrink-0 rounded px-1.5 text-xs leading-5 font-bold whitespace-nowrap ${tone}`}>{children}</span>
 
-// "מצטרף בחלון הבא" / "עוזב בחלון הבא" לשחקן שיש עליו העברה ממתינה
+// "מצטרף בחלון הבא" / "עוזב בחלון הבא" לשחקן שיש עליו העברה ממתינה. קדם-חוזה מתבצע בקיץ.
 export function MoveTag({ playerId }) {
   const { career } = useGame()
   const deal = pendingDeal(career, playerId)
   if (!deal) return null
-  return deal.to === career.clubId ? <Tag tone="bg-kelp text-deep">מצטרף בחלון הבא</Tag> : <Tag tone="bg-rope text-deep">עוזב בחלון הבא</Tag>
+  const when = deal.free ? 'בקיץ' : 'בחלון הבא'
+  return deal.to === career.clubId ? <Tag tone="bg-kelp text-deep">מצטרף {when}</Tag> : <Tag tone="bg-rope text-deep">עוזב {when}</Tag>
+}
+
+// יתרת החוזה. העונה האחרונה בולטת. quiet = מציגים רק אותה, small = אותיות קטנות לשורות צפופות.
+export function ContractTag({ player: p, quiet = false, small = false }) {
+  const size = small ? 'px-1! text-[0.6875rem]!' : ''
+  if (isLastSeason(p)) return <Tag tone={`bg-doubt text-deep ${size}`}>עונה אחרונה</Tag>
+  if (quiet) return null
+  return <Tag tone={`bg-deep text-mist ${size}`}>{p.contract ? `חוזה ${p.contract}` : 'בלי חוזה'}</Tag>
 }
 
 // זר ביחס למדינת הליגה של club. בלי club: של הקבוצה שלי.

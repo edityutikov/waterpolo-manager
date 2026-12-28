@@ -18,7 +18,9 @@ const along = (y) => Math.max(1, Math.min(POOL.L - 1, y))
 
 // לאן כל שופט רוצה להגיע. התפקידים מתחלפים עם כיוון ההתקפה.
 export function refereeTargets(engine) {
-  const { ball, possession, teams, counter } = engine
+  const { ball, possession, teams, counter, phase } = engine
+  // אחרי שער חוזרים שניהם לקו האמצע, ומשם נפתח המשחק מחדש
+  if (phase === 'goal') return [POOL.L / 2, POOL.L / 2]
   if (possession === null) return [along(ball.y), along(ball.y)]
   const { dir } = teams[possession]
   // המוביל רץ עם הראשון במתפרצת, ולא מחכה שהכדור יגיע אליו

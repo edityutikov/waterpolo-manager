@@ -90,7 +90,7 @@ export function hireStaff(career, personId) {
   return notify({ ...next, staffMarket: career.staffMarket.filter((x) => x !== person) }, 'staff', `${person.name} הצטרף לצוות: ${roleName(person.role)}, רמה ${person.level}.`)
 }
 
-const weekendsLeft = (career) => CALENDAR.filter((e, i) => e.type === 'league' && i >= career.day).length
+export const weekendsLeft = (career) => CALENDAR.filter((e, i) => e.type === 'league' && i >= career.day).length
 
 // פיצוי פיטורים: השכר עד סוף העונה, ולפחות 4 שבועות. חוזה שהסתיים משתחרר בחינם.
 export const severance = (career, person) =>

@@ -4,15 +4,18 @@ import { LEAGUES } from '../data/leagues.js'
 import { DEFAULT_SESSIONS, NEW_DRILLS, defaultUnits } from '../data/training.js'
 import { openingCupFixtures } from './cups.js'
 import { EURO_ENTRY, pay, payroll, seasonBudgets } from './finance.js'
+import { openingPool } from './freeAgents.js'
 import { autoLineup } from './lineup.js'
-import { generateRoster } from './players.js'
+import { generateRoster, withStartContract } from './players.js'
 import { createRng, hashSeed } from './rng.js'
 import { createSchedule } from './schedule.js'
 import { leagueClubIds, squadOf } from './squads.js'
 import { createAllStaff, refreshStaffMarket } from './staff.js'
+import { contractNotice } from './contracts.js'
+import { emptyMarket } from './transfers.js'
 import { createYouth } from './youth.js'
 
-export const SAVE_VERSION = 6
+export const SAVE_VERSION = 7
 export const FIRST_YEAR = 2026
 
 // פתיחת עונה: לוח ליגות, הגרלות גביעים, יומן כספים, תקציבים ומועמדים חדשים לצוות. נדרש career.seeds.
@@ -43,7 +46,7 @@ export function createCareer({ seed, managerName, clubId, customClub }) {
   }
   const players = {}
   for (const club of Object.values(clubs)) {
-    for (const p of generateRoster(club, createRng(hashSeed(seed, 'roster', club.id)))) players[p.id] = p
+    for (const p of generateRoster(club, createRng(hashSeed(seed, 'roster', club.id)))) players[p.id] = withStartContract(seed, p)
   }
   // בעונה הראשונה הדירוג לגביעים ולאירופה הוא לפי יוקרה
   const seeds = Object.fromEntries(
@@ -62,12 +65,13 @@ export function createCareer({ seed, managerName, clubId, customClub }) {
     lineup: autoLineup(squadOf({ players }, clubId)),
     tactics: DEFAULT_TACTICS,
     training: { sessions: DEFAULT_SESSIONS, units: defaultUnits(), powerplay: 50, mandown: 50, cohesion: 50, zonal: 50, ...NEW_DRILLS },
-    market: { listed: [], offers: [], talks: {}, pending: [] },
+    freeAgents: openingPool(seed, clubs),
+    market: emptyMarket(),
     inbox: [],
     unread: 0,
     history: [],
     staff: createAllStaff(seed, clubs),
     staffMarket: [],
   }
-  return openSeason(createYouth(career))
+  return contractNotice(openSeason(createYouth(career)))
 }

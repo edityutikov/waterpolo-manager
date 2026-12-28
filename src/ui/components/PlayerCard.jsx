@@ -2,15 +2,17 @@ import { HAND_LABELS, POSITION_LABELS, attrGroups, attrLabel } from '../../data/
 import { LEAGUE_BY_ID } from '../../data/leagues.js'
 import { bodyOf } from '../../data/physique.js'
 import { useGame } from '../../state/useGame.js'
-import { average, formatMoney } from '../format.js'
+import { FREE_COLORS, average, formatMoney } from '../format.js'
 import { INJURIES, returnText } from '../../world/injuries.js'
-import { isUnsigned } from '../../world/players.js'
+import { seasonLabel } from '../../world/calendar.js'
+import { isLastSeason, isUnsigned } from '../../world/players.js'
 import { DOUBT_DAYS, isDoubtful } from '../../world/squads.js'
 import { StaminaBar } from './bits.jsx'
 import Flag from './Flag.jsx'
 import { InjuryTag, Stars, Trend } from './playerTags.jsx'
 import PlayerAvatar from './PlayerAvatar.jsx'
-import { ForeignTag, MoveTag } from './transferBits.jsx'
+import { marketValue } from '../../world/transfers.js'
+import { ContractTag, ForeignTag, MoveTag } from './transferBits.jsx'
 
 const Fact = ({ label, children }) => (
   <div>
@@ -18,6 +20,9 @@ const Fact = ({ label, children }) => (
     <dd className="num text-sm font-semibold">{children}</dd>
   </div>
 )
+
+// "עד 2028/29": העונה האחרונה בחוזה
+const contractText = (career, p) => (isUnsigned(p) ? 'בלי חוזה' : <span className={isLastSeason(p) ? 'text-doubt' : ''}>עד {seasonLabel(career.year + p.contract - 1)}</span>)
 
 // כרטיס שחקן מלא. children (למשל מו"מ) מופיע מיד מתחת לכותרת, לפני הנתונים.
 // club = המועדון שביחס אליו נקבע מי זר (ברירת מחדל: שלי). youth = שחקן נוער: כוכבים במקום פוטנציאל מדויק, בלי שווי ושכר.
@@ -28,7 +33,7 @@ export default function PlayerCard({ player: p, club, youth = false, children })
   return (
     <article className="rounded-2xl bg-surface p-3">
       <header className="flex items-center gap-3">
-        <PlayerAvatar player={p} colors={career.clubs[p.clubId].colors} size={72} />
+        <PlayerAvatar player={p} colors={career.clubs[p.clubId]?.colors ?? FREE_COLORS} size={72} />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-lg leading-tight font-black">{p.name}</h2>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-mist">
@@ -39,6 +44,7 @@ export default function PlayerCard({ player: p, club, youth = false, children })
             {POSITION_LABELS[p.position]}
             <ForeignTag player={p} club={club} />
             <InjuryTag player={p} />
+            <ContractTag player={p} quiet />
             <MoveTag playerId={p.id} />
           </p>
         </div>
@@ -89,7 +95,8 @@ export default function PlayerCard({ player: p, club, youth = false, children })
             <Fact label="יכולת אחרונה">{form ? form.toFixed(1) : 'אין'}</Fact>
             <Fact label="רעננות">{Math.round(p.stamina)}%</Fact>
             <Fact label="כושר משחק">{Math.round(p.sharpness)}%</Fact>
-            <Fact label="שכר שבועי">{p.signed ? formatMoney(p.salary) : 'בלי חוזה'}</Fact>
+            <Fact label="שכר שבועי">{isUnsigned(p) ? 'בלי חוזה' : formatMoney(p.salary)}</Fact>
+            {!isUnsigned(p) && <Fact label="חוזה">{contractText(career, p)}</Fact>}
           </>
         ) : (
           <>
@@ -104,8 +111,15 @@ export default function PlayerCard({ player: p, club, youth = false, children })
             <Fact label="מורל">{p.morale}</Fact>
             <Fact label="יכולת אחרונה">{form ? form.toFixed(1) : 'אין'}</Fact>
             <Fact label="פוטנציאל">{p.potential}</Fact>
-            <Fact label="שווי">{formatMoney(p.value)}</Fact>
-            <Fact label="שכר שבועי">{isUnsigned(p) ? 'בלי חוזה' : formatMoney(p.salary)}</Fact>
+            {p.clubId ? (
+              <>
+                <Fact label="שווי">{formatMoney(marketValue(career, p))}</Fact>
+                <Fact label="שכר שבועי">{isUnsigned(p) ? 'בלי שכר' : formatMoney(p.salary)}</Fact>
+                <Fact label="חוזה">{contractText(career, p)}</Fact>
+              </>
+            ) : (
+              <Fact label="בלי קבוצה">{p.idle === 0 ? 'מהשבוע' : p.idle === 1 ? 'שבוע' : `${p.idle} שבועות`}</Fact>
+            )}
           </>
         )}
         <Fact label="הופעות">{p.season.apps}</Fact>

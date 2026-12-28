@@ -1,30 +1,55 @@
 import { Minus, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useGame } from '../../state/useGame.js'
-import { isWindowOpen } from '../../world/calendar.js'
+import { BOSMAN_DAY, isWindowOpen } from '../../world/calendar.js'
 import { committedWages, spendable } from '../../world/finance.js'
-import { MAX_ATTEMPTS, askingEstimate, offerBlock, pendingDeal } from '../../world/transfers.js'
+import { isLastSeason } from '../../world/players.js'
+import { MAX_ATTEMPTS, askingEstimate, marketValue, moveTerms, offerBlock, pendingDeal } from '../../world/transfers.js'
 import { formatMoney } from '../format.js'
-import { Button } from './bits.jsx'
+import { Button, Segmented } from './bits.jsx'
+import ContractCard from './ContractCard.jsx'
 import PlayerCard from './PlayerCard.jsx'
 
 const stepOf = (value) => (value >= 200000 ? 10000 : value >= 50000 ? 5000 : 1000)
 
-// פרטי שחקן של קבוצה אחרת ומשא ומתן עליו
+// שחקן חופשי, או שחקן של קבוצה אחרת: הכרטיס שלו ומשא ומתן עליו
 export default function OfferCard({ playerId }) {
+  const { career } = useGame()
+  const free = career.freeAgents[playerId]
+  if (free) {
+    return (
+      <PlayerCard player={free}>
+        <ContractCard player={free} />
+      </PlayerCard>
+    )
+  }
+  return career.players[playerId] ? <Purchase playerId={playerId} /> : null
+}
+
+// בעונה האחרונה יש שתי דרכים: רכישה מהקבוצה שלו עכשיו, או קדם-חוזה בחינם לעונה הבאה
+const WAYS = [
+  { id: 'buy', name: 'רכישה עכשיו' },
+  { id: 'free', name: 'חינם בקיץ' },
+]
+
+function Purchase({ playerId }) {
   const { career, dispatch } = useGame()
   const player = career.players[playerId]
+  const value = marketValue(career, player)
+  const [way, setWay] = useState(isLastSeason(player) && career.day >= BOSMAN_DAY ? 'free' : 'buy')
   const club = career.clubs[player.clubId]
   const budget = spendable(career)
   const wageRoom = career.finance.wageCap - committedWages(career)
   const open = isWindowOpen(career.day)
   const talk = career.market.talks[playerId]
   const active = talk && !talk.closedUntil ? talk : null
-  const [amount, setAmount] = useState(active?.counter ?? player.value)
+  const [amount, setAmount] = useState(active?.counter ?? value)
   const signed = player.clubId === career.clubId
-  const agreed = pendingDeal(career, playerId)?.to === career.clubId
+  const deal = pendingDeal(career, playerId)
+  const agreed = deal?.to === career.clubId
+  const terms = moveTerms(player)
   const blocked = offerBlock(career, player)
-  const step = stepOf(player.value)
+  const step = stepOf(value)
   const estimate = askingEstimate(career, player)
   const change = (delta) => setAmount(Math.max(step, amount + delta))
   const offer = (value) => dispatch({ type: 'MAKE_OFFER', playerId, amount: value })
@@ -40,16 +65,29 @@ export default function OfferCard({ playerId }) {
         ) : agreed ? (
           <>
             <p className="text-lg font-bold text-kelp">העסקה סוכמה!</p>
-            <p className="mt-1 text-mist">{player.name} יצטרף בחלון ההעברות הבא. דמי ההעברה כבר ירדו מהתקציב.</p>
+            <p className="mt-1 text-mist">
+              {player.name} {deal.free ? 'יצטרף בפתיחת העונה הבאה, בלי דמי העברה.' : 'יצטרף בחלון ההעברות הבא. דמי ההעברה כבר ירדו מהתקציב.'}
+            </p>
+          </>
+        ) : isLastSeason(player) && way === 'free' ? (
+          <>
+            <Segmented compact label="דרך ההחתמה" value={way} onChange={setWay} options={WAYS} />
+            <ContractCard player={player} />
           </>
         ) : (
           <>
+            {isLastSeason(player) && (
+              <div className="mb-2">
+                <Segmented compact label="דרך ההחתמה" value={way} onChange={setWay} options={WAYS} />
+              </div>
+            )}
             <p className="mb-2 flex flex-wrap justify-between gap-x-2 text-sm text-mist">
               <span>{club.name}</span>
               <span className="num">זמין להעברות: {formatMoney(budget)}</span>
               <span className="num w-full">
-                שכר שבועי {formatMoney(player.salary)}, פנוי בתקרה {formatMoney(Math.max(0, wageRoom))}
+                שכר שבועי {formatMoney(terms.salary)}, פנוי בתקרה {formatMoney(Math.max(0, wageRoom))}
               </span>
+              {player.contract < terms.contract && <span className="w-full">בהעברה הוא חותם עד סוף העונה הבאה.</span>}
             </p>
             {blocked ? (
               <p className="rounded-xl bg-raised px-3 py-2">{blocked}.</p>

@@ -39,6 +39,10 @@ const windowAt = (day) =>
 
 export const isWindowOpen = (day) => Boolean(windowAt(day))
 
+// חוק בוסמן: מסוף-שבוע 9 אפשר לחתום קדם-חוזה עם שחקן בעונתו האחרונה
+export const BOSMAN_WEEK = 8
+export const BOSMAN_DAY = dayOfWeek(BOSMAN_WEEK)
+
 // פתוח: כמה סופי שבוע נשארו, כולל הנוכחי. סגור: באיזה מועד ייפתח (null = בעונה הבאה).
 export function windowStatus(day) {
   const current = windowAt(day)

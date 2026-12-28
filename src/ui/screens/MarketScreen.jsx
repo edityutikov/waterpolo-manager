@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useGame } from '../../state/useGame.js'
-import { isWindowOpen } from '../../world/calendar.js'
+import { BOSMAN_DAY, BOSMAN_WEEK, isWindowOpen } from '../../world/calendar.js'
+import { askingTerms } from '../../world/contracts.js'
 import { committedWages, spendable } from '../../world/finance.js'
 import { MIN_FIELD, MIN_KEEPERS, SQUAD_MAX, futureSquadOf, squadOf } from '../../world/squads.js'
-import { buyerBlock, pendingDeal, searchPlayers, sellBlock } from '../../world/transfers.js'
+import { buyerBlock, marketValue, pendingDeal, searchPlayers, sellBlock } from '../../world/transfers.js'
 import { Button, Card, Column, Columns, Empty, Page, Segmented } from '../components/bits.jsx'
 import ClubBadge from '../components/ClubBadge.jsx'
 import OfferCard from '../components/OfferCard.jsx'
@@ -15,7 +16,7 @@ import { ForeignCount, WindowStatus } from '../components/transferBits.jsx'
 import { formatMoney } from '../format.js'
 
 const PAGE = 30
-const NO_FILTERS = { leagueId: '', position: '', maxAge: '', minOverall: '', maxValue: '', sort: 'overall', onlyInterested: true }
+const NO_FILTERS = { pool: '', leagueId: '', position: '', maxAge: '', minOverall: '', maxValue: '', sort: 'overall', onlyInterested: true }
 const Price = ({ children }) => <span className="num block text-xs text-mist">{children}</span>
 
 // playerId (אופציונלי): שחקן שהגענו להגיש עליו הצעה, והכרטיס שלו פתוח מההתחלה
@@ -73,10 +74,45 @@ function Buy({ career, playerId }) {
   const [shown, setShown] = useState(PAGE)
   const [openId, setOpenId] = useState(playerId)
   const list = useMemo(() => searchPlayers(career, filters), [career, filters])
+  const { pool } = filters
+  // בשוק החופשיים אין מחיר, ולכן מוצג השכר שהשחקן מבקש
+  const price = (p) => {
+    if (!p.clubId) {
+      const { years, salaryFor } = askingTerms(career, p)
+      return `${formatMoney(salaryFor(years))} לשבוע`
+    }
+    return pool === 'bosman' && career.day >= BOSMAN_DAY ? 'חינם בקיץ' : formatMoney(marketValue(career, p))
+  }
 
   return (
     <>
       <Column>
+        <div className="mb-1.5">
+          <Segmented
+            compact
+            label="מאגר"
+            value={pool}
+            onChange={(id) => {
+              setFilters({ ...filters, pool: id })
+              setShown(PAGE)
+              setOpenId(null)
+            }}
+            options={[
+              { id: '', name: 'כל הקבוצות' },
+              { id: 'bosman', name: 'מסיימי חוזה' },
+              { id: 'free', name: `חופשיים (${Object.keys(career.freeAgents).length})` },
+            ]}
+          />
+        </div>
+        {pool && (
+          <p className="mb-1.5 text-xs text-mist">
+            {pool === 'free'
+              ? 'שחקנים בלי קבוצה. מצטרפים מיד, גם כשהחלון סגור. ככל שהם מחכים הדרישה יורדת, וגם כושר המשחק. ״ליגה״ כאן היא לפי הלאום.'
+              : career.day >= BOSMAN_DAY
+                ? 'שחקנים בעונתם האחרונה: אפשר לסכם איתם עכשיו קדם-חוזה, והם יצטרפו בחינם בקיץ.'
+                : `שחקנים בעונתם האחרונה. עכשיו הם נמכרים בהנחה, ומסוף-שבוע ${BOSMAN_WEEK + 1} אפשר להחתים אותם בחינם לעונה הבאה.`}
+          </p>
+        )}
         <PlayerFilters
           value={filters}
           onChange={(next) => {
@@ -93,10 +129,10 @@ function Buy({ career, playerId }) {
                   key={p.id}
                   player={p}
                   club={career.clubs[p.clubId]}
-                  detail={career.clubs[p.clubId].short}
+                  detail={career.clubs[p.clubId]?.short}
                   selected={openId === p.id}
                   onClick={() => setOpenId(p.id)}
-                  side={<Price>{formatMoney(p.value)}</Price>}
+                  side={<Price>{price(p)}</Price>}
                 />
               ))}
             </ul>
@@ -119,7 +155,7 @@ function Pending({ career }) {
   return (
     <>
       <Column>
-        <p className="mb-2 text-xs text-mist">עסקאות שסוכמו כשהחלון היה סגור. הן מתבצעות אוטומטית כשהחלון הבא נפתח, ואי אפשר לבטל אותן.</p>
+        <p className="mb-2 text-xs text-mist">עסקאות שסוכמו כשהחלון היה סגור מתבצעות כשהחלון הבא נפתח, וקדם-חוזים בפתיחת העונה הבאה. אי אפשר לבטל אותם.</p>
         {career.market.pending.length > 0 ? <PendingList onSelect={setOpenId} selectedId={openId} /> : <Empty>אין העברות ממתינות</Empty>}
       </Column>
       <Column key={openId}>{open ? <PlayerCard player={career.players[openId]} /> : <Empty>בחר עסקה כדי לראות את הכרטיס של השחקן</Empty>}</Column>
@@ -130,7 +166,7 @@ function Pending({ career }) {
 function Sell({ career, dispatch }) {
   const [details, setDetails] = useState(null)
   const { offers, listed } = career.market
-  const squad = squadOf(career, career.clubId).sort((a, b) => b.value - a.value)
+  const squad = squadOf(career, career.clubId).sort((a, b) => marketValue(career, b) - marketValue(career, a))
 
   return (
     <>
@@ -148,7 +184,7 @@ function Sell({ career, dispatch }) {
                 <PlayerRow
                   key={p.id}
                   player={p}
-                  detail={formatMoney(p.value)}
+                  detail={formatMoney(marketValue(career, p))}
                   selected={details?.id === p.id}
                   onClick={() => setDetails(p)}
                   action={
@@ -186,7 +222,7 @@ function Sell({ career, dispatch }) {
                     </span>
                   </p>
                   <p className="num mt-2">
-                    <b className="text-xl text-buoy">{formatMoney(o.amount)}</b> <span className="text-sm text-mist">השווי: {formatMoney(p.value)}</span>
+                    <b className="text-xl text-buoy">{formatMoney(o.amount)}</b> <span className="text-sm text-mist">השווי: {formatMoney(marketValue(career, p))}</span>
                   </p>
                   {blocked && <p className="mt-2 text-sm text-rope">{blocked}.</p>}
                   <div className="mt-2 flex gap-2">
