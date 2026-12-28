@@ -145,6 +145,16 @@ export function matchup(attack, defense) {
   return sum
 }
 
+// תרגול "התקפה", "הגנה" ו"משחק סנטר" ב-6 על 6: כמה כל אחד משנה ברמה 100 לעומת 50.
+// הסנטר נמדד מול תרגול הסנטר של היריבה, ולכן הוא עוזר גם לעצור את הסנטר שלה.
+export const NO_DRILLS = { attack: 50, defense: 50, center: 50 }
+export const DRILL = {
+  attack: { pass: 0.2, shot: 0.055 }, // פחות מסירות כושלות, מצבי זריקה טובים יותר
+  defense: { shot: 0.055, block: 0.2, steal: 0.125 }, // זריקות גרועות יותר ליריבה, חסימות, חטיפות
+  center: { pass: 0.15, shot: 0.06, foul: 0.1 }, // מסירות עומק, סיומות מ-2 מ' וסחיטת הרחקות
+}
+export const drillEdge = (level, effect) => 1 + ((level - 50) / 50) * effect
+
 // תרגול "אזורית" 0-100: איכות הזריקה מול ההגנה האזורית שלך, ושלך מול אזורית. 100 = 10%.
 export const zonalEdge = (level) => (level - 50) / 500
 

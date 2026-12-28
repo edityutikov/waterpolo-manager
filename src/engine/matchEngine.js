@@ -9,7 +9,7 @@ import { HAND } from '../data/hands.js'
 import { bodyOf } from '../data/physique.js'
 import { decide, goalChance, isFouledOut, shotOutcome } from './decisions.js'
 import { hyp, isActive, manAdvantage, moveAgents, nearestOpponent, startLinePosition, toWorld, updateTargets } from './movement.js'
-import { ATTACK, CONTACT, DEAD_TIME, DEFENSE, DIST, DROP, DT, POOL, RULES, SHOOTING, TURNOVERS, blend, matchup, shootoutDecided } from './rules.js'
+import { ATTACK, CONTACT, DEAD_TIME, DEFENSE, DIST, DROP, DT, NO_DRILLS, POOL, RULES, SHOOTING, TURNOVERS, blend, matchup, shootoutDecided } from './rules.js'
 import { lobEdge, penaltySave, penaltyShot, quickRelease } from './skills.js'
 import { BENCH_RECOVERY, maxSpeed, recover } from './stamina.js'
 import { counterTargets, decideCounter, openCounter } from './transition.js'
@@ -22,7 +22,10 @@ function matchAttrs({ attrs, injury }, composure) {
 }
 const isOut = (p) => isFouledOut(p) || p.hurt
 
-const newStats = () => ({ goals: 0, shots: 0, assists: 0, saves: 0, steals: 0, seconds: 0 })
+// seconds: זמן במים בשניות שעון משחק, בלי עצירות, ספסל והרחקה.
+// drawn: הרחקות ופנדלים שסחט. turnovers: כדורים שעברו ליריב בגללו, בלי זריקות.
+// saves ו-conceded: רק מזריקות למסגרת, ורק לשוער שעמד בשער. פנדלים של הכרעה לא נספרים.
+const newStats = () => ({ goals: 0, shots: 0, assists: 0, drawn: 0, steals: 0, blocks: 0, turnovers: 0, saves: 0, conceded: 0, seconds: 0 })
 
 /**
  * מנוע המשחק. לא מכיר React, DOM או Canvas.
@@ -72,11 +75,12 @@ export class MatchEngine {
       mandown: t.mandown ?? 50,
       cohesion: t.cohesion ?? 50,
       zonal: t.zonal ?? 50,
+      drills: { ...NO_DRILLS, ...t.drills }, // התקפה, הגנה ומשחק סנטר
       drain: t.drain ?? 1,
       hurtable: t.hurtable ?? new Set(), // ריק: בלי פציעות מגע (כיול ובדיקות)
       isAI: idx !== userTeam,
       lockTactics: t.lockTactics ?? false, // לכיול: המאמן האוטומטי לא משנה טקטיקה
-      stats: { shots: 0, powerPlays: 0, powerGoals: 0, steals: 0, counters: 0, counterGoals: 0 },
+      stats: { shots: 0, powerPlays: 0, powerGoals: 0, steals: 0, counters: 0, counterGoals: 0, penalties: 0, penaltyGoals: 0 },
       roster: t.players.map((p) => ({
         id: p.id,
         name: p.name,
@@ -139,7 +143,9 @@ export class MatchEngine {
   }
 
   tickLive() {
-    this.clock = Math.max(0, this.clock - DT)
+    const tick = Math.min(DT, this.clock)
+    this.clock -= tick
+    for (const a of this.agents) if (isActive(a)) a.p.stats.seconds += tick
     const inShot = this.ball.mode === 'shot'
     if (this.clock <= 0 && !inShot) return this.endQuarter()
 
@@ -218,7 +224,7 @@ export class MatchEngine {
     this.shotClock = RULES.SHOT_CLOCK
     this.possession = null
     this.phase = 'swimoff'
-    Object.assign(this.ball, { x: 10, y: POOL.L / 2, px: 10, py: POOL.L / 2, z: 0, mode: 'dead', holder: null })
+    Object.assign(this.ball, { x: 10, y: POOL.L / 2, px: 10, py: POOL.L / 2, z: 0, mode: 'dead', holder: null, lostBy: null })
     this.sprinters = this.teams.map((team) =>
       this.agents
         .filter((a) => a.team === team.idx && a.slot !== 'GK' && isActive(a))
@@ -364,6 +370,8 @@ export class MatchEngine {
     b.flight = null
     b.reboundTeam = null
     b.cause = null
+    if (b.lostBy && b.lostBy.team !== agent.team) b.lostBy.p.stats.turnovers++
+    b.lostBy = null
     b.mustPass = false
     b.decisionT = (0.45 + this.rng.next() * 0.45) * (quickRelease(agent) ? HAND.release : 1)
     if (agent.team !== this.possession) {
@@ -388,14 +396,16 @@ export class MatchEngine {
   // חטיפה מידי המחזיק
   stealFrom(def, holder) {
     def.p.stats.steals++
+    holder.p.stats.turnovers++
     this.say('steal', { player: def.p, other: holder.p, team: def.team })
     this.addFx('splash', def.x, def.y, 0.5)
     this.gain(def, { cause: 'steal' })
   }
 
-  setLoose(x, y, vx, vy, reboundTeam = null, cause = null) {
+  // lostBy: המוסר של מסירה שלא הגיעה. אם היריב יגיע אליה ראשון, זה איבוד שלו.
+  setLoose(x, y, vx, vy, reboundTeam = null, cause = null, lostBy = null) {
     this.counter = null
-    Object.assign(this.ball, { cause, mode: 'loose', holder: null, flight: null, x, y, vx, vy, z: 0, reboundTeam })
+    Object.assign(this.ball, { lostBy, cause, mode: 'loose', holder: null, flight: null, x, y, vx, vy, z: 0, reboundTeam })
   }
 
   fly(mode, from, flight) {
@@ -427,12 +437,13 @@ export class MatchEngine {
   landPass(f) {
     if (f.interceptor && isActive(f.interceptor)) {
       f.interceptor.p.stats.steals++
+      f.by.p.stats.turnovers++
       this.say('intercept', { player: f.interceptor.p, other: f.by.p, team: f.interceptor.team })
       this.gain(f.interceptor, { cause: 'steal' })
     } else if (f.target === f.receiver && isActive(f.receiver)) {
       this.gain(f.receiver)
       this.lastPasser = f.by
-    } else this.setLoose(this.ball.x, this.ball.y, 0, 0)
+    } else this.setLoose(this.ball.x, this.ball.y, 0, 0, null, null, f.by)
   }
 
   startShot(shooter, q, { isPenalty = false, direct = false, counter = null } = {}) {
@@ -462,7 +473,7 @@ export class MatchEngine {
     this.fly('shot', shooter, {
       to, outcome, keeper, blocker, isPenalty, lob, direct, counter,
       far: Math.abs(shooter.y - goalY) > DIST.six,
-      powerPlay: manAdvantage(this, shooter.team) > 0,
+      powerPlay: !isPenalty && manAdvantage(this, shooter.team) > 0,
       assist: isPenalty ? null : this.lastPasser,
       duration: lob ? 0.7 + dist / 7 : 0.25 + dist / 13,
       height: lob ? 2.4 : 0.5,
@@ -491,6 +502,7 @@ export class MatchEngine {
       this.say('post', { player: by.p, team: by.team })
       this.setLoose(b.x, clamp(b.y + back * 0.9, 0.5, POOL.L - 0.5), ...scatter(), by.team)
     } else {
+      blocker.p.stats.blocks++
       this.say('block', { player: blocker.p, other: by.p, team: def })
       this.setLoose(b.x, b.y, this.rng.range(-5, 5), this.rng.range(-5, 5), by.team, 'block')
       this.tryHurt(blocker, 'hurtBlock', CONTACT.block)
@@ -513,6 +525,8 @@ export class MatchEngine {
     team.score++
     team.quarters[this.quarter - 1]++
     f.by.p.stats.goals++
+    f.keeper.p.stats.conceded++
+    if (f.isPenalty) team.stats.penaltyGoals++
     const assist = f.assist && f.assist !== f.by ? f.assist : null
     if (assist) assist.p.stats.assists++
     if (f.powerPlay) team.stats.powerGoals++
@@ -544,6 +558,8 @@ export class MatchEngine {
   shotClockViolation() {
     const team = this.possession
     this.say('shotClock', { team })
+    const late = this.ball.holder ?? this.ball.flight?.by
+    if (late) late.p.stats.turnovers++
     this.addFx('whistle', this.ball.x, this.ball.y)
     const from = this.ball
     const taker = this.agents
@@ -563,6 +579,7 @@ export class MatchEngine {
 
   callExclusion(def, victim) {
     def.p.fouls++
+    victim.p.stats.drawn++
     const team = this.teams[def.team]
     this.teams[victim.team].stats.powerPlays++
     def.state = 'excluded'
@@ -597,6 +614,8 @@ export class MatchEngine {
   callPenalty(def, victim) {
     this.counter = null
     def.p.fouls++
+    victim.p.stats.drawn++
+    this.teams[victim.team].stats.penalties++
     this.say('penalty', { player: def.p, team: def.team })
     this.addFx('whistle', def.x, def.y)
     if (isFouledOut(def.p)) {
@@ -819,7 +838,8 @@ export class MatchEngine {
         timeoutPending: t.timeoutPending,
         tactics: { ...t.tactics },
         setPlay: t.setPlay?.type ?? null,
-        stats: { ...t.stats },
+        stats: totals(t),
+        roster: t.roster.map(view),
         pendingSubs: [...t.pendingSubs],
         exclusions: this.agents
           .filter((a) => a.team === t.idx && a.state === 'excluded')
@@ -836,8 +856,7 @@ export class MatchEngine {
     const players = {}
     for (const team of this.teams) {
       for (const p of team.roster) {
-        const { goals, shots, assists, saves, steals, seconds } = p.stats
-        players[p.id] = { goals, shots, assists, saves, steals, exclusions: p.fouls, played: seconds > 5, seconds: Math.round(seconds), stamina: Math.round(p.stamina) }
+        players[p.id] = { ...statLine(p), seconds: Math.floor(p.stats.seconds), stamina: Math.round(p.stamina) }
       }
     }
     const [h, a] = this.teams
@@ -847,10 +866,19 @@ export class MatchEngine {
       quarters: h.quarters.map((g, i) => [g, a.quarters[i]]),
       shootout: this.shootout ? [...this.shootout.goals] : null,
       players,
-      teamStats: [h.stats, a.stats],
+      teamStats: [totals(h), totals(a)],
       hurt: [...this.hurt],
     }
   }
+}
+
+// שורת הסטטיסטיקה של שחקן, חיה ובסיום. ממנה נגזר גם ציון המשחק.
+const statLine = (p) => ({ ...p.stats, exclusions: p.fouls, played: p.stats.seconds > 5 })
+
+// הסטטיסטיקה הקבוצתית: מה שנספר לקבוצה, והסכומים של השחקנים
+function totals(team) {
+  const sum = (key) => team.roster.reduce((s, p) => s + p.stats[key], 0)
+  return { ...team.stats, goals: team.score, blocks: sum('blocks'), turnovers: sum('turnovers'), saves: sum('saves'), conceded: sum('conceded'), fouls: team.roster.reduce((s, p) => s + p.fouls, 0) }
 }
 
 const view = (p) => ({
@@ -862,7 +890,7 @@ const view = (p) => ({
   stamina: p.stamina,
   sharpness: p.sharpness,
   fouls: p.fouls,
-  goals: p.stats.goals,
+  stat: statLine(p),
   out: isOut(p),
   hurt: p.hurt,
   doubt: p.doubt,

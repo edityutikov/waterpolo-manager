@@ -7,6 +7,7 @@ import CoachPanel, { SetPlayPicker } from '../match/CoachPanel.jsx'
 import MatchSummary from '../match/MatchSummary.jsx'
 import PowerPlayBanner from '../match/PowerPlayBanner.jsx'
 import Scoreboard from '../match/Scoreboard.jsx'
+import StatsPanel from '../match/StatsPanel.jsx'
 import Ticker from '../match/Ticker.jsx'
 import { useMatchLoop } from '../match/useMatchLoop.js'
 
@@ -39,7 +40,8 @@ function LiveMatch({ engine, faces, hold, onFinish, onExit }) {
   const [paused, setPaused] = useState(false)
   const [tab, setTab] = useState('tactics')
   const [leaving, setLeaving] = useState(false)
-  const [snap, refresh] = useMatchLoop(engine, canvas, speed, paused || leaving || hold)
+  const [stats, setStats] = useState(false) // חלונית הסטטיסטיקה פתוחה, והמשחק מחכה
+  const [snap, refresh] = useMatchLoop(engine, canvas, speed, paused || leaving || hold || stats)
   const { userTeam } = engine
 
   useEffect(() => {
@@ -56,11 +58,11 @@ function LiveMatch({ engine, faces, hold, onFinish, onExit }) {
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]">
-        <Scoreboard snap={snap} userTeam={userTeam} />
+        <Scoreboard snap={snap} userTeam={userTeam} statsOpen={stats} onStats={() => setStats(!stats)} />
         <div className="relative min-h-0 flex-1">
           <canvas ref={canvas} role="img" aria-label="בריכת המשחק בזווית שידור" className="absolute inset-0 size-full" />
           <PowerPlayBanner teams={snap.teams} userTeam={userTeam} />
-          {paused && !snap.awaiting && (
+          {paused && !snap.awaiting && !stats && (
             <p className="pointer-events-none absolute inset-0 grid place-items-center">
               <span className="rounded-xl bg-deep/80 px-5 py-2 text-xl font-bold">המשחק מושהה</span>
             </p>
@@ -71,6 +73,13 @@ function LiveMatch({ engine, faces, hold, onFinish, onExit }) {
                 <Break snap={snap} onResume={resume} onTab={setTab} />
               </section>
             </div>
+          )}
+          {stats && (
+            <section aria-label="סטטיסטיקה חיה" className="absolute inset-0 bg-deep/80 p-1.5">
+              <div className="flex h-full flex-col rounded-2xl border border-line bg-surface p-2">
+                <StatsPanel teams={snap.teams} userTeam={userTeam} onClose={() => setStats(false)} />
+              </div>
+            </section>
           )}
         </div>
         <Ticker events={snap.events} />

@@ -33,6 +33,7 @@ export default function CoachPanel({ snap, engine, userTeam, faces, refresh, tab
         ) : (
           <SubsPanel
             team={team}
+            margin={team.score - snap.teams[1 - userTeam].score}
             side={userTeam === 0 ? 'home' : 'away'}
             faces={faces}
             stopped={stopped}

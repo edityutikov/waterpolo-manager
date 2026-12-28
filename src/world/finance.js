@@ -1,12 +1,16 @@
 import { typicalStaffCost } from '../data/staff.js'
 import { LEAGUE_WEEKS } from './calendar.js'
 import { levelOf } from './players.js'
-import { SQUAD_SIZE, futureSquadOf } from './squads.js'
+import { SQUAD_SIZE, futureSquadOf, squadOf } from './squads.js'
 
 const round100 = (v) => Math.round(v / 100) * 100
 const floor10 = (v) => Math.floor(v / 10) * 10
 
 export const wageBill = (squad) => squad.reduce((s, p) => s + p.salary, 0)
+// בנוער מקבל שכר רק מי שכבר יש לו חוזה בוגרים (signed), והוא ממשיך לתפוס מקום בתקרה
+export const youthWages = ({ youth }) => (youth ? wageBill([...youth.u18, ...youth.u16].filter((p) => p.signed)) : 0)
+// מה שיורד מהקופה בכל שבוע
+export const payroll = (career) => wageBill(squadOf(career, career.clubId)) + youthWages(career)
 // סך השכר השבועי הצפוי למועדון ביוקרה נתונה. ממנו נגזרות ההכנסות והמענקים.
 const typicalWages = (prestige) => SQUAD_SIZE * 450 * Math.pow(levelOf(prestige) / 50, 4)
 
@@ -80,7 +84,7 @@ export function seasonBudgets(treasury, bill) {
 export const spendable = (career) => Math.max(0, Math.min(career.finance.transferBudget, career.clubs[career.clubId].budget))
 
 // שכר שבועי שכבר התחייבנו אליו, כולל העברות ממתינות
-export const committedWages = (career) => wageBill(futureSquadOf(career, career.clubId))
+export const committedWages = (career) => wageBill(futureSquadOf(career, career.clubId)) + youthWages(career)
 
 // הגבולות של סליידר ההמרה. אפשר להחזיר להעברות רק עד גובה הקופה ולא מתחת לשכר שהתחייבנו אליו,
 // ולהגדיל את התקרה רק כל עוד הקופה מכסה עונה שלמה של המרווח. הגבולות לא משתנים תוך כדי גרירה.

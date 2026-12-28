@@ -70,11 +70,12 @@ export function trainPlayer(p, shares, rng, progress = 1, boost = () => 1) {
   return withAttrs(p, attrs)
 }
 
-// מד תרגול: יחידה אחת בשבוע שומרת על 50, שתיים מתייצבות ב-75 וארבע סביב 88
-const drill = (level, units, progress) => clamp(level + Math.min(6, (1.5 * units * (100 - level)) / 50) * progress - 1.5, 50, 100)
+// מד תרגול: יחידה אחת בשבוע מתייצבת ב-60, שתיים ב-80, שלוש ב-87 וארבע ב-90. בלי אימון יורדים 1.2 בשבוע, עד 50.
+const DRILL_FADE = 1.2
+const drill = (level, units, progress) => clamp(level + Math.min(6, (1.5 * units * (100 - level)) / 50) * progress - DRILL_FADE, 50, 100)
 
 // נושא שמעלה גם מד תרגול קבוצתי
-export const DRILLS = { powerplay: 'powerplay', mandown: 'mandown', cohesion: 'tactics', zonal: 'zonal' }
+export const DRILLS = { powerplay: 'powerplay', mandown: 'mandown', zonal: 'zonal', cohesion: 'tactics', attack: 'attack', defense: 'defense', center: 'center' }
 
 const sharesOf = (units, total) => Object.fromEntries(FOCUS_IDS.filter((id) => units[id] > 0).map((id) => [id, units[id] / total]))
 

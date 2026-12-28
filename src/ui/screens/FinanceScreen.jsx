@@ -1,7 +1,6 @@
 import { LEDGER_LABELS } from '../../data/labels.js'
 import { useGame } from '../../state/useGame.js'
-import { WAGE_RATE, committedWages, spendable, totalsByType, wageBill, wageCapRange, weeklySponsor } from '../../world/finance.js'
-import { squadOf } from '../../world/squads.js'
+import { WAGE_RATE, committedWages, payroll, spendable, totalsByType, wageCapRange, weeklySponsor } from '../../world/finance.js'
 import { staffBill } from '../../world/staff.js'
 import { Card, Column, Columns, Meter, Page, SectionTitle } from '../components/bits.jsx'
 import { formatDay, formatMoney } from '../format.js'
@@ -16,7 +15,7 @@ export default function FinanceScreen() {
   const club = career.clubs[career.clubId]
   const totals = totalsByType(ledger)
   const sponsor = weeklySponsor(club)
-  const wages = wageBill(squadOf(career, club.id))
+  const wages = payroll(career)
   const committed = committedWages(career)
   const staff = staffBill(career)
   const available = spendable(career)

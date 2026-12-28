@@ -1,9 +1,9 @@
 import { CLUBS } from '../data/clubs.js'
 import { DEFAULT_TACTICS } from '../data/tactics.js'
 import { LEAGUES } from '../data/leagues.js'
-import { DEFAULT_SESSIONS, defaultUnits } from '../data/training.js'
+import { DEFAULT_SESSIONS, NEW_DRILLS, defaultUnits } from '../data/training.js'
 import { openingCupFixtures } from './cups.js'
-import { EURO_ENTRY, pay, seasonBudgets, wageBill } from './finance.js'
+import { EURO_ENTRY, pay, payroll, seasonBudgets } from './finance.js'
 import { autoLineup } from './lineup.js'
 import { generateRoster } from './players.js'
 import { createRng, hashSeed } from './rng.js'
@@ -27,7 +27,7 @@ export function openSeason(career) {
   next.fixtures = [...next.fixtures, ...openingCupFixtures(next)]
   const entrants = new Set(next.fixtures.filter((f) => f.comp === 'euro').flatMap((f) => [f.home, f.away]))
   for (const id of entrants) next = pay(next, id, 'prize', EURO_ENTRY, 'השתתפות בליגת האלופות')
-  const budgets = seasonBudgets(next.clubs[next.clubId].budget, wageBill(squadOf(next, next.clubId)))
+  const budgets = seasonBudgets(next.clubs[next.clubId].budget, payroll(next))
   next = refreshStaffMarket(next)
   return { ...next, finance: { ...next.finance, ...budgets } }
 }
@@ -61,9 +61,10 @@ export function createCareer({ seed, managerName, clubId, customClub }) {
     nextId: 1,
     lineup: autoLineup(squadOf({ players }, clubId)),
     tactics: DEFAULT_TACTICS,
-    training: { sessions: DEFAULT_SESSIONS, units: defaultUnits(), powerplay: 50, mandown: 50, cohesion: 50, zonal: 50 },
+    training: { sessions: DEFAULT_SESSIONS, units: defaultUnits(), powerplay: 50, mandown: 50, cohesion: 50, zonal: 50, ...NEW_DRILLS },
     market: { listed: [], offers: [], talks: {}, pending: [] },
     inbox: [],
+    unread: 0,
     history: [],
     staff: createAllStaff(seed, clubs),
     staffMarket: [],

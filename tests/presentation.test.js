@@ -6,9 +6,9 @@ import { crestOf, initialsOf, inkOn } from '../src/art/crest.js'
 import { soundsFor } from '../src/audio/matchSounds.js'
 import { CLUBS } from '../src/data/clubs.js'
 import { createUserMatch } from '../src/engine/createMatch.js'
-import { POOL } from '../src/engine/rules.js'
+import { DT, GAME_SPEED, POOL } from '../src/engine/rules.js'
 import { createProjection } from '../src/render/projection.js'
-import { REFEREE_HEIGHT, SIGNAL_SECONDS, createReferees, refereeTargets } from '../src/render/referees.js'
+import { REFEREE_HEIGHT, SIGNAL_SECONDS, SPEED, createReferees, refereeTargets } from '../src/render/referees.js'
 import { make } from './helpers.js'
 
 test('היטל הבריכה: הכול בתוך המסך, לרוחב, ובלי שיקוף', () => {
@@ -145,26 +145,68 @@ test('שופטים: מחוץ למים, זזים בצורה חלקה, והקרו�
   const [top, bottom] = refs.refs
   assert.ok(top.x > POOL.W && bottom.x < 0)
   const engine = fakeEngine(2, 0)
-  const tick = (now, fx = []) => refs.update(engine, fx, now)
+  const tick = (now, fx = []) => refs.update(engine, fx, now, now)
   tick(0)
   let before = top.y
-  for (let t = 0.05; t < 1; t += 0.05) {
+  for (let t = 0.05; t < 2.4; t += 0.05) {
     tick(t)
-    assert.ok(Math.abs(top.y - before) <= 4.5 * 0.05 + 1e-9, 'בלי קפיצות')
+    assert.ok(Math.abs(top.y - before) <= SPEED * 0.05 + 1e-9, 'בלי קפיצות')
     before = top.y
   }
   assert.ok(top.y < POOL.L / 2)
-  tick(1, [{ type: 'whistle', x: 18, y: 5 }]) // ליד הדופן העליונה
-  assert.ok(top.until === 1 + SIGNAL_SECONDS && bottom.until === 0)
+  tick(2.4, [{ type: 'whistle', x: 18, y: 5 }]) // ליד הדופן העליונה
+  assert.ok(top.until === 2.4 + SIGNAL_SECONDS && bottom.until === 0)
   const stopped = top.y
-  tick(1.1)
+  tick(2.5)
   assert.equal(top.y, stopped)
-  tick(1.2, [{ type: 'splash', x: 1, y: 5 }])
+  tick(2.6, [{ type: 'splash', x: 1, y: 5 }])
   assert.equal(bottom.until, 0)
-  tick(1.3, [{ type: 'foul', x: 1, y: 5 }])
-  assert.ok(bottom.until > 1.3)
-  for (let t = 1.4; t < 4; t += 0.05) tick(t)
+  tick(2.7, [{ type: 'foul', x: 1, y: 5 }])
+  assert.ok(bottom.until > 2.7)
+  for (let t = 2.8; t < 5; t += 0.05) tick(t)
   assert.ok(top.y < stopped)
+})
+
+test('שופטים: מואצים ומושהים עם שעון המשחק, ולא נתקעים בסימון כשהמשחק מתרחק', () => {
+  const run = (rate) => {
+    const refs = createReferees(false)
+    for (let now = 0; now <= 1.001; now += 1 / 60) refs.update(fakeEngine(2, 0), [], now, now * rate)
+    return POOL.L / 2 - refs.refs[0].y
+  }
+  assert.equal(run(0), 0)
+  assert.ok(run(3) > run(1) * 1.8 && run(12) > 9, `${run(1)} ${run(3)} ${run(12)}`)
+  const refs = createReferees(false)
+  refs.update(fakeEngine(12.5, null), [], 0, 0)
+  refs.update(fakeEngine(1, 0), [{ type: 'whistle', x: 18, y: 12 }], 0.02, 0.05)
+  const before = refs.refs[0].y
+  refs.update(fakeEngine(1, 0), [], 0.1, 0.3)
+  assert.ok(refs.refs[0].until > 0.1 && refs.refs[0].y < before)
+})
+
+test('שופטים: במתפרצת המוביל רץ עם הרץ הראשון, ובמשחק שלם הוא לא מפגר אחרי הכדור', () => {
+  const counter = { runners: [{ y: 14 }, { y: 9 }] }
+  assert.deepEqual(refereeTargets({ ...fakeEngine(18, 0), counter }), [7.5, 23])
+  assert.deepEqual(refereeTargets({ ...fakeEngine(6, 1), counter }), [1, 15.5])
+  for (const speed of [1, 4]) {
+    const m = createUserMatch(make())
+    const refs = createReferees(false)
+    const steps = Math.round((GAME_SPEED * speed) / 60 / DT * 100) / 100 // צעדי מנוע לפריים
+    let owed = 0
+    let far = 0
+    let frames = 0
+    for (let i = 0; m.phase !== 'finished' && i < 60000; i++) {
+      for (owed += steps; owed >= 1; owed--) {
+        if (m.awaiting) m.resume()
+        m.step()
+      }
+      refs.update(m, m.fx.splice(0), i / 60, m.time)
+      if (m.phase !== 'live') continue
+      frames++
+      // אף שופט לא קרוב לכדור
+      if (Math.min(...refs.refs.map((r) => Math.abs(r.y - m.ball.y))) > 7) far++
+    }
+    assert.ok(frames > 1000 && far / frames < 0.03, `x${speed}: ${far}/${frames}`)
+  }
 })
 
 test('המנוע מסמן גם עבירה רגילה, והשופטים נשארים בתוך המסך', () => {

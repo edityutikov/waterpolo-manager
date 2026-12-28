@@ -2,12 +2,13 @@ import { FOCUS_IDS, loadOf, trimUnits, unitsFor, unitsUsed } from '../data/train
 import { SLOTS } from '../data/positions.js'
 import { advanceDay } from '../world/advanceDay.js'
 import { setWageCap } from '../world/finance.js'
+import { readInbox } from '../world/inbox.js'
 import { clearStarters, placePlayer, swapPlayers } from '../world/lineup.js'
 import { startNextSeason } from '../world/seasonEnd.js'
 import { squadOf } from '../world/squads.js'
 import { answerOffer, makeOffer, toggleListed } from '../world/transfers.js'
 import { extendStaff, fireStaff, hireStaff } from '../world/staff.js'
-import { graduates, promoteYouth, releaseGraduates, toggleWatch } from '../world/youth.js'
+import { graduates, promoteYouth, releaseGraduates, returnToYouth, toggleWatch } from '../world/youth.js'
 
 export const initialState = { slot: null, career: null }
 
@@ -43,6 +44,8 @@ function careerReducer(career, action) {
     case 'NEXT_SEASON':
       // קודם צריך להחליט על כל מי שמסיים את הנוער
       return action.year === career.year && !graduates(career).length ? startNextSeason(career) : career
+    case 'READ_INBOX':
+      return readInbox(career)
     case 'SET_WAGE_CAP':
       return setWageCap(career, action.wageCap)
     case 'MAKE_OFFER':
@@ -53,6 +56,8 @@ function careerReducer(career, action) {
       return answerOffer(career, action.offerId, action.accept)
     case 'PROMOTE_YOUTH':
       return promoteYouth(career, action.playerId)
+    case 'RETURN_TO_YOUTH':
+      return returnToYouth(career, action.playerId)
     case 'RELEASE_YOUTH':
       return releaseGraduates(career, action.playerIds)
     case 'TOGGLE_WATCH':

@@ -1,4 +1,4 @@
-import { ChevronLeft, Landmark, LogOut, Medal } from 'lucide-react'
+import { ChevronLeft, Landmark, LogOut, Mail, Medal } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { LEAGUE_BY_ID } from '../../data/leagues.js'
 import { useGame } from '../../state/useGame.js'
@@ -14,6 +14,7 @@ import ClubBadge from '../components/ClubBadge.jsx'
 import ClubLink from '../components/ClubLink.jsx'
 import FixtureList from '../components/FixtureList.jsx'
 import PendingList from '../components/PendingList.jsx'
+import Sheet from '../components/Sheet.jsx'
 import StandingsTable from '../components/StandingsTable.jsx'
 import { WindowStatus } from '../components/transferBits.jsx'
 import { average, formatDay, formatMoney } from '../format.js'
@@ -47,6 +48,7 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
             {career.managerName}, <bdi>{league.name}</bdi> <span className="num">{seasonLabel(year)}</span>
           </p>
         </div>
+        <Inbox career={career} onRead={() => dispatch({ type: 'READ_INBOX' })} />
         <button
           type="button"
           aria-label="שמירה וחזרה לתפריט"
@@ -109,8 +111,6 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
           </div>
         </Column>
         <Column>
-          <Inbox career={career} />
-
           <SectionTitle
             action={
               <Button variant="ghost" className="px-2" onClick={() => onGo('competitions')}>
@@ -131,33 +131,43 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
   )
 }
 
-function Inbox({ career }) {
-  const [open, setOpen] = useState(false)
-  const { inbox } = career
-  if (!inbox.length) return null
+// מעטפה בכותרת. התגית סופרת הודעות שלא נקראו, ונעלמת כשפותחים את החלונית.
+function Inbox({ career, onRead }) {
+  const [fresh, setFresh] = useState(null) // כמה הודעות היו חדשות בפתיחה. null = סגור
+  const { inbox, unread } = career
   return (
     <>
-      <SectionTitle
-        action={
-          inbox.length > 3 && (
-            <Button variant="ghost" className="px-2" onClick={() => setOpen(!open)}>
-              {open ? 'פחות' : `כל ההודעות (${inbox.length})`}
-            </Button>
-          )
-        }
+      <button
+        type="button"
+        aria-label={unread ? `הודעות, ${unread} חדשות` : 'הודעות'}
+        onClick={() => {
+          setFresh(unread)
+          onRead()
+        }}
+        className="relative grid size-11 shrink-0 place-items-center text-mist"
       >
-        הודעות
-      </SectionTitle>
-      <Card flush>
-        <ul>
-          {inbox.slice(0, open ? inbox.length : 3).map((m, i) => (
-            <li key={inbox.length - i} className="border-t border-line px-3 py-1.5 text-sm first:border-t-0">
-              <p>{m.text}</p>
-              <p className="num text-xs text-mist">{formatDay(m.year, m.day)}</p>
-            </li>
-          ))}
-        </ul>
-      </Card>
+        <Mail size={22} aria-hidden="true" />
+        {unread > 0 && <span className="num absolute top-1 left-1 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-rope px-1 text-xs font-bold text-deep">{unread}</span>}
+      </button>
+      {fresh !== null && (
+        <Sheet title="הודעות" onClose={() => setFresh(null)}>
+          {inbox.length ? (
+            <ul className="-my-2">
+              {inbox.map((m, i) => (
+                <li key={inbox.length - i} className="border-t border-line py-2 text-sm first:border-t-0">
+                  <p className={i < fresh ? 'font-semibold' : ''}>{m.text}</p>
+                  <p className="num text-xs text-mist">
+                    {formatDay(m.year, m.day)}
+                    {i < fresh && <span className="ms-2 rounded bg-buoy px-1 font-bold text-deep">חדש</span>}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-mist">אין הודעות עדיין.</p>
+          )}
+        </Sheet>
+      )}
     </>
   )
 }

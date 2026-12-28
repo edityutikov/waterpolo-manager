@@ -4,6 +4,7 @@ import { bodyOf } from '../../data/physique.js'
 import { useGame } from '../../state/useGame.js'
 import { average, formatMoney } from '../format.js'
 import { INJURIES, returnText } from '../../world/injuries.js'
+import { isUnsigned } from '../../world/players.js'
 import { DOUBT_DAYS, isDoubtful } from '../../world/squads.js'
 import { StaminaBar } from './bits.jsx'
 import Flag from './Flag.jsx'
@@ -86,6 +87,9 @@ export default function PlayerCard({ player: p, club, youth = false, children })
               <Trend player={p} />
             </Fact>
             <Fact label="יכולת אחרונה">{form ? form.toFixed(1) : 'אין'}</Fact>
+            <Fact label="רעננות">{Math.round(p.stamina)}%</Fact>
+            <Fact label="כושר משחק">{Math.round(p.sharpness)}%</Fact>
+            <Fact label="שכר שבועי">{p.signed ? formatMoney(p.salary) : 'בלי חוזה'}</Fact>
           </>
         ) : (
           <>
@@ -101,13 +105,18 @@ export default function PlayerCard({ player: p, club, youth = false, children })
             <Fact label="יכולת אחרונה">{form ? form.toFixed(1) : 'אין'}</Fact>
             <Fact label="פוטנציאל">{p.potential}</Fact>
             <Fact label="שווי">{formatMoney(p.value)}</Fact>
-            <Fact label="שכר שבועי">{formatMoney(p.salary)}</Fact>
+            <Fact label="שכר שבועי">{isUnsigned(p) ? 'בלי חוזה' : formatMoney(p.salary)}</Fact>
           </>
         )}
         <Fact label="הופעות">{p.season.apps}</Fact>
         <Fact label={p.position === 'GK' ? 'הצלות' : 'שערים'}>{p.position === 'GK' ? p.season.saves : p.season.goals}</Fact>
         <Fact label="הרחקות">{p.season.exclusions}</Fact>
       </dl>
+      {p.elsewhere?.season.apps > 0 && (
+        <p className="num mt-2 text-xs text-mist">
+          העונה {youth ? 'בבוגרים' : 'בנוער'}: {p.elsewhere.season.apps} הופעות, {p.position === 'GK' ? `${p.elsewhere.season.saves} הצלות` : `${p.elsewhere.season.goals} שערים`}
+        </p>
+      )}
     </article>
   )
 }

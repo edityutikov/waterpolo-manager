@@ -141,7 +141,11 @@ function Promotion({ career, player, act }) {
           </Button>
         )}
       </div>
-      {!leaving && <p className="mt-1.5 text-xs text-mist">משחק בקבוצת {LAYER_NAMES[layerOf(career, player.id)]}</p>}
+      {!leaving && (
+        <p className="mt-1.5 text-xs text-mist">
+          משחק בקבוצת {LAYER_NAMES[layerOf(career, player.id)]}. {player.signed ? 'יש לו חוזה בוגרים, והשכר משולם גם בנוער.' : 'בקידום הוא משחק בלי חוזה ובלי שכר, עד החתימה בגיל 19.'} אפשר להחזיר אותו לנוער בהמשך העונה.
+        </p>
+      )}
     </div>
   )
 }

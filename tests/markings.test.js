@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { createUserMatch } from '../src/engine/createMatch.js'
 import { reentrySpot } from '../src/engine/movement.js'
 import { DIST, POOL } from '../src/engine/rules.js'
-import { COLORS, CONES, FLOATS, floatColor, reentryBox } from '../src/render/markings.js'
+import { COLORS, CONES, FLOATS, GOAL_LINE, floatColor, reentryBox } from '../src/render/markings.js'
 import { createProjection } from '../src/render/projection.js'
 import { make } from './helpers.js'
 
@@ -13,14 +13,23 @@ test('קונוסים: לבן בשער ובחצי, אדום ב-2 ו-5, צהוב �
   assert.deepEqual(DIST, { two: 2, penalty: 5, six: 6 })
   const at = Object.fromEntries(CONES.map((c) => [c.y, c.color]))
   assert.deepEqual(at, { 0: white, 2: red, 5: red, 6: yellow, 12.5: white, 19: yellow, 20: red, 23: red, 25: white })
-  assert.deepEqual(CONES.filter((c) => c.label).map((c) => [c.y, c.label]), [[5, '5'], [20, '5']])
+  // ה-5 מ' זהה ל-2 מ': אותו קונוס, בלי ספרה
+  const at5 = CONES.find((c) => c.y === 5)
+  assert.deepEqual({ ...at5, y: 2 }, CONES.find((c) => c.y === 2))
 })
 
-test('מצופים: אדום עד 2, צהוב עד 6, לבן באמצע, ומצוף אדום גדול ב-5', () => {
+test('מצופים: אדום עד 2, צהוב עד 6, לבן באמצע, ומצוף אדום רגיל בדיוק ב-5', () => {
   for (const [y, color] of [[0.1, red], [1.9, red], [2.1, yellow], [5.9, yellow], [6.1, white], [12.5, white], [18.9, white], [19.1, yellow], [23.1, red]]) {
     assert.equal(floatColor(y), color, `${y}`)
   }
-  assert.deepEqual(FLOATS.filter((f) => f.size > 1).map((f) => [f.y, f.color]), [[5, red], [20, red]])
+  const reds = FLOATS.filter((f) => f.color === red).map((f) => f.y)
+  assert.deepEqual(reds, [0, 0.5, 1, 1.5, 2, 5, 20, 23, 23.5, 24, 24.5, 25])
+  assert.ok(FLOATS.every((f) => f.size === undefined), 'כולם באותו גודל')
+})
+
+test("קו השער מלמעלה למטה: אדום רק 2 מ' מכל צד של השער ו-2 מ' בחזית אזור ההרחקה", () => {
+  assert.deepEqual(GOAL_LINE.map((s) => [s.x0, s.x1, s.color]), [[20, 13.5, white], [13.5, 11.5, red], [11.5, 8.5, white], [8.5, 6.5, red], [6.5, 2, white], [2, 0, red]])
+  assert.equal(reentryBox({ dir: 1 }).x1, 2) // ההארה בדיוק מאחורי הקטע התחתון
 })
 
 test('אזור ההרחקה: מאחורי קו השער, בפינה הקרובה, בתוך המים ובתוך המסך', () => {

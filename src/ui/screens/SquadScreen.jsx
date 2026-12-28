@@ -3,10 +3,13 @@ import { useState } from 'react'
 import { POSITION_LABELS } from '../../data/labels.js'
 import { SLOTS, positionFit } from '../../data/positions.js'
 import { DIST, POOL } from '../../engine/rules.js'
+import { GOAL_LINE } from '../../render/markings.js'
 import { useGame } from '../../state/useGame.js'
 import { emptySlots, lineupIds, placePlayer, slotScore, swapPlayers } from '../../world/lineup.js'
 import { isDoubtful, isForeign, squadOf } from '../../world/squads.js'
+import { isUnsigned } from '../../world/players.js'
 import { pendingDeal } from '../../world/transfers.js'
+import { LAYER_NAMES, isYouthAge, layerFor, returnBlock } from '../../world/youth.js'
 import { Button, Column, Columns, Empty, Page, SectionTitle, Segmented, Condition, ConditionKey } from '../components/bits.jsx'
 import Flag from '../components/Flag.jsx'
 import { HandText, InjuryTag } from '../components/playerTags.jsx'
@@ -19,7 +22,7 @@ import { average } from '../format.js'
 // מיקום באחוזים על הבריכה לרוחב: תוקפים שמאלה, השער שלנו מימין. אותה כיווניות כמו במשחק החי.
 const SPOTS = { CF: [17, 50], LW: [23, 83], RW: [23, 17], LD: [47, 79], RD: [47, 21], CB: [58, 50], GK: [87, 50] }
 
-// קווי 2 מ' ו-6 מ' ונקודת 5 המטר בשני הצדדים, באותם מרחקים כמו בבריכה החיה
+// קווי 2, 5 ו-6 מ' וקו השער בשני הצדדים, באותם מרחקים וקטעים כמו בבריכה החיה
 const percent = (d) => `${(d / POOL.L) * 100}%`
 const SIDES = [(d) => d, (d) => POOL.L - d]
 
@@ -67,6 +70,12 @@ export default function SquadScreen({ tabs }) {
     if (selected && canPlace(slot, selected)) return place(slot, selected)
     setSelected(null)
     setOpenSlot(slot === target ? null : slot)
+  }
+  const sendDown = (id) => {
+    setSelected(null)
+    setShownId(null)
+    setView('squad')
+    dispatch({ type: 'RETURN_TO_YOUTH', playerId: id })
   }
   const tap = (id) => {
     if (target && canPlace(target, id)) return place(target, id)
@@ -123,18 +132,25 @@ export default function SquadScreen({ tabs }) {
       }
     >
       <Columns className="grid-cols-[1.15fr_1fr]">
-        <div className="min-h-0 pb-3">
-          <div className="relative h-full max-h-[34rem] min-h-64 overflow-hidden rounded-2xl bg-linear-to-b from-[#0f86ad] to-[#1fa6c8] ring-3 ring-[#c9d9de] ring-inset">
+        {/* כל המידות של השחקנים ב-em, והגופן נגזר מגובה הבריכה: במסך נמוך הם קטנים ולא נחתכים */}
+        <div className="mb-3 min-h-0 [container-type:size]">
+          <div className="relative h-full max-h-[34rem] overflow-hidden rounded-2xl text-[min(1rem,6cqh)] bg-linear-to-b from-[#0f86ad] to-[#1fa6c8] ring-3 ring-[#c9d9de] ring-inset">
             {SIDES.map((at, i) => (
               <div key={i} aria-hidden="true">
                 <div className="absolute inset-y-0 border-s-2 border-dashed border-rope opacity-80" style={{ left: percent(at(DIST.two)) }} />
                 <div className="absolute inset-y-0 border-s-2 border-dashed border-buoy opacity-80" style={{ left: percent(at(DIST.six)) }} />
-                <div className="absolute top-1/2 size-2 -translate-1/2 rounded-full bg-rope ring-1 ring-foam" style={{ left: percent(at(DIST.penalty)) }} />
+                <div className="absolute inset-y-0 border-s-2 border-dashed border-rope opacity-80" style={{ left: percent(at(DIST.penalty)) }} />
               </div>
             ))}
             <div aria-hidden="true" className="absolute inset-y-0 left-1/2 border-s border-foam/50" />
-            <div aria-hidden="true" className="absolute top-1/2 left-0 h-24 w-2 -translate-y-1/2 bg-foam" />
-            <div aria-hidden="true" className="absolute top-1/2 right-0 h-24 w-2 -translate-y-1/2 bg-foam" />
+            {['left-0', 'right-0'].map((side) => (
+              <div key={side} aria-hidden="true" className={`absolute inset-y-0 w-1 ${side}`}>
+                {GOAL_LINE.map(({ x0, x1, color }) => (
+                  <div key={x0} style={{ height: `${((x0 - x1) / POOL.W) * 100}%`, background: color }} />
+                ))}
+                <div className={`absolute top-1/2 h-[15%] w-2.5 -translate-y-1/2 bg-foam ${side}`} />
+              </div>
+            ))}
             {empty.map((slot) => (
               <button
                 key={slot}
@@ -142,13 +158,13 @@ export default function SquadScreen({ tabs }) {
                 aria-pressed={slot === target}
                 aria-label={`משבצת ריקה: ${POSITION_LABELS[slot]}`}
                 onClick={() => tapSlot(slot)}
-                className="absolute flex w-22 -translate-x-1/2 -translate-y-1/2 flex-col items-center"
+                className="absolute flex w-[5.5em] -translate-x-1/2 -translate-y-1/2 flex-col items-center"
                 style={{ left: `${SPOTS[slot][0]}%`, top: `${SPOTS[slot][1]}%` }}
               >
-                <span className={`grid size-13 place-items-center rounded-full border-2 border-dashed ${slot === target ? 'border-buoy bg-deep/70 text-buoy ring-4 ring-buoy/50' : 'border-foam/80 bg-deep/45'}`}>
+                <span className={`grid size-[3.25em] place-items-center rounded-full border-2 border-dashed ${slot === target ? 'border-buoy bg-deep/70 text-buoy ring-4 ring-buoy/50' : 'border-foam/80 bg-deep/45'}`}>
                   <Plus size={22} aria-hidden="true" />
                 </span>
-                <span className="mt-0.5 rounded-md bg-deep/85 px-1.5 py-0.5 text-xs font-semibold">{POSITION_LABELS[slot]}</span>
+                <span className="mt-0.5 rounded-md bg-deep/85 px-1.5 py-0.5 text-[0.75em] leading-tight font-semibold">{POSITION_LABELS[slot]}</span>
               </button>
             ))}
             {SLOTS.filter((slot) => lineup.starters[slot]).map((slot) => {
@@ -159,24 +175,24 @@ export default function SquadScreen({ tabs }) {
                   type="button"
                   aria-pressed={selected === p.id}
                   onClick={() => tap(p.id)}
-                  className={`absolute flex w-22 -translate-x-1/2 -translate-y-1/2 flex-col items-center ${dimmed(p.id) ? 'opacity-50' : ''}`}
+                  className={`absolute flex w-[5.5em] -translate-x-1/2 -translate-y-1/2 flex-col items-center ${dimmed(p.id) ? 'opacity-50' : ''}`}
                   style={{ left: `${SPOTS[slot][0]}%`, top: `${SPOTS[slot][1]}%` }}
                 >
                   <span
-                    className={`relative grid size-13 place-items-center rounded-full ${selected === p.id ? 'ring-4 ring-buoy' : ''}`}
+                    className={`relative grid size-[3.25em] place-items-center rounded-full ${selected === p.id ? 'ring-4 ring-buoy' : ''}`}
                     style={{ background: `conic-gradient(${ring(p.stamina)} ${p.stamina}%, #0a3247 0)` }}
                   >
-                    <PlayerAvatar player={p} colors={colors} size={46} />
-                    {pendingDeal(career, p.id) && <span className="absolute -start-3 top-0 rounded bg-rope px-1 text-xs font-bold text-deep">עוזב</span>}
-                    {p.injury && <span className="absolute -end-5 top-0 rounded bg-doubt px-1 text-xs font-bold text-deep">בספק</span>}
-                    {isForeign(p, club) && <span className="absolute -end-3 top-0 rounded bg-deep px-1 text-xs font-bold text-aqua">זר</span>}
+                    <PlayerAvatar player={p} colors={colors} size="2.875em" />
+                    {pendingDeal(career, p.id) && <span className="absolute -start-3 top-0 rounded bg-rope px-1 text-[0.75em] font-bold text-deep">עוזב</span>}
+                    {p.injury && <span className="absolute -end-5 top-0 rounded bg-doubt px-1 text-[0.75em] font-bold text-deep">בספק</span>}
+                    {isForeign(p, club) && <span className="absolute -end-3 top-0 rounded bg-deep px-1 text-[0.75em] font-bold text-aqua">זר</span>}
                   </span>
-                  <span className="relative -mt-1.5 max-w-full rounded-md bg-deep/85 px-1.5 py-0.5 text-center leading-tight">
+                  <span className="relative -mt-[0.375em] max-w-full rounded-md bg-deep/85 px-1.5 py-0.5 text-center text-[0.75em] leading-tight">
                     <span className="flex items-center justify-center gap-1">
-                      <Flag nation={p.nationality} className="w-4" />
-                      <span className="truncate text-xs font-semibold">{p.name.split(' ').slice(1).join(' ')}</span>
+                      <Flag nation={p.nationality} className="w-[1.33em]" />
+                      <span className="truncate font-semibold">{p.name.split(' ').slice(1).join(' ')}</span>
                     </span>
-                    <span className="num flex items-center justify-center gap-1 text-xs">
+                    <span className="num flex items-center justify-center gap-1">
                       <span className={`whitespace-nowrap ${positionFit(p.position, slot) < 1 ? 'text-buoy' : 'text-mist'}`}>{POSITION_LABELS[slot]}</span>
                       <b>{p.overall}</b>
                     </span>
@@ -199,16 +215,16 @@ export default function SquadScreen({ tabs }) {
               { id: 'tactics', name: 'טקטיקה' },
             ]}
           />
-          <p className="flex flex-wrap items-center gap-x-3 text-sm text-mist">
+          <p className="flex flex-wrap items-center gap-x-2.5 text-sm text-mist">
             <span className="num">
-              בטופס המשחק: <b className="text-foam">{`\u2066${registered.size}/${squad.length}\u2069`}</b>
+              בטופס: <b className="text-foam">{`\u2066${registered.size}/${squad.length}\u2069`}</b>
             </span>
             <ForeignCount />
             {view === 'squad' && <ConditionKey className="ms-auto" />}
           </p>
           <Column key={view === 'card' ? shownId : view} className="flex-1">
             {view === 'tactics' && <TacticsPicker tactics={career.tactics} onChange={(patch) => dispatch({ type: 'SET_TACTICS', patch })} />}
-            {view === 'card' && (shownId && career.players[shownId] ? <PlayerCard player={career.players[shownId]} /> : <Empty>לחץ על שחקן בבריכה או ברשימה כדי לראות את הכרטיס שלו</Empty>)}
+            {view === 'card' && (shownId && career.players[shownId] ? <SeniorCard career={career} player={career.players[shownId]} onReturn={sendDown} /> : <Empty>לחץ על שחקן בבריכה או ברשימה כדי לראות את הכרטיס שלו</Empty>)}
             {view === 'squad' &&
               groups
                 .filter((g) => g.ids.length > 0)
@@ -234,6 +250,20 @@ export default function SquadScreen({ tabs }) {
         </div>
       </Columns>
     </Page>
+  )
+}
+
+// בני 16-18 יכולים לחזור לנוער. כשאי אפשר, הכפתור חסום והסיבה מופיעה מתחתיו.
+function SeniorCard({ career, player, onReturn }) {
+  if (!isYouthAge(player)) return <PlayerCard player={player} />
+  const blocked = returnBlock(career, player)
+  return (
+    <PlayerCard player={player}>
+      <Button className="mt-2 w-full text-sm" disabled={blocked !== null} onClick={() => onReturn(player.id)}>
+        החזר לנוער
+      </Button>
+      <p className="mt-1 text-xs text-mist">{blocked ? `${blocked}.` : `ישחק בקבוצת ${LAYER_NAMES[layerFor(career, player)]} ויצבור כושר משחק. ${isUnsigned(player) ? 'הוא בלי חוזה ובלי שכר עד גיל 19.' : 'השכר שלו ממשיך לפי החוזה.'}`}</p>
+    </PlayerCard>
   )
 }
 

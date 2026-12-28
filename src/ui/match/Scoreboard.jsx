@@ -1,3 +1,4 @@
+import { ChartColumn } from 'lucide-react'
 import ClubBadge from '../components/ClubBadge.jsx'
 import { formatClock } from '../format.js'
 
@@ -29,7 +30,7 @@ function Side({ team, index, attacking, mine, shots }) {
   )
 }
 
-export default function Scoreboard({ snap, userTeam }) {
+export default function Scoreboard({ snap, userTeam, statsOpen, onStats }) {
   const [home, away] = snap.teams
   const urgent = snap.shotClock <= 5
   return (
@@ -58,6 +59,10 @@ export default function Scoreboard({ snap, userTeam }) {
         <span className="num w-9 text-center text-3xl leading-none font-black">{away.score}</span>
       </div>
       <Side team={away} index={1} attacking={snap.possession === 1} mine={userTeam === 1} shots={snap.shootout?.shots[1]} />
+      <button type="button" aria-pressed={statsOpen} onClick={onStats} className={`-ms-1 flex h-9 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-semibold ${statsOpen ? 'bg-buoy text-deep' : 'bg-raised text-buoy'}`}>
+        <ChartColumn size={16} aria-hidden="true" />
+        סטטיסטיקה
+      </button>
     </header>
   )
 }

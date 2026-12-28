@@ -128,6 +128,6 @@ export const Page = ({ title, tabs, onBack, actions, children }) => (
 export const Columns = ({ className = 'grid-cols-2', children }) => <div className={`grid min-h-0 flex-1 gap-3 ${className}`}>{children}</div>
 
 // הריפוד הקטן משאיר מקום לטבעות בחירה ומיקוד שלא ייחתכו בגלילה
-export const Column = ({ className = '', ...props }) => <div className={`scroll-thin min-h-0 min-w-0 overflow-y-auto p-0.5 pb-3 ${className}`} {...props} />
+export const Column = ({ className = '', ...props }) => <div className={`scroll-thin min-h-0 min-w-0 overflow-y-auto p-0.5 pb-4 ${className}`} {...props} />
 
 export const Empty = ({ children }) => <p className="grid h-full min-h-24 place-items-center rounded-2xl border border-dashed border-line p-4 text-center text-mist">{children}</p>

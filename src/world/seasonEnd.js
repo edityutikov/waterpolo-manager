@@ -9,7 +9,7 @@ import { leaguePrize, pay, prizeUnit } from './finance.js'
 import { openSeason } from './generateWorld.js'
 import { notify } from './inbox.js'
 import { repairLineup } from './lineup.js'
-import { FIELD_TEMPLATE, createProspect, emptySeason, priceOf, withAttrs } from './players.js'
+import { CONTRACT_AGE, FIELD_TEMPLATE, createProspect, isUnsigned, priceOf, resetSeason, withAttrs } from './players.js'
 import { clamp, createRng, hashSeed } from './rng.js'
 import { returns } from '../data/training.js'
 import { DRILLS } from './training.js'
@@ -75,17 +75,16 @@ export function agePlayer(p, rng) {
     -(age - 28.5) * rng.range(0.26, 0.72)
   const attrs = {}
   for (const key of attrsOf(p.position)) attrs[key] = p.attrs[key] + change * (change < 0 ? (DECLINE[key] ?? 1) : returns(p.attrs[key]))
-  const next = withAttrs({ ...p, age, potential: age >= 29 ? 1 : p.potential }, attrs)
+  const next = withAttrs({ ...resetSeason(p), age, potential: age >= 29 ? 1 : p.potential }, attrs)
   return {
     ...next,
     ...priceOf(next),
+    ...(isUnsigned(p) && age < CONTRACT_AGE && { salary: 0 }),
     startOverall: next.overall,
     injury: null, // הפגרה מספיקה להחלמה
     stamina: 100,
     sharpness: summerSharpness(p.sharpness), // הפגרה מחלידה
     morale: Math.round((p.morale + 70) / 2),
-    ratings: [],
-    season: emptySeason(),
   }
 }
 
@@ -210,6 +209,10 @@ export function startNextSeason(career) {
   for (const d of cancelled) next = notify(next, 'transfer', `העסקה על ${career.players[d.playerId].name} בוטלה כי הוא פרש. דמי ההעברה הוחזרו.`)
   next.lineup = repairLineup(career.lineup, squadOf(next, career.clubId))
   for (const p of mine(retired)) next = notify(next, 'retire', `${p.name} פרש ממשחק בגיל ${p.age + 1}.`)
+  for (const p of mine(Object.values(career.players))) {
+    const now = isUnsigned(p) && players[p.id]
+    if (now?.clubId === career.clubId && !isUnsigned(now)) next = notify(next, 'youth', `${p.name}, בן ${now.age}, חתם על חוזה בוגרים ראשון: ${now.salary} אירו בשבוע.`)
+  }
   for (const p of joined) next = notify(next, 'youth', `${p.name}, בן ${p.age}, צורף להשלמת הסגל.`)
   for (const p of left) next = notify(next, 'staff', `החוזה של ${p.name} (${roleName(p.role)}) הסתיים והוא עזב.`)
   next = notify(next, 'season', `עונת ${seasonLabel(next.year)} נפתחת. ${fresh.length} שחקנים חדשים הצטרפו לקבוצת עד 16.`)

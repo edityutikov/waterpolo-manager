@@ -272,10 +272,7 @@ export function moveAgents(m, dt) {
     a.vy += ((dist > 0.01 ? (dy / dist) * speed : 0) - a.vy) * k
     a.x += a.vx * dt
     a.y += a.vy * dt
-    if (running) {
-      drainAgent(m, a, Math.min(1.1, hyp(a.vx, a.vy) / top), dt)
-      if (isActive(a)) a.p.stats.seconds += dt
-    }
+    if (running) drainAgent(m, a, Math.min(1.1, hyp(a.vx, a.vy) / top), dt)
   }
   separate(m.agents)
   for (const a of m.agents) {

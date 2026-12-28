@@ -518,3 +518,46 @@ This section overrides the earlier ones where they differ.
 - **5 to 6:** each tactic becomes a list of one, all the units go to the old focus, `zonal` is 50, and `stamina` is kept. `sharpness` is 82 for starters, 70 for the bench, 62 outside the match sheet and 45 for the injured. At the opening of a season everyone has 57.
 - `tests/fixtures/save-v5.json.gz` was created by the code of version 5 (commit `7d4b811`).
 - When `SAVE_VERSION` changes again, `migrate.js` must also convert version 6.
+
+## 16. Mobile Height, Youth Return, Drills, Live Statistics and Pool Update - Status and Decisions (built 2026-12-27, on `side-branch`, no version bump)
+
+This section overrides the earlier ones where they differ. `SAVE_VERSION` stays 6 and the version stays 1.3.0.
+
+### Screen height (`src/ui/viewport.js`)
+- The app height is `--app-height`: the smaller of `innerHeight` and `visualViewport.height`. On Android with the status bar visible, `100dvh` can be taller than the visible area, and then the bottom of every column is cut. The value is ignored while typing or zooming.
+- The squad pool has no minimum height. Players, names and slots are sized in `em` from the height of the pool, so all 7 fit from 280px. The side menu fits with the version tag from 330px.
+
+### Youth and seniors, both ways (`src/world/youth.js`)
+- `החזר לנוער` in the senior card, ages 16-18. A 16-year-old returns to `עד 16`, and to `עד 18` when it is full. Ages 17-18 return to `עד 18`.
+- **Blocked, with the reason under the button:** the squad is at its minimum or has too few fit players (`leaveBlock`, the same check as a sale), the layer is full (22, or 3 goalkeepers), an injury, an agreed transfer, or the season is over.
+- The player leaves the transfer list, his offers and talks are dropped, and the best substitute enters the lineup. Stamina, sharpness and morale move with him.
+- **Statistics** of the two levels are separate. The other level is kept in `player.elsewhere = { season, ratings }`, so youth goals do not count for the senior top scorer. Both are reset at the new season.
+- **Condition:** a youth match is 16 minutes. It raises sharpness and costs 25-45 stamina. Between dates the youth rest and train at a fixed normal load.
+- **Wages:** a player who grew in the academy earns 0, in the youth and in the seniors, until he signs at 19 at the end of the season (or when an 18-year-old is signed in the season-end decision). In the seniors this is `salary: 0`. A player with a senior contract keeps his salary in the youth (`signed: true`), and it counts in the weekly pay, the budgets and the wage cap. An unsigned player who is sold signs at his new club. Players aged 16-18 who were already seniors in an old save keep their salary.
+
+### Drills
+- Seven levels: `attack`, `defense`, `powerplay`, `mandown`, `center`, `zonal`, `cohesion`, in two columns. A missing level in an existing save starts at 50.
+- The weekly loss is 1.2 instead of 1.5. One unit a week settles at 60, two at 80, three at 87 and four at 90, never below 50.
+- `attack`, `defense` and `center` work only in 6 on 6. At 100 against 50: `attack` gives 20% fewer failed passes and +5.5% shot quality. `defense` gives -5.5% rival shot quality, +20% blocks and +12.5% steals. `center` is measured against the rival's level: passes to the center 15%, his shots 6% and fouls on him 10%.
+- **Measured** (240 games each, equal teams, about 0.3 goals of noise): goals for and against were 10.9-10.7 with no drills, 11.3-10.8 with `attack` 100, 10.7-10.6 with `defense` 100, 12.0-10.1 with `center` 100, and 11.7-9.8 with all three at 80. The effect of `defense` alone is within the noise. `quickSim` has no drills: it never plays the match of the user, and AI clubs have none.
+
+### Home
+- The messages card is replaced by an envelope in the header. The badge counts unread messages (`career.unread`, up to 40) and is reset when the sheet opens. The results of the round stay.
+
+### Pool and referees
+- The 5 m mark looks like the 2 m mark: a plain red cone, a regular red float exactly on the line and a dashed red line. The label, the large float and the penalty spot are removed.
+- **Goal line** (`GOAL_LINE` in `src/render/markings.js`), the same at both ends and in the squad diagram, one thickness. From the top wall down: 6.5 m white, 2 m red up to the post, the goal (3 m), 2 m red from the other post, 4.5 m white, and 2 m red at the bottom wall, in front of the re-entry area. Drawing only, no rule changed.
+- The re-entry area behind the line has no outline. A pulsing red glow appears there only while a player is excluded.
+- Referees move in match time at up to 4 m/s, so they keep up at every speed and stop in a pause. In a counterattack the lead referee runs with the first runner. A referee more than 3 m from his place keeps walking while he signals.
+
+### Substitutions
+- All 15 players are always listed: `במים (7)` and `בספסל (8)`. The swap is two taps in either order. Players who do not fit the selected one are dimmed, and a fouled-out or injured player stays listed and disabled.
+- Each row shows the live match rating as a colored tag above the foul dots, or a dim `—` under 2 minutes in the water. The general rating is the plain white number next to the position.
+- Personal fouls are three dots (`FoulDots`): one white, two orange, three red.
+
+### Live statistics (`src/ui/match/StatsPanel.jsx`)
+- `סטטיסטיקה` in the scoreboard opens a panel over the pool, and the match waits. Tabs: `קבוצתי`, `הקבוצה שלי`, `יריבה`. The same panel is in the match summary, next to the best player of both teams. In a tie the winner's player is chosen.
+- **Turnover:** a steal from the holder, a pass that ends with the rival, or a shot-clock violation. A missed shot is not a turnover.
+- **Saves** are out of the shots on target faced by the goalkeeper who was in goal. The shootout is not counted. A penalty goal is no longer a man-up goal.
+- **Rating** (`matchRating`, 1.0-10.0): one formula, also for `יכולת אחרונה`. Simulated matches use only the fields they have. Measured in the full engine: field players average 6.6 and goalkeepers 6.5, and a goalkeeper is the best player in about 6% of the matches. Green from 7, yellow from 5.5, red below.
+- **Minimum of 2 minutes:** `matchRating` returns no rating below 120 seconds in the water (`MIN_RATED_SECONDS`), so the rule is the same in the substitutions list, the statistics panel, the match summary, the choice of the best player and `יכולת אחרונה`. The seconds are match-clock seconds in play: stoppages, the bench and time in exclusion do not count. The appearance, goals and sharpness of a shorter stay still count.

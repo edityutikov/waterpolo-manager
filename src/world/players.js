@@ -38,6 +38,17 @@ export function priceOf({ overall, potential, age }) {
   }
 }
 
+// עונה חדשה: הסטטיסטיקה מתאפסת, גם זו של הרמה השנייה
+export function resetSeason(p) {
+  const next = { ...p, season: emptySeason(), ratings: [] }
+  delete next.elsewhere
+  return next
+}
+
+export const CONTRACT_AGE = 19 // עד אז מי שגדל בנוער משחק בלי חוזה ובלי שכר
+// צעיר מהנוער בלי חוזה בוגרים: שכר 0. מי שהגיע בהעברה, או כבר חתם, תמיד עם שכר.
+export const isUnsigned = (p) => p.salary === 0
+
 function pickName(rng, club, used, local) {
   const foreign = !local && rng.chance(0.06 + club.prestige / 700)
   const nationality = foreign ? rng.pick(NATIONS.filter((n) => n !== club.leagueId)) : club.leagueId

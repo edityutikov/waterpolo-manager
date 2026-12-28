@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { gunzipSync } from 'node:zlib'
 import { MAX_LEFTIES } from '../src/data/physique.js'
 import { attrsOf, overallOf } from '../src/data/positions.js'
-import { noUnits } from '../src/data/training.js'
+import { NEW_DRILLS, noUnits } from '../src/data/training.js'
 import { migrateCareer } from '../src/state/migrate.js'
 import { SLOT_IDS, listSaves, loadCareer, parseImport, saveCareer } from '../src/state/saves.js'
 import { seasonBudgets, wageBill } from '../src/world/finance.js'
@@ -32,7 +32,7 @@ function finite(value, path = '') {
 
 // v6: הטקטיקה הקודמת נשארת כטקטיקה יחידה, וכל היחידות עוברות למיקוד הקודם
 const sameTactics = ({ tactics: a }, { tactics: b }) => assert.deepEqual(b, { attack: [a.attack], defense: [a.defense], intensity: a.intensity, side: 'right', spot: 'CB' })
-const sameTraining = ({ training: { focus, ...a } }, { training: b }) => assert.deepEqual(b, { ...a, units: { ...noUnits(), [focus]: a.sessions * 2 }, zonal: 50 })
+const sameTraining = ({ training: { focus, ...a } }, { training: b }) => assert.deepEqual(b, { ...a, units: { ...noUnits(), [focus]: a.sessions * 2 }, zonal: 50, ...NEW_DRILLS })
 
 for (const v of ['v2', 'v3']) {
   test(`${v}: ממשיכים מאותה נקודה, בלי לאבד דבר`, () => {
@@ -213,8 +213,9 @@ test('v5: כל השאר נשמר בדיוק, וכושר המשחק נקבע לפ
   assert.equal(b.training.units.powerplay, 14)
   const { players, youth, inbox } = b
   const changed = ['version', 'players', 'tactics', 'training', 'youth', 'inbox']
-  for (const key of Object.keys(b)) if (!changed.includes(key)) assert.deepEqual(b[key], a[key], key)
-  assert.deepEqual(Object.keys(b).sort(), Object.keys(a).sort())
+  assert.equal(b.unread, 1) // רק הודעת המעבר חדשה
+  for (const key of Object.keys(a)) if (!changed.includes(key)) assert.deepEqual(b[key], a[key], key)
+  assert.deepEqual(Object.keys(b).sort(), [...Object.keys(a), 'unread'].sort())
   assert.deepEqual(inbox.slice(1), a.inbox.slice(0, inbox.length - 1))
   assert.match(inbox[0].text, /14 היחידות/)
 

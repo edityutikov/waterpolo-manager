@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import UpdateToast from './pwa/UpdateToast.jsx'
 import { clearPlace, savePlace } from './state/saves.js'
 import { useGame } from './state/useGame.js'
@@ -17,6 +17,7 @@ import TeamScreen from './ui/screens/TeamScreen.jsx'
 import TrainingScreen from './ui/screens/TrainingScreen.jsx'
 import { keepAwake } from './ui/wakeLock.js'
 import { usePortrait } from './ui/usePortrait.js'
+import { trackHeight } from './ui/viewport.js'
 
 export default function App() {
   const { slot, career, saveFailed, resumed } = useGame()
@@ -30,6 +31,7 @@ export default function App() {
   const open = Boolean(career)
 
   useEffect(() => keepAwake(), [])
+  useLayoutEffect(() => trackHeight(), [])
 
   // משחק חי לא נשמר באמצע, ולכן סגירה בתוכו מחזירה למסך הבית
   useEffect(() => {
@@ -66,7 +68,7 @@ export default function App() {
     screen = (
       <div className="flex min-h-0 flex-1">
         <SideNav tab={tab === 'history' ? 'home' : tab} onChange={(id) => go(id)} offers={career.market.offers.length} />
-        <main key={tab} className="min-w-0 flex-1 pt-[max(0.25rem,env(safe-area-inset-top))] pr-3 pb-[env(safe-area-inset-bottom)] pl-[max(0.75rem,env(safe-area-inset-left))]">
+        <main key={tab} className="min-h-0 min-w-0 flex-1 pt-[max(0.25rem,env(safe-area-inset-top))] pr-3 pb-[env(safe-area-inset-bottom)] pl-[max(0.75rem,env(safe-area-inset-left))]">
           {reportId && <ClubReport key={reportId} clubId={reportId} onBack={() => setReportId(null)} onOffer={(id) => go('market', { playerId: id })} />}
           {/* המסך שמתחת לדוח נשאר טעון, כדי שחזרה תשמור על הליגה והתצוגה שנבחרו */}
           <div className={reportId ? 'hidden' : 'contents'}>
@@ -84,7 +86,7 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-dvh w-full flex-col bg-linear-to-b from-[#0a2233] to-deep">
+    <div className="fixed inset-x-0 top-0 flex h-app flex-col overflow-hidden bg-linear-to-b from-[#0a2233] to-deep">
       {saveFailed && (
         <p role="alert" className="bg-rope px-4 py-1.5 text-sm font-semibold text-deep">
           השמירה נכשלה: אין מקום פנוי בדפדפן. ייצאו גיבוי או מחקו קריירה ישנה.

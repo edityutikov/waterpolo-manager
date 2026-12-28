@@ -30,6 +30,8 @@ export const UNITS_PER_SESSION = 2
 export const unitsFor = (sessions) => sessions * UNITS_PER_SESSION
 export const FOCUS_IDS = ['shooting', 'swimming', 'strength', 'center', 'attack', 'defense', 'powerplay', 'mandown', 'zonal', 'tactics']
 export const unitsUsed = (units) => FOCUS_IDS.reduce((s, id) => s + units[id], 0)
+// מדי תרגול שנוספו בתוך גרסת שמירה 6. שמירה שאין בה אותם מתחילה ברמה הרגילה.
+export const NEW_DRILLS = { attack: 50, defense: 50, center: 50 }
 export const noUnits = () => Object.fromEntries(FOCUS_IDS.map((id) => [id, 0]))
 // חלוקה מאוזנת ל-6 אימונים: נקודת הפתיחה של קריירה חדשה
 export const defaultUnits = () => ({ ...noUnits(), shooting: 2, swimming: 2, strength: 2, attack: 2, defense: 2, tactics: 2 })

@@ -1,12 +1,15 @@
 import { foulFactor } from '../world/condition.js'
 import { clamp } from '../world/rng.js'
 import { hyp, isActive, manAdvantage, nearestOpponent, toAttack } from './movement.js'
-import { DIST, FOULS, FREE_THROW, INTENSITY, RULES, SHOOTING, TURNOVERS, zonalEdge } from './rules.js'
+import { DIST, DRILL, FOULS, FREE_THROW, INTENSITY, RULES, SHOOTING, TURNOVERS, drillEdge, zonalEdge } from './rules.js'
 import { HAND } from '../data/hands.js'
 import { blockEdge, duel, duelGuard, handFactor, isClutch, passing, quickRelease, saveSkill, shotOverGuard, shotSkill } from './skills.js'
 import { eff } from './stamina.js'
 
 const activeSetPlay = (team, type) => team.setPlay?.active && team.setPlay.type === type
+
+// תרגול הסנטר שלנו מול זה של היריבה
+const centerEdge = (team, rival, effect) => drillEdge(50 + team.drills.center - rival.drills.center, effect)
 
 // הסיכוי לשער אם השחקן זורק עכשיו מהמקום שלו
 export function goalChance(m, a) {
@@ -36,6 +39,8 @@ export function goalChance(m, a) {
   } else {
     q *= team.edge // הטקטיקה מול ההגנה שלפניה
     if (a.slot === 'LW' || a.slot === 'RW' || quickRelease(a)) q *= team.att.wide
+    q *= drillEdge(team.drills.attack, DRILL.attack.shot) * drillEdge(rival.drills.defense, -DRILL.defense.shot)
+    if (a.slot === 'CF') q *= centerEdge(team, rival, DRILL.center.shot)
     if (rival.zonalDefense) q *= 1 + zonalEdge(team.zonal) - zonalEdge(rival.zonal)
   }
   q *= 1 + (team.cohesion - 50) / 900 // אימוני טקטיקה
@@ -47,7 +52,7 @@ export function goalChance(m, a) {
   return clamp(q, 0.02, 0.88)
 }
 
-function passSuccess(m, from, to) {
+export function passSuccess(m, from, to) {
   const team = m.teams[from.team]
   const opp = m.teams[1 - from.team]
   const dist = hyp(from.x - to.x, from.y - to.y)
@@ -59,7 +64,12 @@ function passSuccess(m, from, to) {
     if (quickRelease(from)) p += HAND.centerPass
     if (activeSetPlay(team, 'center')) p += 0.05
   }
-  return clamp(1 - (1 - p) * team.att.risk, 0.35, 0.997)
+  let fail = (1 - p) * team.att.risk
+  if (manAdvantage(m, from.team) <= 0) {
+    fail *= drillEdge(team.drills.attack, -DRILL.attack.pass)
+    if (to.slot === 'CF') fail *= centerEdge(team, opp, -DRILL.center.pass)
+  }
+  return clamp(1 - fail, 0.35, 0.997)
 }
 
 // פעולות המגן על מחזיק הכדור. 'stop' = המהלך נעצר, 'free' = עבירה רגילה וזריקה חופשית.
@@ -75,6 +85,7 @@ function defenderAction(m, h, near, d, side) {
   let foul = inside ? FOULS.inside : d < 9 ? FOULS.set : FOULS.transition
   foul *= intensity.foul * opp.def.foul
   if (h.slot !== 'CF') foul *= att.drawn
+  else if (adv <= 0) foul *= centerEdge(m.teams[h.team], opp, DRILL.center.foul)
   foul *= clamp(1 + (duel(h) - duelGuard(def)) / 130, 0.6, 1.6)
   foul *= clamp(1 - (eff(def, 'composure') - eff(h, 'composure')) / 250, 0.8, 1.2) // משמעת
   foul *= foulFactor(def.p.stamina) // מגן מותש מושך ומחזיק
@@ -88,6 +99,7 @@ function defenderAction(m, h, near, d, side) {
 
   let steal = inside ? TURNOVERS.stealInside : d < 9 ? TURNOVERS.stealSet : TURNOVERS.stealTransition
   steal *= intensity.steal * opp.def.steal * att.risk
+  if (adv <= 0) steal *= drillEdge(opp.drills.defense, DRILL.defense.steal)
   steal *= clamp(1 + (eff(def, 'marking') - (inside ? duel(h) : passing(h))) / 130, 0.6, 1.5)
   if (rng.chance(steal)) {
     m.stealFrom(def, h)
@@ -182,7 +194,9 @@ export function shotOutcome(m, shooter, q, { isPenalty = false, lob = false } = 
   const near = nearestOpponent(m, shooter)
   let block = near.dist < 1.8 ? 0.2 : 0.07
   if (near.agent) block *= clamp(Math.exp(blockEdge(near.agent, shooter) * SHOOTING.block), 0.4, 2.2)
-  if (manAdvantage(m, shooter.team) > 0) block *= 1 + (m.teams[1 - shooter.team].mandown - 50) / 100 // תרגול 5 על 6
+  const rival = m.teams[1 - shooter.team]
+  if (manAdvantage(m, shooter.team) > 0) block *= 1 + (rival.mandown - 50) / 100 // תרגול 5 על 6
+  else block *= drillEdge(rival.drills.defense, DRILL.defense.block)
   if (quickRelease(shooter)) block *= HAND.block
   if (lob) block = 0
   return rng.weighted(['save', 'rebound', 'corner', 'miss', 'post', 'block'], (o) =>

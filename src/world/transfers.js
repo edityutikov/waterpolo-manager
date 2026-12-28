@@ -1,11 +1,11 @@
 import { isWindowOpen } from './calendar.js'
-import { pay, spendable, wageBill } from './finance.js'
+import { committedWages, pay, spendable } from './finance.js'
 import { notify } from './inbox.js'
 import { repairLineup } from './lineup.js'
-import { createProspect, freeNumber, levelOf } from './players.js'
+import { createProspect, freeNumber, levelOf, priceOf } from './players.js'
 import { createRng, hashSeed } from './rng.js'
 import { effect } from './staff.js'
-import { MIN_FIELD, MIN_FIT, MIN_KEEPERS, SQUAD_MAX, SQUAD_SIZE, foreignCap, foreignCount, futureSquadOf, futureSquads, hasEnoughFit, isFit, isForeign, squadOf } from './squads.js'
+import { MIN_FIELD, MIN_KEEPERS, SQUAD_MAX, SQUAD_SIZE, foreignCap, foreignCount, futureSquadOf, futureSquads, hasEnoughFit, isFit, isForeign, leaveBlock, squadOf } from './squads.js'
 
 export const MAX_ATTEMPTS = 3
 const COOLDOWN = 6 // מועדים עד שאפשר לחזור לשולחן
@@ -60,7 +60,7 @@ export function offerBlock(career, player) {
   if (!fitsQuota(future, club, player)) return `מכסת הזרים מלאה (${foreignCount(future, club)}/${foreignCap(club)}, כולל העברות ממתינות)`
   const talk = career.market.talks[player.id]
   if (talk?.closedUntil > career.day) return 'המועדון הפסיק את המשא ומתן. אפשר לנסות שוב בעוד כמה שבועות'
-  if (wageBill(future) + player.salary > career.finance.wageCap) return 'השכר שלו לא נכנס בתקרת השכר. אפשר להעביר כסף לתקרה במסך הכספים'
+  if (committedWages(career) + player.salary > career.finance.wageCap) return 'השכר שלו לא נכנס בתקרת השכר. אפשר להעביר כסף לתקרה במסך הכספים'
   if (club.budget <= 0) return 'אין כסף בקופה'
   if (career.finance.transferBudget <= 0) return 'תקציב ההעברות נגמר. אפשר להעביר אליו כסף במסך הכספים'
   return null
@@ -85,7 +85,7 @@ export function makeOffer(career, playerId, amount) {
 
 // ---------- ביצוע עסקאות ----------
 
-const forgetPlayer = (market, playerId) => ({
+export const forgetPlayer = (market, playerId) => ({
   ...market,
   listed: market.listed.filter((id) => id !== playerId),
   offers: market.offers.filter((o) => o.playerId !== playerId),
@@ -105,12 +105,12 @@ function agree(career, player, to, fee) {
   return notify(waiting, 'transfer', text)
 }
 
-// השחקנים עוברים למועדון החדש, עם מספר כובע פנוי
+// השחקנים עוברים למועדון החדש, עם מספר כובע פנוי. צעיר בלי חוזה בוגרים חותם שם על חוזה ראשון.
 export function movePlayers(players, deals) {
   const next = { ...players }
   for (const { playerId, to } of deals) {
     const player = next[playerId]
-    next[playerId] = { ...player, clubId: to, number: freeNumber(squadOf({ players: next }, to), player.position) }
+    next[playerId] = { ...player, clubId: to, salary: player.salary || priceOf(player).salary, number: freeNumber(squadOf({ players: next }, to), player.position) }
   }
   return next
 }
@@ -156,12 +156,7 @@ export function executeTransfers(career) {
 // למה אי אפשר למכור. null = אפשר. נבדק על הסגל אחרי ההעברות הממתינות.
 export function sellBlock(career, player) {
   if (pendingDeal(career, player.id)) return 'כבר סוכמה העברה של השחקן'
-  const squad = futureSquadOf(career, career.clubId)
-  const keepers = squad.filter((p) => p.position === 'GK').length
-  if (player.position === 'GK' && keepers <= MIN_KEEPERS) return `חייבים להישאר ${MIN_KEEPERS} שוערים בסגל`
-  if (player.position !== 'GK' && squad.length - keepers <= MIN_FIELD) return `חייבים להישאר ${MIN_FIELD} שחקני שדה בסגל`
-  if (isFit(player) && !hasEnoughFit(squad.filter((p) => p.id !== player.id && isFit(p)))) return `יש יותר מדי פצועים: חייבים להישאר ${MIN_FIT} כשירים, כולל שוער`
-  return null
+  return leaveBlock(futureSquadOf(career, career.clubId), player)
 }
 
 function clubBlock(buyer, squad, player, amount) {

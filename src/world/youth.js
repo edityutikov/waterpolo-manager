@@ -1,16 +1,21 @@
 import { WEIGHTS, attrsOf } from '../data/positions.js'
 import { CALENDAR, SEASON_DAYS } from './calendar.js'
+import { DEFAULT_SESSIONS, loadOf } from '../data/training.js'
+import { playSharpness, restSharpness, summerSharpness, trainingFloor } from './condition.js'
 import { notify } from './inbox.js'
 import { repairLineup } from './lineup.js'
-import { FIELD_TEMPLATE, createPlayer, emptySeason, freeNumber, levelOf, priceOf, withAttrs } from './players.js'
+import { CONTRACT_AGE, FIELD_TEMPLATE, createPlayer, emptySeason, freeNumber, isUnsigned, levelOf, priceOf, resetSeason, withAttrs } from './players.js'
 import { clamp, createRng, hashSeed } from './rng.js'
-import { SQUAD_MAX, foreignCap, foreignCount, futureSquadOf, isForeign, squadOf } from './squads.js'
+import { SQUAD_MAX, foreignCap, foreignCount, futureSquadOf, isForeign, leaveBlock, squadOf } from './squads.js'
 import { effect, potentialError, staffOf } from './staff.js'
+import { forgetPlayer, pendingDeal } from './transfers.js'
 import { playYouthRound, youthPosition } from './youthLeague.js'
 
 // מחלקת הנוער נשמרת רק למועדון של המשתמש:
 // career.youth = { u18: [שחקנים], u16: [שחקנים], watch: { id: הדירוג בעדכון האחרון }, tables: { u18, u16 } }
 // שחקן נוער הוא שחקן רגיל, עם marks: הדירוג המדויק ב-4 המחזורים האחרונים.
+// signed: כבר יש לו חוזה בוגרים (נקנה, למשל), והשכר שלו משולם גם בנוער. לכל השאר אין שכר, גם אחרי הקידום ועד גיל 19.
+// elsewhere: { season, ratings } של הרמה השנייה, נוער או בוגרים, כדי ששערי נוער לא ייספרו בבוגרים.
 
 export const LAYERS = ['u18', 'u16']
 export const LAYER_NAMES = { u18: 'עד 18', u16: 'עד 16' }
@@ -86,7 +91,8 @@ const remove = (squad, p) => squad.splice(squad.indexOf(p), 1)[0]
 
 function trimLayer(squad) {
   const gone = []
-  const weakest = (list) => [...list].sort(byOverall).at(-1)
+  // מי שיש לו חוזה לא מוותרים עליו כל עוד יש אחר
+  const weakest = (list) => [...list].sort((a, b) => Boolean(b.signed) - Boolean(a.signed) || byOverall(a, b)).at(-1)
   while (squad.filter(isKeeper).length > LAYER_KEEPERS[1]) gone.push(remove(squad, weakest(squad.filter(isKeeper))))
   while (squad.length > LAYER_MAX) gone.push(remove(squad, weakest(squad.filter((p) => !isKeeper(p)))))
   return gone
@@ -155,12 +161,32 @@ function youthReport(career) {
   return notify(career, 'youth', text.slice(0, 199))
 }
 
+const GAME = { seconds: 16 * 60, tired: [25, 45] } // משחק נוער טיפוסי: דקות, וכמה רעננות הוא עולה
+
+// מי ששיחק במחזור צובר כושר משחק ומתעייף, כמו בבוגרים
+function afterRound(before, after, rng) {
+  const apps = new Map(before.map((p) => [p.id, p.season.apps]))
+  return after.map((p) =>
+    p.season.apps === apps.get(p.id) ? p : { ...p, sharpness: playSharpness(p.sharpness, GAME.seconds), stamina: Math.round(Math.max(15, p.stamina - rng.range(...GAME.tired))) },
+  )
+}
+
+// בין מועדים: עומס רגיל קבוע, בלי קשר לתוכנית האימונים של הבוגרים
+export function restYouth(career, days) {
+  const floor = trainingFloor(DEFAULT_SESSIONS, 0, 0)
+  const recovery = (loadOf(DEFAULT_SESSIONS).recovery * days) / 7
+  const rested = (p) => ({ ...p, stamina: Math.round(Math.min(100, p.stamina + recovery)), sharpness: restSharpness(p, days, floor) })
+  return { ...career, youth: { ...career.youth, u18: career.youth.u18.map(rested), u16: career.youth.u16.map(rested) } }
+}
+
 export function youthWeek(career) {
   let next = playYouthRound(career, career.day)
   const rng = createRng(hashSeed(career.seed, career.year, career.day, 'youthWeek'))
   const progress = effect(career, 'youth', 'progress')
   const youth = { ...next.youth, watch: { ...next.youth.watch } }
   for (const layer of LAYERS) youth[layer] = youth[layer].map((p) => develop(p, progress, rng))
+  const gameRng = createRng(hashSeed(career.seed, career.year, career.day, 'youthGame'))
+  for (const layer of LAYERS) youth[layer] = afterRound(career.youth[layer], youth[layer], gameRng)
   next = { ...next, youth }
   for (const p of youthPlayers(next)) {
     if (youth.watch[p.id] === undefined || p.overall < youth.watch[p.id] + WATCH_STEP) continue
@@ -192,10 +218,16 @@ export function promoteBlock(career, player) {
   return null
 }
 
-// שחקן נוער הופך לבוגר: בלי נתוני המעקב, עם מספר כובע פנוי ומחיר לפי הדירוג הנוכחי
-export function toSenior(player, squad) {
-  const p = { ...player, number: freeNumber(squad, player.position), ...priceOf(player), season: emptySeason(), ratings: [] }
+// מחליף בין הסטטיסטיקה של הנוער לזו של הבוגרים, ושומר את השנייה בצד
+const switchLevel = ({ season, ratings, elsewhere }) => ({ ...(elsewhere ?? { season: emptySeason(), ratings: [] }), elsewhere: { season, ratings } })
+
+// שחקן נוער הופך לבוגר: בלי נתוני המעקב, עם מספר כובע פנוי ושווי לפי הדירוג הנוכחי.
+// שכר: מי שחתום ממשיך עם החוזה שלו, מי שחותם עכשיו (או כבר בן 19) לפי הדירוג, וכל השאר בלי שכר.
+export function toSenior(player, squad, signing = player.age >= CONTRACT_AGE) {
+  const { value, salary } = priceOf(player)
+  const p = { ...player, number: freeNumber(squad, player.position), value, salary: player.signed ? player.salary : signing ? salary : 0, ...switchLevel(player) }
   delete p.marks
+  delete p.signed
   return p
 }
 
@@ -207,7 +239,7 @@ export function promoteYouth(career, id) {
   const maker = factory(career, rng)
   if (!isOver(career)) fillLayers(youth, maker, rng) // אחרי סוף העונה השכבות מתמלאות במעבר
   const squad = squadOf(career, career.clubId)
-  const senior = toSenior(player, squad)
+  const senior = toSenior(player, squad, graduates(career).includes(player))
   // בספסל שהתקצר בגלל פצועים הוא נכנס מיד לטופס
   const lineup = repairLineup(career.lineup, [...squad, senior])
   return notify(
@@ -215,6 +247,43 @@ export function promoteYouth(career, id) {
     'youth',
     `${player.name}, בן ${player.age}, עלה מהנוער לסגל הבוגרים.`,
   )
+}
+
+// ---------- חזרה לנוער ----------
+
+export const isYouthAge = (p) => p.age >= PROMOTE_AGE && p.age <= GRADUATE_AGE
+
+// בן 16 חוזר ל-עד 16, ואם היא מלאה ל-עד 18. בני 17-18 רק ל-עד 18. undefined = אין מקום.
+export const layerFor = (career, player) =>
+  (player.age <= 16 ? ['u16', 'u18'] : ['u18']).find((layer) => {
+    const squad = career.youth[layer]
+    return squad.length < LAYER_MAX && (!isKeeper(player) || squad.filter(isKeeper).length < LAYER_KEEPERS[1])
+  })
+
+// null = אפשר להחזיר. נבדקים גם הסגל של היום וגם הסגל אחרי ההעברות הממתינות.
+export function returnBlock(career, player) {
+  if (!isYouthAge(player)) return `אפשר להחזיר לנוער רק בגיל ${PROMOTE_AGE}-${GRADUATE_AGE}`
+  if (isOver(career)) return 'העונה הסתיימה. אפשר להחזיר לנוער מתחילת העונה הבאה'
+  if (pendingDeal(career, player.id)) return 'כבר סוכמה העברה של השחקן'
+  if (player.injury) return 'השחקן פצוע. אפשר להחזיר אותו לנוער אחרי שיחלים'
+  const block = leaveBlock(squadOf(career, career.clubId), player) ?? leaveBlock(futureSquadOf(career, career.clubId), player)
+  if (block) return block
+  if (!layerFor(career, player)) return `אין מקום בנוער: עד ${LAYER_MAX} שחקנים ו-${LAYER_KEEPERS[1]} שוערים בכל שכבה`
+  return null
+}
+
+// הרעננות, כושר המשחק, המורל והחוזה עוברים איתו. ההרכב מתמלא במחליף הטוב ביותר, כמו אחרי מכירה.
+export function returnToYouth(career, id) {
+  const player = career.players[id]
+  if (player?.clubId !== career.clubId || returnBlock(career, player)) return career
+  const layer = layerFor(career, player)
+  const squad = career.youth[layer]
+  const young = { ...player, number: freeNumber(squad, player.position), marks: [], ...(!isUnsigned(player) && { signed: true }), ...switchLevel(player) }
+  const players = { ...career.players }
+  delete players[id]
+  const next = { ...career, players, market: forgetPlayer(career.market, id), youth: { ...career.youth, [layer]: [...squad, young] } }
+  next.lineup = repairLineup(career.lineup, squadOf(next, career.clubId))
+  return notify(next, 'youth', `${player.name}, בן ${player.age}, חזר לנוער וישחק בקבוצת ${LAYER_NAMES[layer]}.`)
 }
 
 // מי שמגיע ל-19 ומחכה להחלטת המאמן בסוף העונה
@@ -230,7 +299,15 @@ export function releaseGraduates(career, ids) {
 
 // ---------- מעבר עונה ----------
 
-const ageYouth = (p) => ({ ...p, age: p.age + 1, startOverall: p.overall, ...priceOf({ ...p, age: p.age + 1 }), season: emptySeason(), ratings: [], marks: [] })
+const ageYouth = (p) => ({
+  ...resetSeason(p),
+  age: p.age + 1,
+  startOverall: p.overall,
+  ...priceOf({ ...p, age: p.age + 1 }),
+  stamina: 100,
+  sharpness: summerSharpness(p.sharpness),
+  marks: [],
+})
 
 // גיל 17 עולה תמיד, הטובים מבני 16 משלימים את השכבה, ושכבה חדשה של בני 14-15 נכנסת.
 // recruit = הטוב ביותר בעמדה, להשלמת סגל בוגרים שהתרוקן. נקרא לפני finish.

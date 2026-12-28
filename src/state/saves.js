@@ -14,7 +14,7 @@ import { leagueRounds } from '../world/schedule.js'
 import { SQUAD_MAX, futureSquads, isLegalSquad, leagueClubIds, squadOf } from '../world/squads.js'
 import { DRILLS } from '../world/training.js'
 import { LAYERS, LAYER_MAX, LAYER_MIN } from '../world/youth.js'
-import { canMigrate, migrateCareer } from './migrate.js'
+import { canMigrate, fillDefaults, migrateCareer } from './migrate.js'
 
 export const SLOT_IDS = [1, 2, 3]
 const keyOf = (slot) => `waterpolo-manager:save:${slot}`
@@ -30,6 +30,9 @@ const idsOf = (list) => list.map((x) => x.id)
 const isList = (v, max, test) => Array.isArray(v) && v.length <= max && v.every(test)
 const isMoney = (v) => isNum(v, -1e11, 1e11)
 
+const validStats = ({ season, ratings }) =>
+  isList(ratings, 5, (r) => isNum(r, 0, 10)) && isObject(season) && ['apps', 'goals', 'assists', 'saves', 'exclusions'].every((k) => isInt(season[k], 0, 1e5))
+
 function validPlayer(p, id) {
   return (
     isObject(p) && p.id === id && isText(p.name, 60) && isInt(p.number, 1, 99) &&
@@ -40,10 +43,13 @@ function validPlayer(p, id) {
     isObject(p.attrs) && attrsOf(p.position).every((k) => isNum(p.attrs[k], 1, 99)) &&
     ['left', 'right'].includes(p.hand) && isInt(p.height, 150, 230) && isInt(p.weight, 50, 160) &&
     (p.injury === null || (isObject(p.injury) && Object.hasOwn(INJURIES, p.injury.type) && isInt(p.injury.days, 1, MAX_DAYS))) &&
-    isList(p.ratings, 5, (r) => isNum(r, 0, 10)) &&
-    isObject(p.season) && ['apps', 'goals', 'assists', 'saves', 'exclusions'].every((k) => isInt(p.season[k], 0, 1e5))
+    validStats(p) && validExtras(p)
   )
 }
+
+// שדות שנוספו בתוך גרסה 6: הסטטיסטיקה של הרמה השנייה, וחוזה בוגרים של שחקן נוער
+const validExtras = ({ elsewhere, signed }) =>
+  (signed === undefined || signed === true) && (elsewhere === undefined || (isObject(elsewhere) && validStats(elsewhere)))
 
 const isPair = (v, max) => Array.isArray(v) && v.length === 2 && v.every((x) => isInt(x, 0, max))
 
@@ -190,6 +196,7 @@ export function validateCareer(c) {
   check(isList(c.finance.ledger, 1000, (e) => isObject(e) && isInt(e.day, 0, SEASON_DAYS) && Object.hasOwn(LEDGER_LABELS, e.type) && isMoney(e.amount) && typeof e.note === 'string' && e.note.length <= 80))
   check(validMarket(c.market, c))
   check(isList(c.inbox, 40, (m) => isObject(m) && isInt(m.year, 2000, 3000) && isInt(m.day, 0, SEASON_DAYS) && isText(m.kind, 20) && isText(m.text, 200)))
+  check(isInt(c.unread, 0, 40))
   check(isList(c.history, 1000, (h) => validHistory(h, c.clubs)))
   return c
 }
@@ -200,7 +207,7 @@ const isNewer = (version) => Number.isInteger(version) && version > SAVE_VERSION
 // המקור לא משתנה. הוא מוחלף רק בשמירה הבאה, אחרי שהקריירה נפתחה.
 function readCareer(career) {
   if (isNewer(career?.version)) throw new Error('השמירה נוצרה בגרסה חדשה יותר של המשחק. צריך לעדכן את המשחק כדי לפתוח אותה')
-  if (!canMigrate(career?.version)) return validateCareer(career)
+  if (!canMigrate(career?.version)) return validateCareer(fillDefaults(career))
   let next
   try {
     next = migrateCareer(career)

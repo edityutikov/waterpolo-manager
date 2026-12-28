@@ -110,13 +110,15 @@ test('הרחקה מסתיימת מוקדם כשהקבוצה זוכה בכדור'
   assert.equal(d.state, 'play')
 })
 
+const keeperOf = (m, team) => m.agents.find((a) => a.team === team && a.slot === 'GK')
+
 test('שער מסיים הרחקה', () => {
   const m = live()
   const d = defender(m)
   const by = m.ball.holder
   m.callExclusion(d, by)
   untilLive(m)
-  m.scoreGoal({ by, assist: null })
+  m.scoreGoal({ by, keeper: keeperOf(m, 1 - by.team), assist: null })
   assert.equal(m.teams[by.team].score, 1)
   run(m, 0.2)
   assert.equal(d.state, 'play')
@@ -199,7 +201,7 @@ test('חילופים: תוך כדי משחק, בעצירה, וחסימת שוע�
   assert.ok(m.requestSub(0, a.p.id, in2.id, 'stoppage'))
   assert.equal(a.p.id, in1.id)
   untilLive(m)
-  m.scoreGoal({ by: m.agents.find((x) => x.team === 1 && x.slot === 'CF'), assist: null })
+  m.scoreGoal({ by: m.agents.find((x) => x.team === 1 && x.slot === 'CF'), keeper: keeperOf(m, 0), assist: null })
   assert.equal(a.p.id, in2.id)
 })
 

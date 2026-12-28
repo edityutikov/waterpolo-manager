@@ -8,6 +8,8 @@ import { effect } from '../world/staff.js'
 import { pickBaseTactics } from './coachAI.js'
 import { MatchEngine } from './matchEngine.js'
 
+const drillsOf = ({ training: { attack, defense, center } }) => ({ attack, defense, center })
+
 // בונה את משחק המשתמש במועד הנוכחי
 export function createUserMatch(career) {
   const fixture = userFixture(career)
@@ -25,7 +27,7 @@ export function createUserMatch(career) {
       composure: effect(career, 'assistant', 'composure', clubId),
       drain: effect(career, 'fitness', 'drain', clubId),
       hurtable: hurtableIds(career, clubId),
-      ...(mine && { powerplay: career.training.powerplay, mandown: career.training.mandown, cohesion: career.training.cohesion, zonal: career.training.zonal }),
+      ...(mine && { powerplay: career.training.powerplay, mandown: career.training.mandown, cohesion: career.training.cohesion, zonal: career.training.zonal, drills: drillsOf(career) }),
     }
   }
   return new MatchEngine({

@@ -4,8 +4,12 @@ import { POOL } from '../engine/rules.js'
 const SIDES = [POOL.W + 1.0, -1.5] // המיקום לרוחב הבריכה של הרגליים, מחוץ למים
 const LEAD = 3 // השופט המוביל לפני הכדור, לכיוון השער המותקף
 const TRAIL = 5 // והאחורי מאחוריו
-const SPEED = 4.5 // מטרים לשנייה
-export const SIGNAL_SECONDS = 1.1
+// מטרים לשנייה בזמן המשחק, כמו מהירות השחיינים (עד כ-2.6 בספרינט). ככה השופט עומד בקצב גם ב-x4.
+export const SPEED = 4
+const EASE = 2.5 // האטה רכה בחצי המטר האחרון
+const BREAKAWAY = 1.5 // במתפרצת: כמה לפני הרץ הראשון
+const LAG = 3
+export const SIGNAL_SECONDS = 0.8
 const SIZE = 0.9
 export const REFEREE_HEIGHT = 1.5 * SIZE // ביחידות של ההיטל, כולל יד מורמת
 const CALLS = new Set(['whistle', 'foul', 'goal']) // עבירה, הרחקה, פנדל, שער
@@ -14,10 +18,12 @@ const along = (y) => Math.max(1, Math.min(POOL.L - 1, y))
 
 // לאן כל שופט רוצה להגיע. התפקידים מתחלפים עם כיוון ההתקפה.
 export function refereeTargets(engine) {
-  const { ball, possession, teams } = engine
+  const { ball, possession, teams, counter } = engine
   if (possession === null) return [along(ball.y), along(ball.y)]
   const { dir } = teams[possession]
-  const lead = along(ball.y + dir * LEAD)
+  // המוביל רץ עם הראשון במתפרצת, ולא מחכה שהכדור יגיע אליו
+  const front = counter?.runners.length ? Math.max(...counter.runners.map((a) => a.y * dir)) * dir + dir * BREAKAWAY : ball.y
+  const lead = along(dir * Math.max((ball.y + dir * LEAD) * dir, front * dir))
   const trail = along(ball.y - dir * TRAIL)
   return dir < 0 ? [lead, trail] : [trail, lead]
 }
@@ -27,9 +33,10 @@ export function createReferees(still) {
   let last = null
   let time = 0
 
-  function update(engine, fx, now) {
-    const dt = last === null ? 0 : Math.min(0.1, Math.max(0, now - last))
-    last = now
+  // now: זמן אמת, לסימון ולאפקטים. clock: זמן המשחק, ולכן ההליכה מואצת ומושהית יחד איתו.
+  function update(engine, fx, now, clock) {
+    const dt = last === null ? 0 : Math.min(1.5, Math.max(0, clock - last))
+    last = clock
     time = now
     const targets = refereeTargets(engine)
     for (const f of fx) {
@@ -42,8 +49,10 @@ export function createReferees(still) {
     }
     refs.forEach((r, i) => {
       const gap = targets[i] - r.y
-      const step = Math.min(Math.abs(gap), SPEED * dt, Math.abs(gap) * dt * 3)
-      r.moving = now >= r.until && step > 0.004
+      const step = Math.min(Math.abs(gap), SPEED * dt, Math.abs(gap) * dt * EASE)
+      // מסמנים בעמידה, אבל לא על חשבון המשחק: כשהוא מתרחק השופט ממשיך ללכת עם היד למעלה
+      const free = now >= r.until || Math.abs(gap) > LAG
+      r.moving = free && step > 0.004
       if (!r.moving) return
       r.y += Math.sign(gap) * step
       r.walk += step

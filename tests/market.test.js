@@ -4,7 +4,7 @@ import { homeGate, totalsByType, wageBill, weeklySponsor } from '../src/world/fi
 import { isValidLineup, lineupIds } from '../src/world/lineup.js'
 import { createRng } from '../src/world/rng.js'
 import { SQUAD_MAX, squadOf } from '../src/world/squads.js'
-import { noUnits } from '../src/data/training.js'
+import { NEW_DRILLS, noUnits } from '../src/data/training.js'
 import { ageRate, trainPlayer, trainWeek } from '../src/world/training.js'
 import { MAX_ATTEMPTS, answerOffer, askingPrice, buyerBlock, isInterested, makeOffer, offerBlock, searchPlayers, sellBlock, toggleListed, weeklyOffers } from '../src/world/transfers.js'
 import { make, mine, playDay, rich, target, valid, withStaff } from './helpers.js'
@@ -141,11 +141,12 @@ test('אימונים: המיקוד קובע מה משתפר, וצעירים מת
   assert.ok(ageRate(18) > ageRate(24) && ageRate(24) > ageRate(30))
   assert.ok(season({ ...p, age: 18 }, 'swimming').attrs.speed > p.attrs.speed)
 
-  const c = trainWeek({ ...withStaff(make()), training: { units: { ...noUnits(), powerplay: 12 }, sessions: 6, powerplay: 50, mandown: 90, cohesion: 80, zonal: 50 } })
-  assert.equal(c.training.powerplay, 53.9) // בלי עוזר מאמן: 90% מהקצב
-  assert.equal(c.training.zonal, 50) // לא יורד מתחת ל-50
-  assert.equal(c.training.mandown, 88.5)
-  assert.equal(c.training.cohesion, 78.5)
+  const c = trainWeek({ ...withStaff(make()), training: { units: { ...noUnits(), powerplay: 12 }, sessions: 6, powerplay: 50, mandown: 90, cohesion: 80, zonal: 50, ...NEW_DRILLS } })
+  const drill = (key) => Number(c.training[key].toFixed(6))
+  assert.equal(drill('powerplay'), 54.2) // בלי עוזר מאמן: 90% מהקצב
+  assert.equal(drill('zonal'), 50) // לא יורד מתחת ל-50
+  assert.equal(drill('mandown'), 88.8)
+  assert.equal(drill('cohesion'), 78.8)
 })
 
 test('כספים: שבוע רגיל רושם חסות ומשכורות, משחק בית מכניס, והיומן מסתכם לקופה', () => {

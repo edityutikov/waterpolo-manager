@@ -14,13 +14,23 @@ const UnitButton = ({ label, ...props }) => (
   <button type="button" aria-label={label} className="grid size-11 shrink-0 place-items-center rounded-lg bg-deep text-aqua disabled:text-mist disabled:opacity-40" {...props} />
 )
 
+const DRILL_NAMES = [
+  ['attack', 'התקפה'],
+  ['defense', 'הגנה'],
+  ['powerplay', 'אחד יותר'],
+  ['mandown', 'אחד פחות'],
+  ['center', 'משחק סנטר (2 מ׳)'],
+  ['zonal', 'אזורית'],
+  ['cohesion', 'טקטיקה'],
+]
+
 const LOAD_TONE = { light: 'bg-kelp', normal: 'bg-aqua', intense: 'bg-buoy', extreme: 'bg-rope' }
 const SESSIONS = Array.from({ length: MAX_SESSIONS - MIN_SESSIONS + 1 }, (_, i) => MIN_SESSIONS + i)
 
 export default function TrainingScreen() {
   const { career, dispatch } = useGame()
   const [details, setDetails] = useState(null)
-  const { units, sessions, powerplay, mandown, cohesion, zonal } = career.training
+  const { units, sessions } = career.training
   const total = unitsFor(sessions)
   const left = total - unitsUsed(units)
   const { recovery, floor } = conditionOf(career)
@@ -63,20 +73,19 @@ export default function TrainingScreen() {
           </ul>
 
           <SectionTitle>רמת התרגול</SectionTitle>
-          <Card className="space-y-3">
-            {[
-              ['אחד יותר', powerplay],
-              ['אחד פחות', mandown],
-              ['אזורית', zonal],
-              ['טקטיקה', cohesion],
-            ].map(([label, value]) => (
-              <div key={label} className="grid grid-cols-[4.5rem_1fr_2rem] items-center gap-3">
-                <span>{label}</span>
-                <Meter value={value} />
-                <span className="num text-end font-bold">{Math.round(value)}</span>
-              </div>
-            ))}
-            <p className="text-sm text-mist">50 היא רמה רגילה. יחידה אחת בשבוע שומרת על הרמה הזאת, שתיים מביאות לכ-75 וארבע לכ-88. בלי אימון הרמה יורדת לאט.</p>
+          <Card>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
+              {DRILL_NAMES.map(([key, label]) => (
+                <div key={key}>
+                  <div className="flex items-baseline justify-between gap-2 text-sm leading-tight">
+                    <dt className="truncate">{label}</dt>
+                    <dd className="num font-bold">{Math.round(career.training[key])}</dd>
+                  </div>
+                  <Meter value={career.training[key]} className="mt-1 !h-1.5" />
+                </div>
+              ))}
+            </dl>
+            <p className="mt-2 text-xs text-mist">50 היא רמה רגילה. יחידה אחת בשבוע מביאה לכ-60, שתיים לכ-80 וארבע לכ-90. בלי אימון הרמה יורדת לאט, ולא מתחת ל-50.</p>
           </Card>
         </Column>
         <Column>

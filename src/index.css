@@ -51,6 +51,11 @@
   }
 }
 
+/* הגובה הנראה. --app-height מתעדכן ב-ui/viewport.js, ו-100dvh הוא רק עד שהוא נטען */
+@utility h-app {
+  height: min(100dvh, var(--app-height, 100dvh));
+}
+
 @utility num {
   font-variant-numeric: tabular-nums;
 }
@@ -92,7 +97,7 @@
 dialog.sheet {
   margin: auto;
   width: min(30rem, calc(100vw - 2rem));
-  max-height: calc(100dvh - 1.5rem);
+  max-height: calc(min(100dvh, var(--app-height, 100dvh)) - 1.5rem);
   border-radius: 20px;
   background: var(--color-surface);
   color: inherit;
@@ -117,7 +122,7 @@ dialog.sheet::backdrop {
 dialog.rotate-overlay {
   width: 100vw;
   max-width: none;
-  height: 100dvh;
+  height: min(100dvh, var(--app-height, 100dvh));
   max-height: none;
   color: inherit;
   text-align: center;

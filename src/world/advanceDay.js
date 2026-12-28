@@ -1,7 +1,7 @@
 import { CALENDAR, SEASON_DAYS, restDays } from './calendar.js'
 import { playSharpness, restSharpness } from './condition.js'
 import { isKnockout, settleCups } from './cups.js'
-import { homeGate, pay, wageBill, weeklySponsor } from './finance.js'
+import { homeGate, pay, payroll, weeklySponsor } from './finance.js'
 import { MATCH_RISK, aggravate, contactInjuries, healDays, rollInjuries } from './injuries.js'
 import { notify } from './inbox.js'
 import { healthyLineup } from './lineup.js'
@@ -13,7 +13,7 @@ import { MARKET_REFRESH, effect, refreshStaffMarket, staffBill, staffOf, staffRe
 import { squadOf, userFixture } from './squads.js'
 import { conditionOf, trainWeek, trainingRisk } from './training.js'
 import { executeTransfers, weeklyOffers } from './transfers.js'
-import { youthWeek } from './youth.js'
+import { restYouth, youthWeek } from './youth.js'
 
 export const matchSeed = (career, fixture) => hashSeed(career.seed, career.year, 'match', fixture.id)
 
@@ -31,7 +31,8 @@ function afterMatch(p, stat, goalsAgainst, margin, rng) {
     saves: p.season.saves + stat.saves,
     exclusions: p.season.exclusions + stat.exclusions,
   }
-  next.ratings = [...p.ratings, matchRating(stat, p.position === 'GK', goalsAgainst, margin)].slice(-5)
+  const rating = matchRating(stat, p.position === 'GK', goalsAgainst, margin)
+  if (rating !== null) next.ratings = [...p.ratings, rating].slice(-5)
   return next
 }
 
@@ -70,7 +71,7 @@ function rest(career) {
     const recovery = (condition[p.clubId].recovery - Math.max(0, p.age - 27) * 1.2) * physio[p.clubId] * (days / 7)
     players[id] = { ...p, stamina: Math.round(clamp(p.stamina + recovery, 0, 100)), sharpness: restSharpness(p, days, condition[p.clubId].floor) }
   }
-  return { ...career, players }
+  return restYouth({ ...career, players }, days)
 }
 
 function settleHomeGame(career, mine) {
@@ -83,7 +84,7 @@ function settleWeek(career) {
   let next = trainWeek(career)
   next = rollInjuries(next, 'training', trainingRisk(career), { spread: true })
   next = pay(next, career.clubId, 'sponsor', weeklySponsor(career.clubs[career.clubId]))
-  next = pay(next, career.clubId, 'wages', -wageBill(squadOf(career, career.clubId)))
+  next = pay(next, career.clubId, 'wages', -payroll(career))
   next = pay(next, career.clubId, 'staff', -staffBill(career))
   next = staffReminder(youthWeek(next))
   if ((CALENDAR[career.day].week + 1) % MARKET_REFRESH === 0) next = refreshStaffMarket(next)

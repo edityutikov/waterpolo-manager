@@ -1,6 +1,6 @@
 import { NATURAL, MAX_LEFTIES, createPhysique } from '../data/physique.js'
 import { WEIGHTS, attrsOf } from '../data/positions.js'
-import { DEFAULT_SESSIONS, FOCUS_IDS, noUnits, unitsFor } from '../data/training.js'
+import { DEFAULT_SESSIONS, FOCUS_IDS, NEW_DRILLS, noUnits, unitsFor } from '../data/training.js'
 import { DEFAULT_TACTICS } from '../data/tactics.js'
 import { TRAINING_FOCUSES } from '../data/labels.js'
 import { OPENING_SHARPNESS } from '../world/condition.js'
@@ -243,11 +243,14 @@ function toV6(old) {
     players: withSharpness(old),
     youth: { ...old.youth, u18: old.youth.u18.map(fresh), u16: old.youth.u16.map(fresh) },
     tactics: { ...DEFAULT_TACTICS, attack: [attack], defense: [defense], intensity },
-    training: { ...drills, sessions, units: { ...noUnits(), [focus]: unitsFor(sessions) }, zonal: 50 },
+    training: { ...drills, sessions, units: { ...noUnits(), [focus]: unitsFor(sessions) }, zonal: 50, ...NEW_DRILLS },
   }
   const { name } = TRAINING_FOCUSES.find((f) => f.id === focus)
   return notify(next, 'season', `כל אימון מתחלק עכשיו ל-2 יחידות. כל ${unitsFor(sessions)} היחידות שלך על "${name}", וחלוקה לכמה נושאים מקדמת את השחקנים מהר יותר.`)
 }
+
+// שמירת גרסה 6 מלפני שלושת מדי התרגול החדשים ומונה ההודעות. שדה שכבר קיים לא משתנה.
+export const fillDefaults = (c) => (c?.training ? { unread: 0, ...c, training: { ...NEW_DRILLS, ...c.training } } : c)
 
 // מחזירה קריירה חדשה בגרסה הנוכחית בלי לשנות את המקור. אותה שמירה נותנת תמיד אותה תוצאה.
 // הקלט עוד לא נבדק: קובץ פגום עלול לזרוק שגיאה כאן, או להיפסל אחר כך ב-validateCareer.

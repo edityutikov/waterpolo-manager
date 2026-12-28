@@ -41,6 +41,15 @@ export const leagueClubIds = (career, leagueId) =>
 export const userFixture = (career) =>
   career.fixtures.find((f) => f.day === career.day && (f.home === career.clubId || f.away === career.clubId))
 
+// למה השחקן לא יכול לעזוב את הסגל הזה (מכירה, או חזרה לנוער). null = יכול.
+export function leaveBlock(squad, player) {
+  const keepers = squad.filter((p) => p.position === 'GK').length
+  if (player.position === 'GK' && keepers <= MIN_KEEPERS) return `חייבים להישאר ${MIN_KEEPERS} שוערים בסגל`
+  if (player.position !== 'GK' && squad.length - keepers <= MIN_FIELD) return `חייבים להישאר ${MIN_FIELD} שחקני שדה בסגל`
+  if (isFit(player) && !hasEnoughFit(squad.filter((p) => p.id !== player.id && isFit(p)))) return `יש יותר מדי פצועים: חייבים להישאר ${MIN_FIT} כשירים, כולל שוער`
+  return null
+}
+
 export function isLegalSquad(squad) {
   const keepers = squad.filter((p) => p.position === 'GK').length
   return keepers >= MIN_KEEPERS && squad.length - keepers >= MIN_FIELD && squad.length <= SQUAD_MAX
