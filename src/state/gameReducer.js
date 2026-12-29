@@ -1,6 +1,6 @@
 import { FOCUS_IDS, loadOf, trimUnits, unitsFor, unitsUsed } from '../data/training.js'
 import { SLOTS } from '../data/positions.js'
-import { advanceDay } from '../world/advanceDay.js'
+import { advance, advanceToEvent } from '../world/advance.js'
 import { offerContract, releasePlayer } from '../world/contracts.js'
 import { setWageCap } from '../world/finance.js'
 import { readInbox } from '../world/inbox.js'
@@ -11,7 +11,8 @@ import { answerOffer, makeOffer, toggleListed } from '../world/transfers.js'
 import { extendStaff, fireStaff, hireStaff } from '../world/staff.js'
 import { graduates, promoteYouth, releaseGraduates, returnToYouth, toggleWatch } from '../world/youth.js'
 
-export const initialState = { slot: null, career: null }
+// stop = למה נעצר הדילוג האחרון (advance.js). לא נשמר.
+export const initialState = { slot: null, career: null, stop: null }
 
 function careerReducer(career, action) {
   switch (action.type) {
@@ -40,8 +41,8 @@ function careerReducer(career, action) {
       return { ...career, training: { ...career.training, sessions, units: trimUnits(career.training.units, unitsFor(sessions)) } }
     }
     case 'FINISH_DAY':
-      // day מונע סגירה כפולה של אותו מועד. result חסר כשאין למשתמש משחק.
-      return action.day === career.day ? advanceDay(career, action.result) : career
+      // date מונע סגירה כפולה של אותו מועד. result חסר כשאין למשתמש משחק, ואז זה שבוע שלם קדימה.
+      return action.date === career.date ? advance(career, action.result) : career
     case 'NEXT_SEASON':
       // קודם צריך להחליט על כל מי שמסיים את הנוער
       return action.year === career.year && !graduates(career).length ? startNextSeason(career) : career
@@ -79,9 +80,10 @@ function careerReducer(career, action) {
 }
 
 export function gameReducer(state, action) {
-  if (action.type === 'OPEN') return { slot: action.slot, career: action.career }
+  if (action.type === 'OPEN') return { slot: action.slot, career: action.career, stop: null }
   if (action.type === 'CLOSE') return initialState
   if (!state.career) return state
+  if (action.type === 'NEXT_EVENT') return action.date === state.career.date ? { ...state, ...advanceToEvent(state.career) } : state
   const career = careerReducer(state.career, action)
-  return career === state.career ? state : { ...state, career }
+  return career === state.career ? state : { ...state, career, stop: career.date === state.career.date ? state.stop : null }
 }

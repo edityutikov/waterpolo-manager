@@ -4,12 +4,12 @@ import { FIELD_SLOTS } from '../src/data/positions.js'
 import { createUserMatch } from '../src/engine/createMatch.js'
 import { clubReport, clubResults } from '../src/world/scouting.js'
 import { squadOf, userFixture } from '../src/world/squads.js'
-import { make, playSeason, playUntil, withStaff } from './helpers.js'
+import { make, playSeason, playUntil, withStaff, at, kickoff } from './helpers.js'
 
 // הרבה תובנות: אנליסט ברמה הגבוהה ביותר, ורופא שנותן צפי מדויק
 const full = (c) => withStaff(c, { analyst: 5, doctor: 5 })
-const fresh = full(make())
-const played = playUntil(fresh, 12)
+const fresh = kickoff(full(make()))
+const played = playUntil(fresh, at(fresh, 'league', 6))
 const over = playSeason(full(make({ seed: 12, clubId: 'hun-1' }))) // עונה עם הכרעות בפנדלים
 const ids = (list) => list.map((x) => x.id)
 
@@ -59,7 +59,7 @@ test('5 משחקים אחרונים: כל המפעלים, מהאחרון לרא�
   let shootouts = 0
   for (const id of Object.keys(over.clubs)) {
     const list = clubResults(over, id)
-    assert.ok(list.every((r, i) => i === 0 || list[i - 1].day >= r.day))
+    assert.ok(list.every((r, i) => i === 0 || list[i - 1].date >= r.date))
     for (const r of list) {
       if (r.shootout) shootouts++
       if (r.shootout) assert.ok(r.goalsFor === r.goalsAgainst && r.outcome !== 'D')
@@ -73,7 +73,7 @@ test('5 משחקים אחרונים: כל המפעלים, מהאחרון לרא�
   }
   assert.ok(shootouts > 0)
   const comps = new Set(Object.keys(over.clubs).flatMap((id) => clubResults(over, id).map((r) => r.comp)))
-  assert.deepEqual([...comps].sort(), ['cup', 'euro', 'league'])
+  assert.deepEqual([...comps].sort(), ['cup', 'euro', 'league', 'playoff'])
 })
 
 test('ראש בראש: מנקודת המבט שלי, ורק העונה', () => {
@@ -141,7 +141,7 @@ test('פצוע לא מופיע בהרכב המשוער, ומופיע בשאר ה
 })
 
 test('אנליסט: בלעדיו הדוח בסיסי, ומספר התובנות עולה עם הרמה', () => {
-  const c = playUntil(make(), 6)
+  const c = playUntil(make(), at(make(), 'league', 3))
   const count = (levels) => clubReport(withStaff(c, levels), RIVAL)
   const basic = count({})
   assert.deepEqual(basic.insights, [])

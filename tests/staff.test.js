@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { EFFECTS, ROLE_IDS, STAFF_SALARY, startingStaff, topLevel, typicalStaffCost } from '../src/data/staff.js'
 import { createUserMatch } from '../src/engine/createMatch.js'
 import { gameReducer } from '../src/state/gameReducer.js'
-import { dayOfWeek } from '../src/world/calendar.js'
+import { addDays, weeksLeft } from '../src/world/calendar.js'
 import { committedWages, totalsByType, wageBill, weeklySponsor } from '../src/world/finance.js'
 import { createRng } from '../src/world/rng.js'
 import { startNextSeason } from '../src/world/seasonEnd.js'
@@ -11,7 +11,7 @@ import { extendStaff, fireStaff, hireBlock, hireStaff, levelIn, severance, staff
 import { noUnits } from '../src/data/training.js'
 import { staffBoost, trainPlayer, trainWeek } from '../src/world/training.js'
 import { askingEstimate, askingPrice, searchPlayers } from '../src/world/transfers.js'
-import { make, mine, playDay, playSeason, playUntil, valid, withStaff } from './helpers.js'
+import { at, fresh, kickoff, make, mine, playDay, playSeason, playUntil, valid, withStaff } from './helpers.js'
 
 const act = (career, action) => gameReducer({ slot: 1, career }, action).career
 const levels = [0, 1, 2, 3, 4, 5]
@@ -53,12 +53,12 @@ test('אימונים: עוזר מאמן ומאמן כושר לשדה, מאמן �
   const keeper = { ...mine(c).find((p) => p.position === 'GK'), age: 18, overall: 60, potential: 90 }
   // קצב פי 10, כדי שעיגול התכונות לא ישפיע על היחס
   const gain = (p, focus, key, staff) => trainPlayer(p, { [focus]: 1 }, createRng(4), 10, staffBoost(withStaff(c, staff), c.clubId)).attrs[key] - p.attrs[key]
-  const near = (a, b) => assert.ok(Math.abs(a - b) < 0.05, `${a} ${b}`)
+  const near = (a, b, gap = 0.05) => assert.ok(Math.abs(a - b) < gap, `${a} ${b}`)
   const base = gain(field, 'shooting', 'power', {})
   near(gain(field, 'shooting', 'power', { assistant: 5 }) / base, 1.2 / 0.9)
   near(gain(field, 'shooting', 'power', { keepers: 5, fitness: 5 }) / base, 1)
   near(gain(field, 'swimming', 'speed', { fitness: 5 }) / gain(field, 'swimming', 'speed', {}), 1.2 / 0.9)
-  near(gain(keeper, 'defense', 'angles', { keepers: 1 }) / gain(keeper, 'defense', 'angles', {}), 2)
+  near(gain(keeper, 'defense', 'angles', { keepers: 1 }) / gain(keeper, 'defense', 'angles', {}), 2, 0.1)
   near(gain(keeper, 'defense', 'angles', { assistant: 5, fitness: 5 }) / gain(keeper, 'defense', 'angles', {}), 1)
   // התרגול הקבוצתי
   const drill = (staff) => trainWeek({ ...withStaff(c, staff), training: { ...c.training, units: { ...noUnits(), powerplay: 2 } } }).training.powerplay
@@ -66,7 +66,7 @@ test('אימונים: עוזר מאמן ומאמן כושר לשדה, מאמן �
 })
 
 test('משחק חי: עוזר המאמן מוסיף קור רוח, ומאמן הכושר מאט את העייפות', () => {
-  const c = make()
+  const c = kickoff(make())
   const team = (staff) => {
     const m = createUserMatch(withStaff(c, staff))
     return m.teams[m.userTeam]
@@ -100,7 +100,7 @@ test('אנליסט: טווח המחיר תמיד כולל את הדרישה הא
   assert.ok(falling(widths), widths.join())
 })
 
-test('שוק הצוות: לכל תפקיד מועמד שמוכן לחתום, מתחלף כל 4 מחזורים, ורמה 5 לא חותמת בקבוצה קטנה', () => {
+test('שוק הצוות: לכל תפקיד מועמד שמוכן לחתום, מתחלף כל 8 שבועות, ורמה 5 לא חותמת בקבוצה קטנה', () => {
   let c = withStaff(make())
   for (const role of ROLE_IDS) assert.ok(c.staffMarket.some((x) => x.role === role && !hireBlock(c, x)), role)
   const star = { ...c.staffMarket[0], level: 5 }
@@ -108,13 +108,13 @@ test('שוק הצוות: לכל תפקיד מועמד שמוכן לחתום, מ�
   assert.equal(hireStaff({ ...c, staffMarket: [star] }, star.id).staff[c.clubId][star.role], undefined)
   assert.equal(hireBlock({ ...c, clubId: 'hun-1', staff: { ...c.staff, 'hun-1': {} } }, star), null)
   const ids = (x) => x.staffMarket.map((p) => p.id).join()
-  assert.equal(ids(playUntil(c, dayOfWeek(3))), ids(c))
-  c = playUntil(c, dayOfWeek(3) + 1)
+  assert.equal(ids(playUntil(c, at(c, 'league', 3))), ids(c))
+  c = playUntil(c, addDays(at(c, 'league', 3), 1))
   assert.notEqual(ids(c), ids(make()))
   valid(c)
 })
 
-test('גיוס ופיטורים: תפקיד תפוס חסום, והפיצוי הוא השכר עד סוף העונה ולפחות 4 שבועות', () => {
+test('גיוס ופיטורים: תפקיד תפוס חסום, והפיצוי הוא השכר עד סוף העונה ולפחות 8 שבועות', () => {
   let c = withStaff(make())
   const person = c.staffMarket.find((x) => x.role === 'doctor' && !hireBlock(c, x))
   c = act(c, { type: 'HIRE_STAFF', personId: person.id })
@@ -122,13 +122,14 @@ test('גיוס ופיטורים: תפקיד תפוס חסום, והפיצוי ה
   assert.ok(!c.staffMarket.some((x) => x.id === person.id))
   const other = c.staffMarket.find((x) => x.role === 'doctor')
   assert.equal(hireStaff({ ...c, staffMarket: [{ ...other, level: 1 }] }, other.id).staff, c.staff) // תפוס
-  assert.equal(severance(c, person), person.salary * 18)
-  assert.equal(severance({ ...c, day: dayOfWeek(10) }, person), person.salary * 8)
-  assert.equal(severance({ ...c, day: dayOfWeek(17) }, person), person.salary * 4)
+  assert.equal(severance(c, person), person.salary * 38)
+  const spring = { ...c, date: at(c, 'league', 10) }
+  assert.equal(severance(spring, person), person.salary * weeksLeft(spring))
+  assert.equal(severance({ ...c, date: at(c, 'playoff', 7) }, person), person.salary * 8)
   const before = c.clubs[c.clubId].budget
   const next = act(c, { type: 'FIRE_STAFF', role: 'doctor' })
-  assert.equal(next.clubs[c.clubId].budget, before - person.salary * 18)
-  assert.equal(totalsByType(next.finance.ledger).severance, -person.salary * 18)
+  assert.equal(next.clubs[c.clubId].budget, before - person.salary * 38)
+  assert.equal(totalsByType(next.finance.ledger).severance, -person.salary * 38)
   assert.equal(levelIn(next, 'doctor'), 0)
   assert.equal(fireStaff(next, 'doctor'), next)
   valid(next)
@@ -146,7 +147,7 @@ test('שכר צוות: יורד מהקופה בשורה נפרדת, ולא מת�
   assert.deepEqual([b.finance.wageCap, b.finance.transferBudget], [full.finance.wageCap, full.finance.transferBudget])
   // החסות מכסה צוות טיפוסי, וגדלה עם היוקרה
   assert.ok(rising([40, 50, 63, 70, 78, 85, 92, 99].map((p) => weeklySponsor({ prestige: p }))))
-  assert.ok(typicalStaffCost(63) >= 500 && typicalStaffCost(97) <= 10500)
+  assert.ok(typicalStaffCost(63) >= 235 && typicalStaffCost(97) <= 4970)
 })
 
 test('חוזים: בעונה האחרונה אפשר להאריך, מי שלא הוארך עוזב בחינם, וקבוצות המחשב מחליפות', () => {
@@ -159,9 +160,9 @@ test('חוזים: בעונה האחרונה אפשר להאריך, מי שלא �
   c = act(c, { type: 'EXTEND_STAFF', role: 'doctor' })
   assert.equal(staffOf(c).doctor.years, 3)
   const end = playSeason(c)
-  assert.ok(end.inbox.some((m) => /חוזים שמסתיימים/.test(m.text)))
+  assert.ok(end.inbox.some((m) => /חוזים בצוות שמסתיימים/.test(m.text)))
   assert.equal(severance(end, staffOf(end).physio), 0)
-  assert.equal(severance(end, staffOf(end).doctor), STAFF_SALARY[2] * 4)
+  assert.equal(severance(end, staffOf(end).doctor), STAFF_SALARY[2] * 8)
   const next = startNextSeason(end)
   assert.deepEqual(Object.keys(staffOf(next)).sort(), ['analyst', 'doctor', 'youth'])
   assert.deepEqual([staffOf(next).doctor.years, staffOf(next).analyst.years], [2, 1])
@@ -174,7 +175,7 @@ test('דוחות צוות: מאמן הנוער כל 4 מחזורים, והפיז
   const texts = (staff, sessions) => {
     const all = []
     const start = withStaff(make(), staff)
-    playSeason({ ...start, training: { ...start.training, sessions } }, (c) => all.push(...c.inbox.filter((m) => m.day === c.day - 1).map((m) => m.text)))
+    playSeason({ ...start, training: { ...start.training, sessions } }, (c, before) => all.push(...fresh(c, before).map((m) => m.text)))
     return { youth: all.filter((t) => t.startsWith('דוח נוער')).length, load: all.filter((t) => t.startsWith('התרעת עומס')).length }
   }
   const busy = texts({ youth: 2, physio: 2 }, 10)

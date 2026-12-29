@@ -46,7 +46,7 @@ export const EFFECTS = {
 // אי דיוק בהערכת הפוטנציאל של הנוער, בנקודות. לפי הטוב מבין מאמן הנוער והאנליסט.
 export const POTENTIAL_ERROR = [10, 7, 5, 3.5, 2, 0.5]
 
-export const STAFF_SALARY = [0, 200, 400, 800, 1500, 2500] // לשבוע
+export const STAFF_SALARY = [0, 95, 190, 380, 710, 1180] // לשבוע, 38 שבועות בעונה
 const MIN_PRESTIGE = [0, 0, 0, 58, 72, 86]
 
 export const prestigeFor = (level) => MIN_PRESTIGE[level]
@@ -61,7 +61,7 @@ export function startingStaff(prestige) {
 }
 
 // עלות שבועית של צוות טיפוסי. החסויות מכסות אותה, ומה שמעבר לה יורד מהקופה.
-const TYPICAL = [[45, 500], [62, 700], [72, 2400], [80, 5500], [88, 9500], [99, 10500]]
+const TYPICAL = [[45, 235], [62, 330], [72, 1140], [80, 2600], [88, 4500], [99, 4970]]
 export function typicalStaffCost(prestige) {
   const i = TYPICAL.findIndex(([p]) => p >= prestige)
   if (i === 0) return TYPICAL[0][1]

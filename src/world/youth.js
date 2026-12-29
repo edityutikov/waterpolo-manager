@@ -1,5 +1,5 @@
 import { WEIGHTS, attrsOf } from '../data/positions.js'
-import { CALENDAR, SEASON_DAYS } from './calendar.js'
+import { WEEK_SHARE, eventsOn, isSeasonOver as isOver } from './calendar.js'
 import { DEFAULT_SESSIONS, loadOf } from '../data/training.js'
 import { playSharpness, restSharpness, summerSharpness, trainingFloor } from './condition.js'
 import { notify } from './inbox.js'
@@ -15,7 +15,7 @@ import { playYouthRound, youthPosition } from './youthLeague.js'
 
 // מחלקת הנוער נשמרת רק למועדון של המשתמש:
 // career.youth = { u18: [שחקנים], u16: [שחקנים], watch: { id: הדירוג בעדכון האחרון }, tables: { u18, u16 } }
-// שחקן נוער הוא שחקן רגיל, עם marks: הדירוג המדויק ב-4 המחזורים האחרונים.
+// שחקן נוער הוא שחקן רגיל, עם marks: הדירוג המדויק ב-8 השבועות האחרונים.
 // contract גדול מ-0: כבר יש לו חוזה בוגרים, והשכר שלו משולם גם בנוער. לכל השאר אין שכר, גם אחרי הקידום ועד גיל 19.
 // elsewhere: { season, ratings } של הרמה השנייה, נוער או בוגרים, כדי ששערי נוער לא ייספרו בבוגרים.
 
@@ -33,11 +33,11 @@ const WATCH_STEP = 2 // כמה נקודות דירוג שוות עדכון על 
 
 // כמה נקודות חסרות לפוטנציאל בכל גיל, והחלק מהן שנסגר בשבוע
 const GAP = { 14: 27, 15: 23, 16: 19, 17: 15, 18: 11 }
-const PACE = 0.0115
+const PACE = 0.0115 * WEEK_SHARE
+export const MARKS = 8
 
 const isKeeper = (p) => p.position === 'GK'
 const byOverall = (a, b) => b.overall - a.overall || a.id.localeCompare(b.id)
-const isOver = (career) => career.day >= SEASON_DAYS
 export const youthPlayers = (career) => LAYERS.flatMap((layer) => career.youth[layer])
 export const layerOf = (career, id) => LAYERS.find((layer) => career.youth[layer].some((p) => p.id === id))
 
@@ -132,7 +132,7 @@ export const starsAccuracy = (career) => {
 }
 
 export const seasonGain = (p) => p.overall - p.startOverall
-// up / flat / down לפי 4 המחזורים האחרונים
+// up / flat / down לפי 8 השבועות האחרונים
 export function trendOf(p) {
   if (!p.marks?.length) return 'flat'
   const change = exactOverall(p) - p.marks[0]
@@ -145,14 +145,14 @@ function develop(p, progress, rng) {
   const now = exactOverall(p)
   const change = Math.max(0, p.potential - now) * PACE * progress * rng.range(-0.4, 2.4)
   const attrs = Object.fromEntries(attrsOf(p.position).map((key) => [key, p.attrs[key] + change * rng.range(0.4, 1.6)]))
-  return { ...withAttrs(p, attrs), marks: [...p.marks, Math.round(now * 100) / 100].slice(-4) }
+  return { ...withAttrs(p, attrs), marks: [...p.marks, Math.round(now * 100) / 100].slice(-MARKS) }
 }
 
 const gainText = (p) => `${seasonGain(p) > 0 ? '+' : ''}${seasonGain(p)}`
 
 function youthReport(career) {
   const coach = staffOf(career).youth
-  if (!coach || CALENDAR[career.day].week % REPORT_EVERY !== REPORT_EVERY - 1) return career
+  if (!coach || !eventsOn(career).some((e) => e.type === 'league' && e.stage % REPORT_EVERY === REPORT_EVERY - 1)) return career
   const all = youthPlayers(career)
   const rank = (a, b) => seasonGain(b) - seasonGain(a) || byOverall(a, b)
   const watched = all.filter((p) => career.youth.watch[p.id] !== undefined).sort(rank).slice(0, 2)
@@ -182,12 +182,12 @@ export function restYouth(career, days) {
 }
 
 export function youthWeek(career) {
-  let next = playYouthRound(career, career.day)
-  const rng = createRng(hashSeed(career.seed, career.year, career.day, 'youthWeek'))
+  let next = playYouthRound(career, career.date)
+  const rng = createRng(hashSeed(career.seed, career.year, career.date, 'youthWeek'))
   const progress = effect(career, 'youth', 'progress')
   const youth = { ...next.youth, watch: { ...next.youth.watch } }
   for (const layer of LAYERS) youth[layer] = youth[layer].map((p) => develop(p, progress, rng))
-  const gameRng = createRng(hashSeed(career.seed, career.year, career.day, 'youthGame'))
+  const gameRng = createRng(hashSeed(career.seed, career.year, career.date, 'youthGame'))
   for (const layer of LAYERS) youth[layer] = afterRound(career.youth[layer], youth[layer], gameRng)
   next = { ...next, youth }
   for (const p of youthPlayers(next)) {

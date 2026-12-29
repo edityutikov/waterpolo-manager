@@ -1,13 +1,13 @@
-// כמות אימונים בשבוע. progress: קצב ההתקדמות. recovery: נקודות רעננות לשבוע מלא. risk: סיכון פציעה שבועי לשחקן.
+// כמות אימונים בשבוע. progress: קצב ההתקדמות. recovery: נקודות רעננות לשבוע מלא. risk: סיכון פציעה שבועי לשחקן. morale: בכל שבוע שני.
 const LOADS = {
-  3: { progress: 0.6, recovery: 62, morale: 1, risk: 0.005 },
-  4: { progress: 0.75, recovery: 58, morale: 1, risk: 0.0075 },
-  5: { progress: 0.9, recovery: 55, morale: 0, risk: 0.01 },
-  6: { progress: 1, recovery: 52, morale: 0, risk: 0.0115 },
-  7: { progress: 1.12, recovery: 47, morale: -1, risk: 0.017 },
-  8: { progress: 1.24, recovery: 42, morale: -1, risk: 0.024 },
-  9: { progress: 1.34, recovery: 36, morale: -3, risk: 0.034 },
-  10: { progress: 1.42, recovery: 30, morale: -3, risk: 0.045 },
+  3: { progress: 0.6, recovery: 62, morale: 1, risk: 0.0024 },
+  4: { progress: 0.75, recovery: 58, morale: 1, risk: 0.0036 },
+  5: { progress: 0.9, recovery: 55, morale: 0, risk: 0.0047 },
+  6: { progress: 1, recovery: 52, morale: 0, risk: 0.0055 },
+  7: { progress: 1.12, recovery: 47, morale: -1, risk: 0.008 },
+  8: { progress: 1.24, recovery: 42, morale: -1, risk: 0.0114 },
+  9: { progress: 1.34, recovery: 36, morale: -3, risk: 0.0161 },
+  10: { progress: 1.42, recovery: 30, morale: -3, risk: 0.0213 },
 }
 
 export const MIN_SESSIONS = 3

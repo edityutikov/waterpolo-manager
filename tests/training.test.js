@@ -9,7 +9,7 @@ import { gameReducer } from '../src/state/gameReducer.js'
 import { createRng } from '../src/world/rng.js'
 import { startNextSeason } from '../src/world/seasonEnd.js'
 import { DRILLS, trainPlayer, trainWeek } from '../src/world/training.js'
-import { make, mine, playSeason, valid } from './helpers.js'
+import { make, mine, playSeason, valid, kickoff } from './helpers.js'
 
 const act = (career, action) => gameReducer({ slot: 1, career }, action).career
 const mean = (list) => list.reduce((s, x) => s + x, 0) / list.length
@@ -67,9 +67,9 @@ test('היחידות מחלקות את השיפור: יחידה פנויה לא 
 })
 
 test('מד "אזורית": עולה באימון, ונותן עד 10% יתרון', () => {
-  let c = make()
+  let c = kickoff(make())
   c = { ...c, training: { ...c.training, units: { ...noUnits(), zonal: 4 } } }
-  for (let i = 0; i < 10; i++) c = trainWeek({ ...c, day: i })
+  for (let i = 0; i < 22; i++) c = trainWeek(c)
   assert.ok(c.training.zonal > 72, `${c.training.zonal}`)
   const m = createUserMatch(c)
   assert.equal(m.teams[m.userTeam].zonal, c.training.zonal)

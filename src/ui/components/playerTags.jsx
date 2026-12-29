@@ -43,7 +43,7 @@ const TREND = {
   down: [ArrowDown, 'text-rope', 'בירידה'],
 }
 
-// חץ: 4 המחזורים האחרונים. מספר: השינוי מתחילת העונה.
+// חץ: 8 השבועות האחרונים. מספר: השינוי מתחילת העונה.
 export function Trend({ player }) {
   const [Icon, tone, label] = TREND[trendOf(player)]
   const gain = seasonGain(player)

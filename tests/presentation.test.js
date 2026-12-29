@@ -9,7 +9,7 @@ import { createUserMatch } from '../src/engine/createMatch.js'
 import { DT, GAME_SPEED, POOL } from '../src/engine/rules.js'
 import { createProjection } from '../src/render/projection.js'
 import { REFEREE_HEIGHT, SIGNAL_SECONDS, SPEED, createReferees, refereeTargets } from '../src/render/referees.js'
-import { make } from './helpers.js'
+import { make, kickoff } from './helpers.js'
 
 test('היטל הבריכה: הכול בתוך המסך, לרוחב, ובלי שיקוף', () => {
   for (const [w, h] of [[590, 318], [652, 358], [560, 258], [1056, 828]]) {
@@ -85,7 +85,7 @@ test('צלילי המשחק: משרוקית, צופר, תשואות והתזה',
 })
 
 test('במשחק מלא נשמעים כל סוגי הצלילים, ומספר התשואות שווה למספר השערים', () => {
-  const m = createUserMatch(make())
+  const m = createUserMatch(kickoff(make()))
   const heard = {}
   let seen = 0
   for (let i = 0; i < 60000 && m.phase !== 'finished'; i++) {
@@ -185,7 +185,7 @@ test('שופטים: מואצים ומושהים עם שעון המשחק, ולא
 
 test('שופטים: אחרי שער שניהם חוזרים לקו האמצע לפני שהמשחק נפתח מחדש', () => {
   assert.deepEqual(refereeTargets({ ...fakeEngine(1, 0), phase: 'goal' }), [POOL.L / 2, POOL.L / 2])
-  const m = createUserMatch(make())
+  const m = createUserMatch(kickoff(make()))
   const refs = createReferees(false)
   let goals = 0
   let started = null
@@ -212,7 +212,7 @@ test('שופטים: במתפרצת המוביל רץ עם הרץ הראשון, �
   assert.deepEqual(refereeTargets({ ...fakeEngine(18, 0), counter }), [7.5, 23])
   assert.deepEqual(refereeTargets({ ...fakeEngine(6, 1), counter }), [1, 15.5])
   for (const speed of [1, 4]) {
-    const m = createUserMatch(make())
+    const m = createUserMatch(kickoff(make()))
     const refs = createReferees(false)
     const steps = Math.round((GAME_SPEED * speed) / 60 / DT * 100) / 100 // צעדי מנוע לפריים
     let owed = 0
@@ -234,7 +234,7 @@ test('שופטים: במתפרצת המוביל רץ עם הרץ הראשון, �
 })
 
 test('המנוע מסמן גם עבירה רגילה, והשופטים נשארים בתוך המסך', () => {
-  const m = createUserMatch(make())
+  const m = createUserMatch(kickoff(make()))
   let fouls = 0
   for (let i = 0; i < 60000 && m.phase !== 'finished'; i++) {
     if (m.awaiting) m.resume()

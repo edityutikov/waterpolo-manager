@@ -2,7 +2,7 @@ import { startingBudget } from '../data/clubs.js'
 import { LEAGUES } from '../data/leagues.js'
 import { attrsOf } from '../data/positions.js'
 import { roleName } from '../data/staff.js'
-import { SEASON_DAYS, seasonLabel } from './calendar.js'
+import { isSeasonOver, seasonLabel } from './calendar.js'
 import { summerSharpness } from './condition.js'
 import { contractNotice, isKeyPlayer } from './contracts.js'
 import { cupRun, cupWinner } from './cups.js'
@@ -11,20 +11,18 @@ import { IDLE_MAX, hireFromPool, poolOf, toFree, worth } from './freeAgents.js'
 import { openSeason } from './generateWorld.js'
 import { notify } from './inbox.js'
 import { repairLineup } from './lineup.js'
+import { champion, finalRanking, leagueTable, playoffRun } from './playoffs.js'
 import { AUTO_YEARS, CONTRACT_AGE, FIELD_TEMPLATE, createProspect, isUnsigned, priceOf, resetSeason, withAttrs } from './players.js'
 import { clamp, createRng, hashSeed } from './rng.js'
 import { returns } from '../data/training.js'
 import { DRILLS } from './training.js'
-import { MIN_FIELD, MIN_KEEPERS, SQUAD_SIZE, leagueClubIds, squadOf } from './squads.js'
-import { computeStandings, topScorers } from './standings.js'
+import { MIN_FIELD, MIN_KEEPERS, SQUAD_SIZE, squadOf } from './squads.js'
+import { topScorers } from './standings.js'
 import { renewStaff } from './staff.js'
 import { collectSales, emptyMarket, movePlayers } from './transfers.js'
 import { intakeBonus, rollYouth, toSenior } from './youth.js'
 
-export const isSeasonOver = (career) => career.day >= SEASON_DAYS
-
-const leagueTable = (career, leagueId) =>
-  computeStandings(leagueClubIds(career, leagueId), career.fixtures.filter((f) => f.comp === 'league' && f.leagueId === leagueId))
+export { isSeasonOver }
 
 // ---------- סיום: תארים, מענקים והיסטוריה ----------
 
@@ -33,13 +31,13 @@ export function closeSeason(career) {
   for (const l of LEAGUES) {
     const table = leagueTable(career, l.id)
     const unit = prizeUnit(career.clubs, l.id)
-    table.forEach((r, i) => (next = pay(next, r.clubId, 'prize', leaguePrize(unit, i, table.length), `מקום ${i + 1} בליגה`)))
+    table.forEach((r, i) => (next = pay(next, r.clubId, 'prize', leaguePrize(unit, i, table.length), `מקום ${i + 1} בעונה הסדירה`)))
   }
   const { clubId, fixtures } = career
   const { leagueId } = career.clubs[clubId]
   const table = leagueTable(career, leagueId)
   const position = table.findIndex((r) => r.clubId === clubId)
-  const champions = { league: table[0].clubId, cup: cupWinner(fixtures, 'cup', leagueId), euro: cupWinner(fixtures, 'euro') }
+  const champions = { league: champion(fixtures, leagueId) ?? table[0].clubId, cup: cupWinner(fixtures, 'cup', leagueId), euro: cupWinner(fixtures, 'euro') }
   const scorer = topScorers(career.players, table.map((r) => r.clubId), 1)[0]
   const { won, drawn, lost, points } = table[position]
   const entry = {
@@ -49,6 +47,7 @@ export function closeSeason(career) {
     drawn,
     lost,
     points,
+    playoff: playoffRun(career, clubId),
     cup: cupRun(fixtures, 'cup', clubId),
     euro: cupRun(fixtures, 'euro', clubId),
     champions,
@@ -57,7 +56,7 @@ export function closeSeason(career) {
     prizes: next.finance.ledger.filter((e) => e.type === 'prize').reduce((s, e) => s + e.amount, 0),
   }
   next = { ...next, history: [...next.history, entry] }
-  return notify(next, 'season', `עונת ${seasonLabel(career.year)} הסתיימה: מקום ${position + 1} בליגה.`)
+  return notify(next, 'season', `עונת ${seasonLabel(career.year)} הסתיימה: ${champions.league === clubId ? 'אלופים' : `מקום ${position + 1} בעונה הסדירה`}.`)
 }
 
 // ---------- מעבר לעונה הבאה ----------
@@ -190,15 +189,15 @@ function fillSquads(career, aged, arrived, rng, recruit, pool) {
 }
 
 // יוקרה זזה עד 2 נקודות לפי המיקום מול הציפיות, ותואר אירופי מוסיף
-function renewClubs(career, tables) {
+function renewClubs(career, rankings) {
   const euro = cupWinner(career.fixtures, 'euro')
   const clubs = {}
-  for (const table of Object.values(tables)) {
-    const expected = [...table].sort((a, b) => career.clubs[b.clubId].prestige - career.clubs[a.clubId].prestige)
-    table.forEach((row, i) => {
-      const club = career.clubs[row.clubId]
-      const gap = Math.trunc((expected.indexOf(row) - i) / 2)
-      const prestige = clamp(club.prestige + clamp(gap + (row.clubId === euro ? 1 : 0), -2, 2), 30, 99)
+  for (const ranking of Object.values(rankings)) {
+    const expected = [...ranking].sort((a, b) => career.clubs[b].prestige - career.clubs[a].prestige)
+    ranking.forEach((id, i) => {
+      const club = career.clubs[id]
+      const gap = Math.trunc((expected.indexOf(id) - i) / 2)
+      const prestige = clamp(club.prestige + clamp(gap + (id === euro ? 1 : 0), -2, 2), 30, 99)
       // תקציב קבוצות המחשב מתיישר לרמה הטבעית שלהן
       const budget = club.id === career.clubId ? club.budget : Math.round((Math.max(0, club.budget) + startingBudget(prestige)) / 2)
       clubs[club.id] = { ...club, prestige, budget }
@@ -210,7 +209,7 @@ function renewClubs(career, tables) {
 export function startNextSeason(career) {
   if (!isSeasonOver(career)) return career
   const rng = createRng(hashSeed(career.seed, career.year, 'rollover'))
-  const tables = Object.fromEntries(LEAGUES.map((l) => [l.id, leagueTable(career, l.id)]))
+  const seeds = Object.fromEntries(LEAGUES.map((l) => [l.id, finalRanking(career, l.id)]))
   const { players: aged, retired } = ageSquads(career, rng)
   // העברות ממתינות: מתבטלות ומוחזר הכסף אם השחקן פרש, ואחרת מתבצעות לפני השלמת הסגלים
   const done = career.market.pending.filter((d) => aged[d.playerId])
@@ -228,15 +227,15 @@ export function startNextSeason(career) {
   let next = openSeason({
     ...base,
     year: career.year + 1,
-    clubs: renewClubs(base, tables),
+    clubs: renewClubs(base, seeds),
     players,
     youth,
     staff: staffed.staff,
     nextId,
-    seeds: Object.fromEntries(Object.entries(tables).map(([id, t]) => [id, t.map((r) => r.clubId)])),
+    seeds,
     training: { ...career.training, ...Object.fromEntries(Object.keys(DRILLS).map((k) => [k, (career.training[k] + 50) / 2])) },
     freeAgents: poolOf(pool),
-    market: emptyMarket(career.market.listed.filter((id) => players[id]?.clubId === career.clubId)),
+    market: emptyMarket(null, career.market.listed.filter((id) => players[id]?.clubId === career.clubId)),
   })
   next = collectSales(next, done)
   for (const d of cancelled) next = notify(next, 'transfer', `העסקה על ${career.players[d.playerId].name} בוטלה כי הוא פרש. ${d.free ? 'מענק החתימה, אם שולם, הוחזר.' : 'דמי ההעברה הוחזרו.'}`)

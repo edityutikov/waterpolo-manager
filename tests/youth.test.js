@@ -6,13 +6,13 @@ import { attrsOf } from '../src/data/positions.js'
 import { gameReducer } from '../src/state/gameReducer.js'
 import { healthyLineup, isValidLineup, lineupIds, swapPlayers } from '../src/world/lineup.js'
 import { levelOf } from '../src/world/players.js'
-import { startNextSeason } from '../src/world/seasonEnd.js'
+import { isSeasonOver, startNextSeason } from '../src/world/seasonEnd.js'
 import { SQUAD_MAX, isLegalSquad, leagueClubIds } from '../src/world/squads.js'
 import { potentialError } from '../src/world/staff.js'
-import { LAYERS, graduates, layerOf, promoteBlock, promoteYouth, seasonGain, starsOf, trendOf, youthPlayers } from '../src/world/youth.js'
+import { MARKS, LAYERS, graduates, layerOf, promoteBlock, promoteYouth, seasonGain, starsOf, trendOf, youthPlayers } from '../src/world/youth.js'
 import { askingTerms } from '../src/world/contracts.js'
 import { youthPosition, youthTable } from '../src/world/youthLeague.js'
-import { make, mine, playDay, playSeason, playUntil, valid, withStaff } from './helpers.js'
+import { at, fresh, make, mine, playDay, playSeason, playUntil, valid, withStaff } from './helpers.js'
 
 const act = (career, action) => gameReducer({ slot: 1, career }, action).career
 const keepers = (list) => list.filter((p) => p.position === 'GK').length
@@ -57,7 +57,7 @@ test('התקדמות: תלויה ברמת מאמן הנוער, והחץ והמס
   assert.ok(none.mean > 1 && best.mean < 9)
   const trends = (x) => youthPlayers(x.end).filter((p) => trendOf(p) === 'up').length
   assert.ok(trends(best) > trends(none))
-  assert.ok(youthPlayers(best.end).every((p) => p.overall <= p.potential && p.marks.length === 4))
+  assert.ok(youthPlayers(best.end).every((p) => p.overall <= p.potential && p.marks.length === MARKS))
 })
 
 test('פוטנציאל: 1-5 כוכבים, והדיוק לפי הטוב מבין מאמן הנוער והאנליסט', () => {
@@ -111,14 +111,14 @@ test('מעקב: הכוכב נשמר, מגיעים עדכונים על התקדמ
   assert.equal(act(c, { type: 'TOGGLE_WATCH', playerId: star.id }).youth.watch[star.id], undefined)
   assert.equal(act(c, { type: 'TOGGLE_WATCH', playerId: 'nobody' }), c)
   const texts = []
-  c = playSeason(c, (x) => texts.push(...x.inbox.filter((m) => m.day === x.day - 1).map((m) => m.text)))
+  c = playSeason(c, (x, before) => texts.push(...fresh(x, before).map((m) => m.text)))
   assert.ok(texts.some((t) => t.startsWith('במעקב') && t.includes(star.name)))
   assert.ok(texts.some((t) => t.startsWith('דוח נוער') && t.includes(star.name)))
   valid(c)
 })
 
 test('קידום באמצע העונה: מגיל 16, עד תקרת 20, והשכבות מתמלאות מחדש', () => {
-  let c = playUntil(make(), 9)
+  let c = playUntil(make(), at(make(), 'league', 5))
   const kid = c.youth.u16.find((p) => p.age < 16)
   assert.match(promoteBlock(c, kid), /מגיל 16/)
   assert.equal(promoteYouth(c, kid.id), c)
@@ -180,7 +180,7 @@ test('סוף עונה: בני 18 מחכים להחתמה או שחרור, ואח
   const end = playSeason(make({ seed: 21 }))
   const waiting = graduates(end)
   assert.ok(waiting.length > 0 && waiting.every((p) => p.age === 18))
-  assert.equal(graduates(playUntil(make(), 5)).length, 0)
+  assert.equal(graduates(playUntil(make(), at(make(), 'league', 3))).length, 0)
   const { years, salaryFor } = askingTerms(end, waiting[0])
   const signed = act(end, { type: 'OFFER_CONTRACT', playerId: waiting[0].id, salary: salaryFor(years), years })
   assert.ok(signed.players[waiting[0].id])
@@ -236,7 +236,7 @@ test('ארבע עונות ברצף: השכבות תמיד חוקיות והשמ�
   let c = make({ seed: 33, clubId: 'mne-6' })
   for (let y = 0; y < 4; y++) {
     c = playSeason(c, (x) => {
-      if (x.day < 28) checkLayers(x, `${y}/${x.day}`)
+      if (!isSeasonOver(x)) checkLayers(x, x.date)
     })
     c = startNextSeason(c)
     checkLayers(c, `פתיחת עונה ${y + 1}`)

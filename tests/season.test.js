@@ -10,6 +10,7 @@ import { agePlayer, retireChance, startNextSeason } from '../src/world/seasonEnd
 import { isLegalSquad, leagueClubIds, squadOf } from '../src/world/squads.js'
 import { computeStandings } from '../src/world/standings.js'
 import { graduates } from '../src/world/youth.js'
+import { champion, finalRanking } from '../src/world/playoffs.js'
 import { make, playDay, playSeason } from './helpers.js'
 
 const end = playSeason(make({ clubId: 'hun-1' }))
@@ -21,18 +22,18 @@ test('סיום עונה: היסטוריה, תארים ומענקים', () => {
   const table = tableOf(end, 'hun')
   assert.equal(h.year, 2026)
   assert.equal(table[h.position - 1].clubId, 'hun-1')
-  assert.deepEqual(h.champions, { league: table[0].clubId, cup: cupWinner(end.fixtures, 'cup', 'hun'), euro: cupWinner(end.fixtures, 'euro') })
+  assert.deepEqual(h.champions, { league: champion(end.fixtures, 'hun'), cup: cupWinner(end.fixtures, 'cup', 'hun'), euro: cupWinner(end.fixtures, 'euro') })
   assert.deepEqual(h.titles, ['league', 'cup', 'euro'].filter((k) => h.champions[k] === 'hun-1'))
   assert.ok(h.prizes > 0)
   assert.equal(end.finance.opening + end.finance.ledger.reduce((s, e) => s + e.amount, 0), end.clubs['hun-1'].budget)
 })
 
-test('עונה חדשה: לוח נקי, גביעים לפי הטבלה הקודמת, נוער ויומן חדשים', () => {
+test('עונה חדשה: לוח נקי, אירופה לאלופות ולפיינליסטיות, נוער ויומן חדשים', () => {
   assert.equal(next.year, 2027)
-  assert.equal(next.day, 0)
+  assert.equal(next.date, '2027-09-11')
   assert.ok(next.fixtures.every((f) => f.result === null))
   const euro = new Set(next.fixtures.filter((f) => f.comp === 'euro').flatMap((f) => [f.home, f.away]))
-  const expected = LEAGUES.flatMap((l) => tableOf(end, l.id).slice(0, 2).map((r) => r.clubId))
+  const expected = LEAGUES.flatMap((l) => finalRanking(end, l.id).slice(0, 2))
   assert.deepEqual([...euro].sort(), expected.sort())
   assert.ok(['u18', 'u16'].every((k) => Object.keys(next.youth.tables[k]).length === 0))
   assert.equal(next.history.length, 1)

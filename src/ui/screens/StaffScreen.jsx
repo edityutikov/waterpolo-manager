@@ -116,7 +116,7 @@ export default function StaffScreen({ tabs }) {
           >
             שוק הצוות{role && `: ${roleName(role)}`}
           </SectionTitle>
-          <p className="mb-2 text-xs text-mist">הרשימה מתחלפת כל {MARKET_REFRESH} מחזורים ובתחילת כל עונה.</p>
+          <p className="mb-2 text-xs text-mist">הרשימה מתחלפת כל {MARKET_REFRESH} שבועות ובתחילת כל עונה.</p>
           <Card flush>
             <ul>
               {market.map((x) => {

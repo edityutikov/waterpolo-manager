@@ -1,6 +1,6 @@
 import { typicalStaffCost } from '../data/staff.js'
-import { LEAGUE_WEEKS } from './calendar.js'
-import { levelOf } from './players.js'
+import { SEASON_WEEKS, WEEK_SHARE } from './calendar.js'
+import { WAGE_BASE, levelOf } from './players.js'
 import { SQUAD_SIZE, futureSquadOf, nextSquad, squadOf } from './squads.js'
 
 const round100 = (v) => Math.round(v / 100) * 100
@@ -12,7 +12,7 @@ export const youthWages = ({ youth }) => (youth ? wageBill([...youth.u18, ...you
 // מה שיורד מהקופה בכל שבוע
 export const payroll = (career) => wageBill(squadOf(career, career.clubId)) + youthWages(career)
 // סך השכר השבועי הצפוי למועדון ביוקרה נתונה. ממנו נגזרות ההכנסות והמענקים.
-const typicalWages = (prestige) => SQUAD_SIZE * 450 * Math.pow(levelOf(prestige) / 50, 4)
+const typicalWages = (prestige) => SQUAD_SIZE * WAGE_BASE * Math.pow(levelOf(prestige) / 50, 4)
 
 // חסות: חלק מהשכר הצפוי, ועלות של צוות מקצועי טיפוסי ליוקרת המועדון
 export const weeklySponsor = (club) => round100(typicalWages(club.prestige) * 0.78 + typicalStaffCost(club.prestige))
@@ -21,19 +21,20 @@ const TICKET = 10
 // קהל במשחק בית: גודל המועדון, משיכה של היריבה, וחשיבות המשחק
 export function homeGate(club, rival, comp) {
   const capacity = 200 + club.prestige * club.prestige * 0.25
-  const fill = Math.min(1, 0.45 + rival.prestige / 200 + (comp === 'euro' ? 0.2 : comp === 'cup' ? 0.1 : 0))
+  const fill = Math.min(1, 0.45 + rival.prestige / 200 + (comp === 'euro' || comp === 'playoff' ? 0.2 : comp === 'cup' ? 0.1 : 0))
   const crowd = Math.round(capacity * fill)
   return { crowd, income: crowd * TICKET }
 }
 
-// יחידת מענק מקומית: שכר שבועי של מועדון ממוצע בליגה
+// יחידת מענק מקומית: 1/18 מהשכר העונתי של מועדון ממוצע בליגה
 export function prizeUnit(clubs, leagueId) {
   const list = Object.values(clubs).filter((c) => c.leagueId === leagueId)
-  return typicalWages(list.reduce((s, c) => s + c.prestige, 0) / list.length)
+  return typicalWages(list.reduce((s, c) => s + c.prestige, 0) / list.length) / WEEK_SHARE
 }
 
-// אלופה 8 יחידות, אחרונה יחידה אחת
-export const leaguePrize = (unit, position, count) => round100(unit * (8 - (7 * position) / (count - 1)))
+// העונה הסדירה: הראשונה 6 יחידות, האחרונה יחידה אחת. הפלייאוף מוסיף: 4 לאלופה, 2 לפיינליסטית ו-1 לכל מפסידה בחצי הגמר.
+export const leaguePrize = (unit, position, count) => round100(unit * (6 - (5 * position) / (count - 1)))
+export const playoffPrize = (unit, round, won) => round100(unit * (round === 0 ? (won ? 0 : 1) : won ? 4 : 2))
 
 const CUP_WIN = [0.3, 0.7, 1.5, 4]
 const CUP_FINALIST = 1.5
@@ -54,7 +55,7 @@ export function pay(career, clubId, type, amount, note = '') {
     next.finance = {
       ...career.finance,
       transferBudget: career.finance.transferBudget + transfer,
-      ledger: [...career.finance.ledger, { day: career.day, type, amount, note }],
+      ledger: [...career.finance.ledger, { date: career.date, type, amount, note }],
     }
   }
   return next
@@ -69,7 +70,7 @@ export function totalsByType(ledger) {
 // ---------- תקציבים (לקבוצת המשתמש בלבד) ----------
 
 // שער ההמרה: 1 לשבוע בתקרת השכר שווה לשכר של עונה שלמה בתקציב ההעברות
-export const WAGE_RATE = LEAGUE_WEEKS
+export const WAGE_RATE = SEASON_WEEKS
 
 // חלוקה בפתיחת עונה: 60% מהקופה להעברות, ומרווח מעל השכר הקיים
 export function seasonBudgets(treasury, bill) {

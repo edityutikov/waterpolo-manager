@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { LEAGUE_BY_ID } from '../../data/leagues.js'
 import { useGame } from '../../state/useGame.js'
 import { firstCupStage, groupTables } from '../../world/cups.js'
+import { PLAYOFF_TEAMS } from '../../world/playoffs.js'
 import { leagueRounds } from '../../world/schedule.js'
 import { leagueClubIds } from '../../world/squads.js'
 import { computeStandings, topScorers } from '../../world/standings.js'
@@ -12,6 +13,8 @@ import CupBracket from '../components/CupBracket.jsx'
 import FixtureList from '../components/FixtureList.jsx'
 import GroupTable from '../components/GroupTable.jsx'
 import LeagueChips from '../components/LeagueChips.jsx'
+import PlayoffBracket from '../components/PlayoffBracket.jsx'
+import SeasonCalendar, { CalendarKey } from '../components/SeasonCalendar.jsx'
 import StandingsTable from '../components/StandingsTable.jsx'
 import { formatDay } from '../format.js'
 
@@ -19,37 +22,41 @@ const COMPS = [
   { id: 'league', name: 'ליגות' },
   { id: 'cup', name: 'גביעי מדינה' },
   { id: 'euro', name: 'ליגת האלופות' },
+  { id: 'calendar', name: 'לוח עונה' },
 ]
 const VIEWS = [
   { id: 'table', name: 'טבלה' },
   { id: 'fixtures', name: 'מחזורים' },
+  { id: 'playoff', name: 'פלייאוף' },
   { id: 'scorers', name: 'כובשים' },
 ]
 
-export default function CompetitionsScreen({ onClub }) {
+// start: באיזה מפעל לפתוח
+export default function CompetitionsScreen({ start = 'league', onClub }) {
   const { career } = useGame()
-  const [comp, setComp] = useState('league')
+  const [comp, setComp] = useState(start)
   const [leagueId, setLeagueId] = useState(career.clubs[career.clubId].leagueId)
 
   return (
     <Page title="תחרויות">
-      <Columns className="grid-cols-[13.5rem_1fr]">
+      <Columns className={comp === 'calendar' ? 'grid-cols-[8.5rem_1fr]' : 'grid-cols-[13.5rem_1fr]'}>
         <Column className="space-y-2">
-          <div role="group" aria-label="מפעל" className="space-y-1.5">
+          <div role="group" aria-label="מפעל" className={`grid gap-1.5 ${comp === 'calendar' ? '' : 'grid-cols-2'}`}>
             {COMPS.map((c) => (
               <button
                 key={c.id}
                 type="button"
                 aria-pressed={comp === c.id}
                 onClick={() => setComp(c.id)}
-                className={`block min-h-11 w-full rounded-xl px-3 text-start font-bold ${comp === c.id ? 'bg-raised text-buoy ring-1 ring-buoy' : 'bg-surface'}`}
+                className={`min-h-11 rounded-xl px-1 text-sm font-bold ${comp === c.id ? 'bg-raised text-buoy ring-1 ring-buoy' : 'bg-surface'}`}
               >
                 {c.name}
               </button>
             ))}
           </div>
-          {comp !== 'euro' && <LeagueChips value={leagueId} onChange={setLeagueId} />}
-          {comp === 'euro' && <p className="text-sm text-mist">16 קבוצות, שתי הבכירות מכל ליגה. שתיים עולות מכל בית לרבע הגמר, ומשם לפיינל-פור.</p>}
+          {(comp === 'league' || comp === 'cup') && <LeagueChips value={leagueId} onChange={setLeagueId} />}
+          {comp === 'calendar' && <CalendarKey career={career} />}
+          {comp === 'euro' && <p className="text-sm text-mist">16 קבוצות: האלופה והפיינליסטית מכל ליגה. שתיים עולות מכל בית לרבע הגמר, ומשם לפיינל-פור.</p>}
         </Column>
         <div className="flex min-h-0 min-w-0 flex-col gap-2">
           {comp === 'league' && <LeagueView key={leagueId} career={career} leagueId={leagueId} onClub={onClub} />}
@@ -59,6 +66,11 @@ export default function CompetitionsScreen({ onClub }) {
             </Column>
           )}
           {comp === 'euro' && <EuroView career={career} onClub={onClub} />}
+          {comp === 'calendar' && (
+            <Column className="flex-1">
+              <SeasonCalendar career={career} />
+            </Column>
+          )}
         </div>
       </Columns>
     </Page>
@@ -66,7 +78,7 @@ export default function CompetitionsScreen({ onClub }) {
 }
 
 function LeagueView({ career, leagueId, onClub }) {
-  const [view, setView] = useState('table')
+  const [view, setView] = useState(() => (career.fixtures.some((f) => f.comp === 'playoff') ? 'playoff' : 'table'))
   const { ids, fixtures, table, scorers } = useMemo(() => {
     const clubIds = leagueClubIds(career, leagueId)
     const list = career.fixtures.filter((f) => f.comp === 'league' && f.leagueId === leagueId)
@@ -87,9 +99,11 @@ function LeagueView({ career, leagueId, onClub }) {
       <Column key={view} className="flex-1">
         {view === 'table' && (
           <Card className="px-2 py-1">
-            <StandingsTable rows={table} clubs={career.clubs} userClubId={career.clubId} onClub={onClub} showForm />
+            <StandingsTable rows={table} clubs={career.clubs} userClubId={career.clubId} onClub={onClub} cut={PLAYOFF_TEAMS} showForm />
           </Card>
         )}
+
+        {view === 'playoff' && <PlayoffBracket career={career} leagueId={leagueId} onClub={onClub} />}
 
         {view === 'fixtures' && (
           <Card flush>
@@ -107,7 +121,7 @@ function LeagueView({ career, leagueId, onClub }) {
                 <span className="num block font-bold">
                   מחזור {round + 1} מתוך {rounds}
                 </span>
-                <span className="num block text-sm text-mist">{formatDay(career.year, games[0].day)}</span>
+                <span className="num block text-sm text-mist">{formatDay(games[0].date)}</span>
               </p>
               <button
                 type="button"

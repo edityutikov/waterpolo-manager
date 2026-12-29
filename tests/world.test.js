@@ -4,12 +4,12 @@ import { CLUBS } from '../src/data/clubs.js'
 import { LEAGUES } from '../src/data/leagues.js'
 import { gameReducer } from '../src/state/gameReducer.js'
 import { listSaves, loadCareer, parseImport, saveCareer } from '../src/state/saves.js'
-import { CALENDAR, SEASON_DAYS, eventDate, restDays } from '../src/world/calendar.js'
+import { buildCalendar, endDate } from '../src/world/calendar.js'
 import { isValidLineup, lineupIds, swapPlayers } from '../src/world/lineup.js'
 import { createSchedule } from '../src/world/schedule.js'
 import { leagueClubIds, squadOf, userFixture } from '../src/world/squads.js'
 import { computeStandings, topScorers } from '../src/world/standings.js'
-import { make, playDay, playSeason } from './helpers.js'
+import { make, playDay, playSeason, kickoff } from './helpers.js'
 
 const base = make()
 const SIZES = { isr: 10, hun: 8, cro: 8, srb: 8, ita: 8, esp: 8, gre: 8, mne: 6 }
@@ -39,29 +39,23 @@ test('אותו seed יוצר אותו עולם, seed אחר יוצר עולם א
 })
 
 test('לוח ליגה: כל זוג נפגש בבית ובחוץ, משחק אחד לקבוצה במחזור, לכל גודל זוגי', () => {
+  const calendar = buildCalendar(2026)
+  const weekends = new Set(calendar.filter((e) => e.type === 'league').map((e) => e.date))
   for (const n of [4, 6, 8, 10]) {
     const ids = Array.from({ length: n }, (_, i) => `c${i}`)
-    const fx = createSchedule('x', ids, 7)
+    const fx = createSchedule('x', ids, 7, calendar)
     assert.equal(fx.length, n * (n - 1))
     assert.equal(new Set(fx.map((f) => `${f.home}>${f.away}`)).size, n * (n - 1))
     for (let r = 0; r < (n - 1) * 2; r++) {
       const round = fx.filter((f) => f.round === r)
       assert.equal(new Set(round.flatMap((f) => [f.home, f.away])).size, n)
-      assert.equal(new Set(round.map((f) => f.day)).size, 1)
-      assert.equal(CALENDAR[round[0].day].type, 'league')
+      assert.equal(new Set(round.map((f) => f.date)).size, 1)
+      assert.ok(weekends.has(round[0].date))
     }
-    assert.equal(new Set(fx.map((f) => f.day)).size, (n - 1) * 2)
+    assert.equal(new Set(fx.map((f) => f.date)).size, (n - 1) * 2)
   }
   assert.throws(() => createSchedule('x', ['a', 'b', 'c'], 1))
   assert.throws(() => createSchedule('x', Array.from({ length: 12 }, (_, i) => `c${i}`), 1))
-})
-
-test('לוח עונה: 18 סופי שבוע, 4 מועדי גביע ו-6 אירופיים, בסדר עולה', () => {
-  const count = (type) => CALENDAR.filter((e) => e.type === type).length
-  assert.deepEqual([count('league'), count('cup'), count('euro')], [18, 4, 6])
-  for (let d = 0; d < SEASON_DAYS; d++) assert.ok(restDays(d) > 0)
-  assert.equal(eventDate(2026, 0).toISOString().slice(0, 10), '2026-10-10')
-  assert.equal(eventDate(2027, 0).getUTCDay(), 6)
 })
 
 test('הרכב: 15 רשומים (7 במים ו-8 בספסל עם שוער מחליף אחד), שוער מתחלף רק עם שוער', () => {
@@ -81,13 +75,14 @@ test('הרכב: 15 רשומים (7 במים ו-8 בספסל עם שוער מחל
 })
 
 test('עונה שלמה: כל המשחקים שוחקו, טבלאות עקביות, והשמירה תקינה בכל מועד', () => {
-  const again = playDay(base)
-  const f = userFixture(base)
-  assert.equal(gameReducer({ slot: 1, career: base }, { type: 'FINISH_DAY', day: 0 }).career, base) // חסרה תוצאה
-  assert.equal(gameReducer({ slot: 1, career: again }, { type: 'FINISH_DAY', day: 0, result: f }).career, again) // סגירה כפולה
+  const start = kickoff(base)
+  const again = playDay(start)
+  const f = userFixture(start)
+  assert.equal(gameReducer({ slot: 1, career: start }, { type: 'FINISH_DAY', date: start.date }).career, start) // חסרה תוצאה
+  assert.equal(gameReducer({ slot: 1, career: again }, { type: 'FINISH_DAY', date: start.date, result: f }).career, again) // סגירה כפולה
 
   const career = playSeason(base, (c) => parseImport(JSON.stringify({ career: c })))
-  assert.equal(career.day, SEASON_DAYS)
+  assert.equal(career.date, endDate(career.calendar))
   assert.ok(career.fixtures.every((x) => x.result))
   assert.equal(userFixture(career), undefined)
   for (const l of LEAGUES) {
@@ -123,6 +118,7 @@ test('שמירה, טעינה, גרסה קודמת וקובץ פגום', () => {
     [3, 'broken', /אינו שמירה תקינה/],
     [4, 'broken', /אינו שמירה תקינה/],
     [5, 'broken', /אינו שמירה תקינה/],
+    [7, 'broken', /אינו שמירה תקינה/],
     ['2', 'broken', /גרסה אחרת/],
   ]) {
     store.setItem('waterpolo-manager:save:1', JSON.stringify({ career: { version } }))
@@ -147,7 +143,12 @@ test('שמירה, טעינה, גרסה קודמת וקובץ פגום', () => {
     (c) => delete c.players['hun-1-p1'],
     (c) => (c.lineup.starters.GK = c.lineup.starters.CF),
     (c) => c.fixtures.pop(),
-    (c) => (c.day = 5),
+    (c) => (c.date = '2026-10-10'), // משחקים שעברו בלי תוצאה
+    (c) => (c.date = '2026-09-13'), // לא תאריך בלוח
+    (c) => c.calendar.pop(),
+    (c) => c.calendar.reverse(),
+    (c) => (c.calendar[4].type = 'x'),
+    (c) => (c.fixtures[0].date = '2026-10-04'),
     (c) => (c.tactics.attack = 'normal'),
     (c) => (c.tactics.attack = ['x']),
     (c) => (c.tactics.attack = []),

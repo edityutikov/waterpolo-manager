@@ -12,7 +12,7 @@ import { tacticEdge } from '../src/world/quickSim.js'
 import { createRng } from '../src/world/rng.js'
 import { autoLineup } from '../src/world/lineup.js'
 import { squadOf } from '../src/world/squads.js'
-import { make } from './helpers.js'
+import { make, kickoff } from './helpers.js'
 
 const autoLineupOf = (career, id) => autoLineup(squadOf(career, id))
 const ATT = ATTACK_TACTICS.map((t) => t.id)
@@ -79,7 +79,7 @@ test('מי נסוג פנימה: כנפיים, צד או עמדה אחת, לפי 
 })
 
 test('בבריכה: השומר של מי שעוזבים עומד קרוב יותר לסנטר, והאחרים נשארים', () => {
-  const career = make()
+  const career = kickoff(make())
   // מרחק ממוצע של כל שומר מהסנטר היריב, בהתקפות מסודרות של היריבה
   const distances = (tactics) => {
     const side = (id) => ({ club: career.clubs[id], players: squadOf(career, id), lineup: createLineup(id), tactics: DEFAULT_TACTICS, lockTactics: true })
@@ -122,7 +122,7 @@ test('בבריכה: השומר של מי שעוזבים עומד קרוב יות
 })
 
 test('משחק חי: כל שילוב רץ עד הסוף, גם כשמחליפים באמצע', () => {
-  const m = createUserMatch(make())
+  const m = createUserMatch(kickoff(make()))
   const plans = [...choices(ATT).map((attack) => ({ attack })), ...choices(DEF).map((defense) => ({ defense }))]
   let i = 0
   for (let step = 0; step < 60000 && m.phase !== 'finished'; step++) {
@@ -136,7 +136,7 @@ test('משחק חי: כל שילוב רץ עד הסוף, גם כשמחליפים
 })
 
 test('מאמן היריב: בוחר טקטיקות חוקיות, לפעמים שתיים, ומגיב בלי לסתור את עצמו', () => {
-  const career = make()
+  const career = kickoff(make())
   const rng = createRng(3)
   const seen = new Set()
   let pairs = 0
@@ -170,7 +170,7 @@ test('סימולציה מהירה: הטקטיקה משנה עד 6% לכל כיו
 })
 
 test('כיול: משחק שווה עם בחירות המחשב נשאר ביעדים', () => {
-  const career = make({ seed: 7 })
+  const career = kickoff(make({ seed: 7 }))
   const rng = createRng(1)
   const total = { goals: 0, steals: 0, counters: 0 }
   const games = 16

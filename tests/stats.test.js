@@ -1,6 +1,8 @@
 // סטטיסטיקה חיה לשתי הקבוצות, ציון משחק, מצטיין, ומדי התרגול במנוע
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { gunzipSync } from 'node:zlib'
 import { NEW_DRILLS, noUnits } from '../src/data/training.js'
 import { createUserMatch } from '../src/engine/createMatch.js'
 import { goalChance, passSuccess } from '../src/engine/decisions.js'
@@ -8,14 +10,13 @@ import { DRILL, drillEdge } from '../src/engine/rules.js'
 import { gameReducer } from '../src/state/gameReducer.js'
 import { migrateCareer } from '../src/state/migrate.js'
 import { SAVE_VERSION } from '../src/world/generateWorld.js'
-import { parseImport } from '../src/state/saves.js'
 import { visibleHeight } from '../src/ui/viewport.js'
 import { notify } from '../src/world/inbox.js'
 import { quickSim } from '../src/world/quickSim.js'
 import { MIN_RATED_SECONDS, bestPlayer, liveRating, matchRating } from '../src/world/rating.js'
 import { squadOf, userFixture } from '../src/world/squads.js'
 import { trainWeek } from '../src/world/training.js'
-import { make, valid, withStaff } from './helpers.js'
+import { make, valid, withStaff, kickoff } from './helpers.js'
 
 const finish = (m) => {
   for (let i = 0; i < 60000 && m.phase !== 'finished'; i++) {
@@ -30,7 +31,7 @@ const sum = (list, key) => list.reduce((s, p) => s + p.stat[key], 0)
 test('סטטיסטיקה: 15 שחקנים בכל קבוצה, והמספרים של שתי הקבוצות מסתדרים זה עם זה', () => {
   const total = { turnovers: 0, steals: 0, drawn: 0, blocks: 0 }
   for (const seed of [1, 2, 3]) {
-    const m = finish(createUserMatch(make({ seed })))
+    const m = finish(createUserMatch(kickoff(make({ seed }))))
     const { teams } = m.snapshot()
     teams.forEach((t, k) => {
       const rival = teams[1 - k]
@@ -54,7 +55,7 @@ test('סטטיסטיקה: 15 שחקנים בכל קבוצה, והמספרים ש
 })
 
 test('פנדל בזמן יתרון מספרי לא נספר כשער ב"אחד יותר"', () => {
-  const m = createUserMatch(make())
+  const m = createUserMatch(kickoff(make()))
   while (m.phase !== 'live' || !m.ball.holder) m.step()
   const by = m.ball.holder
   const keeper = m.agents.find((a) => a.team !== by.team && a.slot === 'GK')
@@ -87,20 +88,20 @@ test('סף 2 דקות: פחות מ-120 שניות במים אין ציון, בכ
   assert.equal(bestPlayer([{ score: 6, roster: [p('short', 119)] }, { score: 1, roster: [p('long', 121, 1)] }]).player.id, 'long')
 
   // "יכולת אחרונה": ההופעה והשערים נספרים, הציון רק מ-2 דקות
-  const c = make()
+  const c = kickoff(make())
   const f = userFixture(c)
   const result = quickSim(squadOf(c, f.home), squadOf(c, f.away), 1)
   const [short, long] = Object.values(c.lineup.starters).filter((id) => c.players[id].position !== 'GK')
   Object.assign(result.players[short], { seconds: 119, played: true, goals: 1 })
   Object.assign(result.players[long], { seconds: 120, played: true })
-  const next = gameReducer({ slot: 1, career: c }, { type: 'FINISH_DAY', day: c.day, result }).career
+  const next = gameReducer({ slot: 1, career: c }, { type: 'FINISH_DAY', date: c.date, result }).career
   assert.deepEqual([next.players[short].ratings.length, next.players[short].season.apps, next.players[short].season.goals], [0, 1, 1])
   assert.equal(next.players[long].ratings.length, 1)
   valid(next)
 })
 
 test('זמן במים: סופר רק שעון משחק, לשתי הקבוצות, ובסוף משחק הסכום הוא עד 7 שחקנים כפול 32 דקות', () => {
-  const m = createUserMatch(make())
+  const m = createUserMatch(kickoff(make()))
   const total = () => m.teams.map((t) => t.roster.reduce((s, p) => s + p.stats.seconds, 0))
   let dead = 0
   for (let i = 0; i < 60000 && m.phase !== 'finished'; i++) {
@@ -133,7 +134,7 @@ test('מצטיין: הציון הגבוה משתי הקבוצות, ובשווי�
 test('תרגול התקפה, הגנה וסנטר: ניטרלי ב-50, ומשנה את המנוע בכיוון הנכון ב-6 על 6', () => {
   assert.deepEqual([drillEdge(50, 0.2), drillEdge(100, 0.2), drillEdge(100, -0.2)], [1, 1.2, 0.8])
   assert.ok(Object.values(DRILL).every((d) => Object.values(d).every((x) => x <= 0.2)))
-  const c = make()
+  const c = kickoff(make())
   const m = createUserMatch({ ...c, training: { ...c.training, attack: 80, defense: 70, center: 60 } })
   const [us, rival] = [m.teams[m.userTeam], m.teams[1 - m.userTeam]]
   assert.deepEqual([us.drills, rival.drills], [{ attack: 80, defense: 70, center: 60 }, NEW_DRILLS])
@@ -167,24 +168,20 @@ test('שלושת המדים החדשים: יחידה אחת מתייצבת ב-60
     for (const [units, level] of [[0, 50], [1, 60], [2, 80], [4, 90]]) {
       let c = withStaff(make(), { assistant: 1 })
       c = { ...c, training: { ...c.training, units: { ...noUnits(), [key]: units } } }
-      for (let i = 0; i < 160; i++) c = { ...c, training: trainWeek({ ...c, day: 1 }).training }
+      for (let i = 0; i < 160; i++) c = { ...c, training: trainWeek(c).training }
       assert.ok(Math.abs(c.training[key] - level) < 2.5, `${key} ${units}: ${c.training[key]}`)
     }
   }
 })
 
-test('שמירת גרסה 6 קיימת: מדים חסרים מתחילים ב-50, אין הודעות חדשות, ומה שקיים נשאר', () => {
-  const c = make()
-  const old = { ...structuredClone(c), version: 6 }
-  for (const key of ['attack', 'defense', 'center']) delete old.training[key]
-  delete old.unread
-  const loaded = parseImport(JSON.stringify({ career: old }))
+test('שמירת גרסה 6 קיימת: מדים חסרים מתחילים ב-50, ומה שקיים נשאר', () => {
+  const old = JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/save-v6.json.gz', import.meta.url)))).career
+  const loaded = migrateCareer(old)
   assert.equal(loaded.version, SAVE_VERSION)
   assert.deepEqual([loaded.training.attack, loaded.training.defense, loaded.training.center], [50, 50, 50])
-  assert.ok(loaded.unread <= 2) // רק הודעות ההמרה
-  const kept = migrateCareer({ ...c, version: 6, unread: 7, training: { ...c.training, attack: 88 } })
+  const kept = migrateCareer({ ...old, unread: 7, training: { ...old.training, attack: 88 } })
   assert.equal(kept.training.attack, 88)
-  assert.ok(kept.unread >= 7)
+  assert.equal(kept.unread, 7 + loaded.unread)
 })
 
 test('הודעות: המונה עולה עם כל הודעה, מתאפס בפתיחה, ונשמר', () => {

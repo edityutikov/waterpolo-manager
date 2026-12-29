@@ -1,0 +1,57 @@
+import { advanceDay } from './advanceDay.js'
+import { isSeasonOver, weekOf } from './calendar.js'
+import { squadOf, userFixture } from './squads.js'
+
+// ההתקדמות בלוח, ביחידות של שבוע. כאן בלבד נקבע לאן קופצים.
+
+const isMine = (career, f) => f.home === career.clubId || f.away === career.clubId
+const playsLater = (career) => career.fixtures.some((f) => isMine(career, f) && f.date > career.date && weekOf(career, f.date) === weekOf(career))
+
+// סוגר את התאריך הנוכחי (עם תוצאת המשחק שלי, אם היה), ואת שאר השבוע. עוצר במשחק הבא שלי או בתחילת השבוע הבא.
+// תאריכים שבהם רק אחרים משחקים, לפני משחק שלי באותו שבוע, נסגרים בדרך.
+export function advance(career, result) {
+  const week = weekOf(career)
+  let next = advanceDay(career, result)
+  if (next === career) return career
+  while (!isSeasonOver(next) && !userFixture(next) && (weekOf(next) === week || playsLater(next))) next = advanceDay(next)
+  return next
+}
+
+// ---------- המשך לאירוע הבא ----------
+
+export const STOPS = {
+  end: 'העונה הסתיימה',
+  match: 'הגיע המשחק הבא שלך',
+  injury: 'שחקן שלך נפצע',
+  offer: 'התקבלה הצעת רכש',
+  approach: 'קבוצה אחרת פנתה לשחקן שלך',
+  contract: 'יש עדכון על חוזים',
+}
+
+function newMessages(before, after) {
+  const known = after.inbox.indexOf(before.inbox[0])
+  return known < 0 ? after.inbox : after.inbox.slice(0, known)
+}
+
+// מה קרה בשבוע הזה שמצדיק עצירה. null = שום דבר.
+export function stopReason(before, after) {
+  if (isSeasonOver(after)) return 'end'
+  if (userFixture(after)) return 'match'
+  const has = (list, key, x) => list.some((y) => y[key] === x[key])
+  if (after.market.offers.some((o) => !has(before.market.offers, 'id', o))) return 'offer'
+  if (after.market.approaches.some((a) => !has(before.market.approaches, 'playerId', a))) return 'approach'
+  if (squadOf(after, after.clubId).some((p) => p.injury && before.players[p.id] && !before.players[p.id].injury)) return 'injury'
+  return newMessages(before, after).some((m) => m.kind === 'contract') ? 'contract' : null
+}
+
+// מדלג על שבועות בלי משחק שלי עד שקורה משהו. stop = הסיבה לעצירה.
+export function advanceToEvent(career) {
+  let next = career
+  for (;;) {
+    const before = next
+    next = advance(before)
+    if (next === before) return { career, stop: null }
+    const stop = stopReason(before, next)
+    if (stop) return { career: next, stop }
+  }
+}

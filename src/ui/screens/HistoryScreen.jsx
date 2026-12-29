@@ -34,13 +34,15 @@ export default function HistoryScreen({ onBack }) {
                   <Card>
                     <h2 className="num flex items-baseline justify-between text-lg font-bold">
                       {seasonLabel(h.year)}
-                      <span className={h.position === 1 ? 'text-buoy' : ''}>מקום {h.position} בליגה</span>
+                      <span className={h.titles.includes('league') ? 'text-buoy' : ''}>{h.titles.includes('league') ? 'אלופה, ' : ''}מקום {h.position} בעונה הסדירה</span>
                     </h2>
                     <p className="num text-sm text-mist">
                       {h.won} ניצחונות, {h.drawn} תיקו, {h.lost} הפסדים, {h.points} נקודות
                     </p>
                     <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
                       {[
+                        // בעונות מגרסה 7 ומטה לא היה פלייאוף
+                        ...(h.playoff === undefined ? [] : [[COMP_NAMES.playoff, h.playoff ?? 'לא העפילה']]),
                         [COMP_NAMES.cup, h.cup ?? 'לא שיחקה'],
                         [COMP_NAMES.euro, h.euro ?? 'לא השתתפה'],
                         ['אלופת הליגה', clubs[h.champions.league].short],

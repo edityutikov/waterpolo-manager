@@ -2,15 +2,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { gameReducer } from '../src/state/gameReducer.js'
-import { BOSMAN_DAY, dayOfWeek } from '../src/world/calendar.js'
+import { SEASON_WEEKS, WEEK_SHARE, addDays, weeksLeft } from '../src/world/calendar.js'
 import { MAX_ROUNDS, REPLY_WEEKS, askingTerms, contractWeek, expiring, findPlayer, playShare, releaseBlock, signingBonus, talkBlock, termsBlock } from '../src/world/contracts.js'
 import { committedWages, nextWages, payroll } from '../src/world/finance.js'
 import { releaseCost } from '../src/world/freeAgents.js'
 import { startNextSeason } from '../src/world/seasonEnd.js'
 import { futureSquadOf, nextSquad, squadOf } from '../src/world/squads.js'
-import { weekendsLeft } from '../src/world/staff.js'
 import { askingPrice, isInterested, marketValue, searchPlayers } from '../src/world/transfers.js'
-import { make, mine, playDay, playSeason, playUntil, rich, valid } from './helpers.js'
+import { at, make, mine, playDay, playSeason, playUntil, rich, valid } from './helpers.js'
 
 const act = (career, action) => gameReducer({ slot: 1, career }, action).career
 const patch = (c, id, fields) => ({ ...c, players: { ...c.players, [id]: { ...c.players[id], ...fields } } })
@@ -23,9 +22,11 @@ const agree = (c, id, years) => {
 }
 const decideYouth = (end) => ({ ...end, youth: { ...end.youth, u18: end.youth.u18.filter((p) => p.age < 18) } })
 const field = (c) => mine(c).filter((p) => p.position !== 'GK').sort((a, b) => a.overall - b.overall)
+const WINTER = at(make(), 'winter')
+const BEFORE = at(make(), 'league', 8)
 // קריירה עשירה באמצע העונה, בלי לשחק אותה מחדש בכל בדיקה
 const winter = (() => {
-  const c = playUntil(rich(), BOSMAN_DAY)
+  const c = playUntil(rich(), WINTER)
   return () => c
 })()
 
@@ -43,9 +44,9 @@ test('עולם חדש: לכל שחקן 1-4 עונות, כ-20%-25% בעונתם �
 test('שווי: 3-4 עונות מייקרות ב-15% ו-25%, ובעונה האחרונה הנחה של 30% ומהחורף 45%', () => {
   const c = make()
   const p = { ...searchPlayers(c, {})[0], value: 100000 }
-  const at = (contract, day) => marketValue({ ...c, day }, { ...p, contract })
-  assert.deepEqual([1, 2, 3, 4].map((n) => at(n, 0)), [70000, 100000, 115000, 125000])
-  assert.deepEqual([at(1, BOSMAN_DAY - 1), at(1, BOSMAN_DAY), at(4, BOSMAN_DAY)], [70000, 55000, 125000])
+  const worth = (contract, date) => marketValue({ ...c, date }, { ...p, contract })
+  assert.deepEqual([1, 2, 3, 4].map((n) => worth(n, c.date)), [70000, 100000, 115000, 125000])
+  assert.deepEqual([worth(1, BEFORE), worth(1, WINTER), worth(4, WINTER)], [70000, 55000, 125000])
   const long = askingPrice(patch(c, p.id, { value: 100000, contract: 4 }), { ...p, contract: 4 })
   const short = askingPrice(patch(c, p.id, { value: 100000, contract: 1 }), { ...p, contract: 1 })
   assert.ok(Math.abs(short / long - 70 / 125) < 0.02)
@@ -109,7 +110,7 @@ test('מיקוח: הצעה נמוכה מורידה את הדרישה עד גבו
   assert.match(talkBlock(x, x.players[p.id]), /נכשל/)
   assert.equal(offer(x, p.id, ask, years), x)
   valid(x)
-  const later = { ...x, day: x.day + 7 }
+  const later = { ...x, date: addDays(x.date, 28) }
   assert.equal(talkBlock(later, later.players[p.id]), null)
   assert.equal(agree(later, p.id).market.contracts[p.id], undefined)
   // כל עונה רחוק מהאורך שהוא רוצה מייקרת
@@ -118,7 +119,7 @@ test('מיקוח: הצעה נמוכה מורידה את הדרישה עד גבו
 })
 
 test('הדרישות: כוכב במועדון קטן, שחקן מיובש ומורל נמוך מייקרים, ובמצב קיצוני מסרבים', () => {
-  const base = playUntil(rich(), 8)
+  const base = playUntil(rich(), at(make(), 'league', 6))
   const p = field(base)[6]
   const ask = (fields) => {
     const c = patch(base, p.id, { contract: 1, morale: 70, season: { ...p.season, apps: 8 }, ...fields })
@@ -151,10 +152,10 @@ test('חוזה ראשון: מגיל 16, השכר מתחיל מיד, הוא נש�
   assert.deepEqual([findPlayer(later, kid.id).contract, findPlayer(later, kid.id).salary], [3, signed.salary])
 })
 
-test('בוסמן: נפתח בסוף-שבוע 9, בלי דמי העברה, לא מתבצע בחלון החורף אלא בפתיחת העונה', () => {
+test('בוסמן: נפתח בפגרת החורף, בלי דמי העברה, לא מתבצע בחלון החורף אלא בפתיחת העונה', () => {
   const c = winter()
   const p = searchPlayers(c, { pool: 'bosman', onlyInterested: true }).find((x) => x.age < 30 && !talkBlock(c, x))
-  assert.match(talkBlock({ ...c, day: BOSMAN_DAY - 1 }, p), /מסוף-שבוע 9/)
+  assert.match(talkBlock({ ...c, date: BEFORE }, p), /מפתיחת פגרת החורף/)
   assert.match(talkBlock(c, { ...p, contract: 2 }), /בעונתו האחרונה/)
   const next = agree(c, p.id)
   const deal = next.market.pending.find((d) => d.playerId === p.id)
@@ -207,18 +208,18 @@ test('מענק חתימה: רק לשחקן ברמת הליגה ומעלה שמג
   const rival = searchPlayers(c, { pool: 'bosman' })[0]
   const bonus = (overall) => signingBonus(c, { ...rival, overall }, 1000)
   assert.equal(bonus(45), 0)
-  assert.ok(bonus(65) >= 6000 && bonus(65) < bonus(70) && bonus(99) === 10000)
+  assert.ok(bonus(65) >= 6000 / WEEK_SHARE && bonus(65) < bonus(70) && bonus(99) === Math.round(100 / WEEK_SHARE) * 100)
   assert.equal(signingBonus(c, { ...mine(c)[0], overall: 99 }, 1000), 0) // חידוש
   const poor = { ...c, clubs: { ...c.clubs, [c.clubId]: { ...c.clubs[c.clubId], budget: 3000 } } }
   assert.match(termsBlock(poor, { ...rival, overall: 80 }, 1000, 2), /מענק החתימה/)
 })
 
-test('קבוצה אחרת פונה לשחקן שלי: יש שני סופי שבוע לחדש, ואחרת הוא חותם ועוזב בקיץ', () => {
+test('קבוצה אחרת פונה לשחקן שלי: יש שלושה שבועות לחדש, ואחרת הוא חותם ועוזב בקיץ', () => {
   const c = winter()
   const p = expiring(c)[0] ?? field(c).at(-1)
   const club = Object.keys(c.clubs).find((id) => id !== c.clubId)
   const base = patch(c, p.id, { contract: 1 })
-  const asked = { ...base, market: { ...base.market, approaches: [{ playerId: p.id, clubId: club, week: 8 + REPLY_WEEKS }] } }
+  const asked = { ...base, market: { ...base.market, approaches: [{ playerId: p.id, clubId: club, until: addDays(WINTER, REPLY_WEEKS * 7) }] } }
   valid(asked)
   // הפנייה מעלה את הדרישה, וחידוש מבטל אותה
   const [before, now] = [askingTerms(base, base.players[p.id]), askingTerms(asked, asked.players[p.id])]
@@ -226,16 +227,16 @@ test('קבוצה אחרת פונה לשחקן שלי: יש שני סופי שב�
   const renewed = agree(asked, p.id)
   assert.deepEqual(renewed.market.approaches, [])
   // בלי חידוש: עד המועד הוא מחכה, ואז חותם
-  const early = contractWeek({ ...asked, day: dayOfWeek(9) })
+  const early = contractWeek({ ...asked, date: addDays(WINTER, 14) })
   assert.ok(!early.market.pending.some((d) => d.playerId === p.id))
-  const lost = contractWeek({ ...asked, day: dayOfWeek(10) })
+  const lost = contractWeek({ ...asked, date: addDays(WINTER, 21) })
   const deal = lost.market.pending.find((d) => d.playerId === p.id)
   assert.ok(deal.free && deal.to === club && deal.from === c.clubId)
   assert.match(talkBlock(lost, lost.players[p.id]), /סיכם עם קבוצה אחרת/)
   assert.ok(lost.players[p.id].clubId === c.clubId && lost.inbox.some((m) => m.text.includes(p.name) && m.text.includes('יעזוב בסוף העונה')))
 })
 
-test('פניות ותזכורות לאורך עונה: הודעה בפתיחה ולפני מחזור 8, ופנייה רק אחרי שבוסמן נפתח', () => {
+test('פניות ותזכורות לאורך עונה: הודעה בפתיחה וחודש לפני הפגרה, ופנייה רק אחרי שבוסמן נפתח', () => {
   let c = make({ seed: 11 })
   for (const p of field(c).slice(-6)) c = patch(c, p.id, { contract: 1 })
   assert.ok(make({ seed: 11 }).inbox.some((m) => /בעונתם האחרונה בחוזה/.test(m.text)) || !expiring(make({ seed: 11 })).length)
@@ -245,32 +246,32 @@ test('פניות ותזכורות לאורך עונה: הודעה בפתיחה �
     for (const m of x.inbox) if (m.kind === 'contract' && !seen.some((s) => s.text === m.text)) seen.push(m)
     assert.ok(x.market.approaches.length <= 3)
   })
-  const notice = seen.find((m) => m.text.includes('מסוף-שבוע 9'))
-  assert.equal(notice.day, dayOfWeek(6))
+  const notice = seen.find((m) => m.text.includes('מפגרת החורף'))
+  assert.equal(notice.date, at(c, 'free'))
   const approaches = seen.filter((m) => m.text.includes('רוצה להחתים'))
-  assert.ok(approaches.length > 0 && approaches.every((m) => m.day >= BOSMAN_DAY))
+  assert.ok(approaches.length > 0 && approaches.every((m) => m.date >= WINTER))
 })
 
 test('קבוצות המחשב מחדשות: בתחילת החורף נשארים מסיימי חוזה מעניינים, אבל לא כולם', () => {
   const start = make({ seed: 8 })
   const before = Object.values(start.players).filter((p) => p.clubId !== start.clubId && p.contract === 1)
-  const c = playUntil(start, BOSMAN_DAY)
+  const c = playUntil(start, WINTER)
   const after = searchPlayers(c, { pool: 'bosman' })
   assert.ok(after.length > before.length * 0.2 && after.length < before.length * 0.6, `${before.length} ${after.length}`)
   assert.ok(new Set(after.map((p) => c.clubs[p.clubId].leagueId)).size >= 6)
 })
 
 test('התרת חוזה: פיצוי מהקופה ומעבר לחופשיים, בכפוף למינימום בסגל', () => {
-  const c = playUntil(rich(), 5)
+  const c = playUntil(rich(), at(make(), 'league', 3))
   const p = field(c)[0]
   const x = patch(c, p.id, { salary: 1000, contract: 3 })
-  assert.equal(releaseCost(x, x.players[p.id]), 1000 * (weekendsLeft(x) + 18))
-  assert.equal(releaseCost(x, { ...p, contract: 1, salary: 1000 }), 1000 * weekendsLeft(x))
+  assert.equal(releaseCost(x, x.players[p.id]), 1000 * (weeksLeft(x) + SEASON_WEEKS))
+  assert.equal(releaseCost(x, { ...p, contract: 1, salary: 1000 }), 1000 * weeksLeft(x))
   assert.equal(releaseCost(x, { ...p, contract: 0, salary: 0 }), 0)
   const next = act(x, { type: 'RELEASE_PLAYER', playerId: p.id })
   assert.equal(next.players[p.id], undefined)
   assert.deepEqual([next.freeAgents[p.id].clubId, next.freeAgents[p.id].contract, next.freeAgents[p.id].idle], [null, 0, 0])
-  assert.equal(next.clubs[c.clubId].budget, x.clubs[c.clubId].budget - 1000 * (weekendsLeft(x) + 18))
+  assert.equal(next.clubs[c.clubId].budget, x.clubs[c.clubId].budget - 1000 * (weeksLeft(x) + SEASON_WEEKS))
   assert.equal(next.finance.transferBudget, x.finance.transferBudget)
   assert.ok(next.finance.ledger.some((e) => e.type === 'release'))
   valid(next)

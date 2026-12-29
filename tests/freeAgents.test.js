@@ -2,14 +2,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { gameReducer } from '../src/state/gameReducer.js'
-import { dayOfWeek, isWindowOpen } from '../src/world/calendar.js'
+import { addDays, isWindowOpen } from '../src/world/calendar.js'
 import { askingTerms, talkBlock } from '../src/world/contracts.js'
 import { IDLE_MAX, POOL_MAX, addFree, freeWeek, idleDiscount, isWorthy, leagueLevel, placeGraduate, releaseCost } from '../src/world/freeAgents.js'
 import { startNextSeason } from '../src/world/seasonEnd.js'
 import { foreignCap, foreignCount, hasForeignRoom, isForeign, squadOf } from '../src/world/squads.js'
 import { searchPlayers } from '../src/world/transfers.js'
 import { graduates } from '../src/world/youth.js'
-import { make, mine, playDay, playSeason, playUntil, rich, valid } from './helpers.js'
+import { at, make, mine, playDay, playSeason, playUntil, rich, valid } from './helpers.js'
 
 const act = (career, action) => gameReducer({ slot: 1, career }, action).career
 const decide = (end) => act(end, { type: 'RELEASE_YOUTH', playerIds: graduates(end).map((p) => p.id) })
@@ -23,8 +23,8 @@ const free = (c, pick) => {
 const local = (p) => p.nationality === 'isr' && p.position === 'LD' && p.overall < 66 && p.age < 30
 
 test('החתמה כשהחלון סגור: מיד, בלי דמי העברה, ובכפוף לתקרה ולגודל הסגל', () => {
-  const [c, id] = free(playUntil(rich(), dayOfWeek(5)), local)
-  assert.equal(isWindowOpen(c.day), false)
+  const [c, id] = free(playUntil(rich(), at(make(), 'league', 5)), local)
+  assert.equal(isWindowOpen(c), false)
   valid(c)
   const p = c.freeAgents[id]
   assert.equal(talkBlock(c, p), null)
@@ -54,12 +54,12 @@ test('בלי קבוצה: הדרישה וכושר המשחק יורדים כל ש
     return { ...next, clubs: s.clubs }
   }
   x = week(x)
-  assert.deepEqual([x.freeAgents[id].idle, x.freeAgents[id].sharpness, x.freeAgents[id].injury.days], [1, 77, 3])
-  for (let i = 0; i < 9; i++) x = week(x)
+  assert.deepEqual([x.freeAgents[id].idle, x.freeAgents[id].sharpness, x.freeAgents[id].injury.days], [1, 78.5, 3])
+  for (let i = 0; i < 19; i++) x = week(x)
   assert.ok(ask(x) < start * 0.85 && x.freeAgents[id].sharpness === 50 && x.freeAgents[id].injury === null)
   for (let i = 0; i < 20; i++) x = week(x)
   assert.deepEqual([x.freeAgents[id].sharpness, idleDiscount(x.freeAgents[id])], [35, 0.65])
-  assert.ok(IDLE_MAX === 18)
+  assert.ok(IDLE_MAX === 38)
 })
 
 test('מכסת הזרים של קבוצת מחשב כוללת כל מה שכבר סוכם: העברה ממתינה, קדם-חוזה ופנייה פתוחה', () => {
@@ -70,7 +70,7 @@ test('מכסת הזרים של קבוצת מחשב כוללת כל מה שכבר
   const market = (extra) => ({ ...c, market: { ...c.market, ...extra } })
   const deal = { playerId: mover.id, from: mover.clubId, to: club.id, fee: 0 }
   assert.equal(hasForeignRoom(c, club, other), true)
-  for (const full of [market({ pending: [deal] }), market({ pending: [{ ...deal, free: true }] }), market({ approaches: [{ playerId: mover.id, clubId: club.id, week: 10 }] })]) {
+  for (const full of [market({ pending: [deal] }), market({ pending: [{ ...deal, free: true }] }), market({ approaches: [{ playerId: mover.id, clubId: club.id, until: at(c, 'winter') }] })]) {
     assert.equal(hasForeignRoom(full, club, other), false)
     assert.equal(hasForeignRoom(full, club, local), true)
   }
@@ -108,7 +108,7 @@ test('המאגר מוגבל ל-60 ומחולק בין הלאומים, וקבוצ
   assert.equal(pool.length, POOL_MAX)
   assert.ok(new Set(pool.map((p) => p.nationality)).size >= 8)
   let y = x
-  for (let day = 0; day < 12; day++) y = freeWeek({ ...y, day })
+  for (let day = 0; day < 25; day++) y = freeWeek({ ...y, date: addDays(x.date, day * 7) })
   const left = Object.keys(y.freeAgents).length
   assert.ok(left < POOL_MAX && left > POOL_MAX - 13, `${left}`)
   assert.equal(Object.keys(y.players).length + left, Object.keys(x.players).length + POOL_MAX) // אף שחקן לא הלך לאיבוד
@@ -138,7 +138,7 @@ test('בן 19 עם חוזה בתוקף: אפשר לשחרר רק בפיצוי ה
   const [kid] = graduates(end)
   const x = { ...end, youth: { ...end.youth, u18: end.youth.u18.map((p) => (p.id === kid.id ? { ...p, contract: 3, salary: 500 } : p)) } }
   const cost = releaseCost(x, graduates(x).find((p) => p.id === kid.id))
-  assert.equal(cost, 500 * 18)
+  assert.equal(cost, 500 * 38)
   const next = act(x, { type: 'RELEASE_YOUTH', playerIds: [kid.id] })
   assert.equal(next.clubs[x.clubId].budget, x.clubs[x.clubId].budget - cost)
   const up = act(x, { type: 'PROMOTE_YOUTH', playerId: kid.id })

@@ -10,7 +10,7 @@ import StatsPanel, { Rating } from './StatsPanel.jsx'
 const lineOf = ({ position, stat }) =>
   position === 'GK' ? `${stat.saves} עצירות מתוך ${stat.saves + stat.conceded}` : [`${stat.goals} שערים`, stat.assists && `${stat.assists} בישולים`, stat.steals && `${stat.steals} חטיפות`].filter(Boolean).join(', ')
 
-export default function MatchSummary({ engine, faces, result, userTeam, onDone }) {
+export default function MatchSummary({ engine, faces, result, userTeam, note, onDone }) {
   const [{ teams }] = useState(() => engine.snapshot())
   const [home, away] = teams
   const margin = (result.home - result.away) * (userTeam === 0 ? 1 : -1)
@@ -21,13 +21,14 @@ export default function MatchSummary({ engine, faces, result, userTeam, onDone }
   return (
     <main className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-2 pt-[max(0.5rem,env(safe-area-inset-top))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))]">
       <header className="flex shrink-0 items-center gap-4">
-        <div className="w-28">
+        <div className="w-32">
           <h1 className={`text-2xl leading-tight font-black ${outcome > 0 ? 'text-buoy' : ''}`}>{outcome > 0 ? 'ניצחון!' : outcome === 0 ? 'תיקו' : 'הפסד'}</h1>
           {pens && (
             <p className="num flex gap-1.5 text-sm text-mist">
               בפנדלים <b className="text-foam">{pens[0]}</b>:<b className="text-foam">{pens[1]}</b>
             </p>
           )}
+          {note && <p className="num text-xs leading-tight text-mist">{note}</p>}
         </div>
         <div className="flex min-w-0 flex-1 items-center justify-center gap-3">
           <span className="min-w-0 flex-1 truncate text-end font-bold">{home.club.short}</span>
@@ -40,7 +41,7 @@ export default function MatchSummary({ engine, faces, result, userTeam, onDone }
           <ClubBadge club={away.club} size={40} />
           <span className="min-w-0 flex-1 truncate font-bold">{away.club.short}</span>
         </div>
-        <Button variant="primary" className="w-28" onClick={onDone}>
+        <Button variant="primary" className="w-32" onClick={onDone}>
           המשך
         </Button>
       </header>

@@ -55,9 +55,9 @@ function playSquad(squad, goalsFor, goalsAgainst, rng) {
 }
 
 // משחקי שתי השכבות במועד ליגה אחד. במועד בלי משחקי ליגה לא קורה דבר.
-export function playYouthRound(career, day) {
+export function playYouthRound(career, date) {
   const { leagueId } = career.clubs[career.clubId]
-  const fixtures = career.fixtures.filter((f) => f.comp === 'league' && f.leagueId === leagueId && f.day === day)
+  const fixtures = career.fixtures.filter((f) => f.comp === 'league' && f.leagueId === leagueId && f.date === date)
   const youth = { ...career.youth, tables: { ...career.youth.tables } }
   for (const layer of ['u18', 'u16']) {
     const table = { ...youth.tables[layer] }

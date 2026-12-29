@@ -3,21 +3,22 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { LEAGUE_BY_ID, LEAGUES } from '../src/data/leagues.js'
 import { gameReducer } from '../src/state/gameReducer.js'
-import { CALENDAR, SEASON_DAYS, dayOfWeek, isWindowOpen, windowStatus } from '../src/world/calendar.js'
+import { addDays, endDate, isWindowOpen, windowStatus } from '../src/world/calendar.js'
 import { WAGE_RATE, committedWages, seasonBudgets, setWageCap, spendable, wageBill, wageCapRange } from '../src/world/finance.js'
 import { createRng } from '../src/world/rng.js'
 import { isSeasonOver, startNextSeason } from '../src/world/seasonEnd.js'
-import { MIN_FIELD, MIN_KEEPERS, SQUAD_MAX, foreignCap, foreignCount, futureSquadOf, isLegalSquad, squadOf } from '../src/world/squads.js'
+import { MIN_FIELD, MIN_KEEPERS, SQUAD_MAX, foreignCap, foreignCount, futureSquadOf, futureSquads, isLegalSquad, squadOf } from '../src/world/squads.js'
 import { answerOffer, askingPrice, buyerBlock, makeOffer, offerBlock, pendingDeal, searchPlayers, sellBlock, toggleListed, weeklyOffers } from '../src/world/transfers.js'
 import { promoteBlock, promoteYouth } from '../src/world/youth.js'
-import { make, mine, playDay, playSeason, playUntil, target, valid } from './helpers.js'
+import { at, make, mine, playDay, playSeason, playUntil, target, valid } from './helpers.js'
 
-const CLOSED = dayOfWeek(4) // אחרי חלון פתיחת העונה
-const MID = dayOfWeek(8) // פתיחת חלון אמצע העונה
+const CLOSED = at(make(), 'league', 4) // אחרי חלון פתיחת העונה
+const MID = at(make(), 'winter') // פתיחת חלון החורף
+const LATE = at(make(), 'league', 12) // אחרי החלון האחרון
 
 // קריירה עשירה במועד נתון, אחרי שהמשחקים שלפניו שוחקו
-const richAt = (day, budget = 5e6) => {
-  const c = playUntil(make(), day)
+const richAt = (date, budget = 5e6) => {
+  const c = playUntil(make(), date)
   return {
     ...c,
     clubs: { ...c.clubs, [c.clubId]: { ...c.clubs[c.clubId], budget } },
@@ -31,24 +32,21 @@ const buy = (c, filters) => {
 }
 const offerFor = (c, player, amount = player.value) => {
   const buyer = Object.values(c.clubs).find((x) => x.id !== c.clubId && !buyerBlock(c, { clubId: x.id, playerId: player.id, amount }))
-  const offer = { id: `t-${player.id}`, playerId: player.id, clubId: buyer.id, amount, expires: c.day + 4 }
+  const offer = { id: `t-${player.id}`, playerId: player.id, clubId: buyer.id, amount, expires: addDays(c.date, 21) }
   return { ...c, market: { ...c.market, offers: [...c.market.offers, offer] } }
 }
 const sell = (c, player) => answerOffer(offerFor(c, player), `t-${player.id}`, true)
 
-test('חלונות: סופי שבוע 1-3 ו-9-11, כולל אמצע השבוע שאחריהם', () => {
-  for (let day = 0; day < SEASON_DAYS; day++) {
-    const { week } = CALENDAR[day]
-    assert.equal(isWindowOpen(day), week <= 2 || (week >= 8 && week <= 10), `סוף שבוע ${week + 1}`)
-  }
-  assert.equal(isWindowOpen(SEASON_DAYS), false)
-  assert.deepEqual(windowStatus(0), { open: true, weekends: 3 })
-  assert.deepEqual(windowStatus(dayOfWeek(2)), { open: true, weekends: 1 })
-  assert.deepEqual(windowStatus(CLOSED), { open: false, opensDay: MID })
-  assert.deepEqual(windowStatus(MID), { open: true, weekends: 3 })
-  assert.deepEqual(windowStatus(dayOfWeek(10) + 1), { open: true, weekends: 0 })
-  assert.deepEqual(windowStatus(dayOfWeek(11)), { open: false, opensDay: null })
-  assert.deepEqual(windowStatus(SEASON_DAYS), { open: false, opensDay: null })
+test('חלונות: טרום-העונה ופגרת החורף, ושום שבוע אחר', () => {
+  const c = make()
+  const status = (date) => windowStatus({ ...c, date })
+  for (const e of c.calendar) assert.equal(isWindowOpen({ ...c, date: e.date }), ['preseason', 'winter'].includes(e.type), e.date)
+  assert.deepEqual(status(c.date), { open: true, weeks: 3 })
+  assert.deepEqual(status(at(c, 'preseason', 2)), { open: true, weeks: 1 })
+  assert.deepEqual(status(CLOSED), { open: false, opens: MID })
+  assert.deepEqual(status(MID), { open: true, weeks: 6 })
+  assert.deepEqual(status(LATE), { open: false, opens: null })
+  assert.deepEqual(status(endDate(c.calendar)), { open: false, opens: null })
 })
 
 test('מכסת זרים: בכל עולם חדש ואחרי מעבר עונה אף מועדון לא עובר אותה', () => {
@@ -65,7 +63,7 @@ test('מכסת זרים: בכל עולם חדש ואחרי מעבר עונה א�
 })
 
 test('חלון פתוח: ההעברה מיידית. חלון סגור: ממתינה, הכסף ננעל, והשחקן עובר כשהחלון נפתח', () => {
-  const [now, a] = buy(richAt(0), { position: 'CF' })
+  const [now, a] = buy(richAt(''), { position: 'CF' })
   assert.equal(now.players[a.id].clubId, 'isr-1')
   assert.equal(now.market.pending.length, 0)
 
@@ -81,10 +79,10 @@ test('חלון פתוח: ההעברה מיידית. חלון סגור: ממתי�
   assert.equal(makeOffer(signed, p.id, fee), signed)
   valid(signed)
 
-  const before = playUntil(signed, MID - 1)
+  const before = playUntil(signed, at(c, 'league', 8))
   assert.equal(before.players[p.id].clubId, p.clubId)
   const after = playDay(before)
-  assert.equal(after.day, MID)
+  assert.equal(after.date, MID)
   assert.equal(after.players[p.id].clubId, 'isr-1')
   assert.equal(after.market.pending.length, 0)
   assert.equal(squadOf(after, p.clubId).length, 17)
@@ -103,13 +101,13 @@ test('מכירה ממתינה: השחקן נשאר, הכסף נכנס רק כש�
   assert.match(sellBlock(sold, player), /כבר סוכמה/)
   assert.equal(toggleListed(sold, player.id), sold)
   let weeks = sold
-  for (let day = 0; day < 28; day++) weeks = { ...weeklyOffers({ ...weeks, day }), day: CLOSED }
+  for (let day = 0; day < 28; day++) weeks = { ...weeklyOffers({ ...weeks, date: addDays(CLOSED, day) }), date: CLOSED }
   assert.ok(weeks.market.offers.every((o) => o.playerId !== player.id))
   valid(sold)
 
   const after = playUntil(sold, MID)
   assert.notEqual(after.players[player.id].clubId, 'isr-1')
-  assert.ok(after.finance.ledger.some((e) => e.type === 'sell' && e.note === player.name && e.day === MID))
+  assert.ok(after.finance.ledger.some((e) => e.type === 'sell' && e.note === player.name && e.date === MID))
   assert.equal(after.finance.transferBudget, sold.finance.transferBudget + player.value)
   valid(after)
 })
@@ -133,7 +131,7 @@ test('העברות ממתינות נספרות בסגל, במינימום, במ�
 })
 
 test('זרים: החתמה מעבר למכסה חסומה, ומכירה ממתינה של זר מפנה מקום', () => {
-  let c = richAt(0, 5e7)
+  let c = richAt('', 5e7)
   const club = c.clubs['isr-1']
   const abroad = () => searchPlayers(c, { onlyInterested: true }).find((p) => p.nationality !== 'isr' && !pendingDeal(c, p.id))
   while (foreignCount(mine(c), club) < foreignCap(club)) {
@@ -156,7 +154,7 @@ test('זרים: החתמה מעבר למכסה חסומה, ומכירה ממתי
 })
 
 test('קבוצת מחשב לא קונה זר מעבר למכסה שלה', () => {
-  const c = richAt(0)
+  const c = richAt('')
   const player = mine(c).find((p) => p.nationality !== 'isr' && p.position !== 'GK')
   for (const club of Object.values(c.clubs)) {
     const full = club.leagueId !== player.nationality && foreignCount(squadOf(c, club.id), club) >= foreignCap(club)
@@ -173,7 +171,7 @@ test('העלאת נוער מיידית גם כשהחלון סגור', () => {
 })
 
 test('עסקה שסוכמה אחרי החלון האחרון מתבצעת בפתיחת העונה הבאה', () => {
-  let c = richAt(dayOfWeek(12))
+  let c = richAt(LATE)
   const out = mine(c).find((p) => p.position === 'LD' && p.age < 30)
   c = sell(c, out)
   const incoming = searchPlayers(c, { onlyInterested: true }).find((p) => p.age < 30 && !offerBlock(c, p))
@@ -192,7 +190,7 @@ test('עסקה שסוכמה אחרי החלון האחרון מתבצעת בפת
 })
 
 test('שחקן שפרש לפני שעבר: העסקה מתבטלת ודמי ההעברה חוזרים', () => {
-  let c = richAt(dayOfWeek(12))
+  let c = richAt(LATE)
   const [signed, p, fee] = buy(c, { position: 'CF' })
   const end = playSeason(signed)
   end.players[p.id] = { ...end.players[p.id], age: 41 }
@@ -255,15 +253,16 @@ function randomDay(c, rng) {
 }
 
 function invariants(c) {
+  const [now, future] = [futureSquads({ ...c, market: undefined }), futureSquads(c)] // סגלים היום, ואחרי ההעברות הממתינות
   for (const club of Object.values(c.clubs)) {
-    for (const squad of [squadOf(c, club.id), futureSquadOf(c, club.id)]) assert.ok(foreignCount(squad, club) <= foreignCap(club), `${club.id} זרים`)
-    assert.ok(isLegalSquad(squadOf(c, club.id)), `${club.id}: ${squadOf(c, club.id).length}`)
-    assert.ok(squadOf(c, club.id).filter((p) => p.position === 'GK').length >= MIN_KEEPERS, `${club.id} שוערים`)
-    assert.ok(squadOf(c, club.id).filter((p) => p.position !== 'GK').length >= MIN_FIELD, `${club.id} שדה`)
+    for (const squad of [now[club.id], future[club.id]]) assert.ok(foreignCount(squad, club) <= foreignCap(club), `${club.id} זרים`)
+    assert.ok(isLegalSquad(now[club.id]), `${club.id}: ${now[club.id].length}`)
+    assert.ok(now[club.id].filter((p) => p.position === 'GK').length >= MIN_KEEPERS, `${club.id} שוערים`)
+    assert.ok(now[club.id].filter((p) => p.position !== 'GK').length >= MIN_FIELD, `${club.id} שדה`)
   }
   assert.ok(isLegalSquad(futureSquadOf(c, c.clubId)))
   assert.ok(c.finance.transferBudget >= 0 && c.finance.wageCap >= 0)
-  if (isWindowOpen(c.day)) assert.equal(c.market.pending.filter((d) => !d.free).length, 0, 'בחלון פתוח לא נשארות עסקאות ממתינות')
+  if (isWindowOpen(c)) assert.equal(c.market.pending.filter((d) => !d.free).length, 0, 'בחלון פתוח לא נשארות עסקאות ממתינות')
 }
 
 for (const clubId of ['isr-10', 'mne-6', 'hun-1']) {
@@ -276,7 +275,7 @@ for (const clubId of ['isr-10', 'mne-6', 'hun-1']) {
         c = randomDay(c, rng)
         seen.waited += c.market.pending.length
         invariants(c)
-        if (c.day % 9 === 0) valid(c)
+        if (rng.chance(0.12)) valid(c)
         c = playDay(c)
         invariants(c)
       }

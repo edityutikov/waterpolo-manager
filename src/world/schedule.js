@@ -1,10 +1,10 @@
-import { LEAGUE_WEEKS, leagueDay } from './calendar.js'
+import { LEAGUE_WEEKS, dateOfStage, leagueSlot } from './calendar.js'
 import { createRng, hashSeed } from './rng.js'
 
 export const leagueRounds = (clubCount) => (clubCount - 1) * 2
 
 // סיבוב כפול בשיטת המעגל לכל מספר זוגי של קבוצות: סיבוב אחד, ואז אותם מחזורים בהיפוך ביתיות.
-export function createSchedule(leagueId, clubIds, seed) {
+export function createSchedule(leagueId, clubIds, seed, calendar) {
   const n = clubIds.length
   if (n < 2 || n % 2 !== 0) throw new Error(`league ${leagueId} needs an even number of clubs`)
   if (leagueRounds(n) > LEAGUE_WEEKS) throw new Error(`league ${leagueId} has more rounds than the season calendar`)
@@ -21,7 +21,7 @@ export function createSchedule(leagueId, clubIds, seed) {
     comp: 'league',
     leagueId,
     round,
-    day: leagueDay(round, rounds),
+    date: dateOfStage(calendar, 'league', leagueSlot(round, rounds)),
     home,
     away,
     result: null,

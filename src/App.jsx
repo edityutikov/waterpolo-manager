@@ -26,6 +26,7 @@ export default function App() {
   const [view, setView] = useState(resumed?.view ?? 'seniors') // תת-הלשונית במסך הקבוצה
   const [reportId, setReportId] = useState(resumed?.reportId ?? null) // המועדון שהדוח שלו פתוח מעל הלשונית
   const [offerId, setOfferId] = useState(null) // השחקן שהשוק נפתח עליו מתוך דוח
+  const [comp, setComp] = useState(undefined) // באיזה מפעל לפתוח את מסך התחרויות
   const [inMatch, setInMatch] = useState(false)
   const portrait = usePortrait()
   const open = Boolean(career)
@@ -54,11 +55,12 @@ export default function App() {
     screen = <MatchScreen hold={portrait} onExit={() => setInMatch(false)} />
   } else {
     // playerId: לשוק. teamView: לאיזו תת-לשונית במסך הקבוצה, ובלעדיו נשארים באחרונה
-    const go = (next, { playerId = null, teamView } = {}) => {
+    const go = (next, { playerId = null, teamView, comp: start } = {}) => {
       setNewSlot(null)
       setReportId(null)
       setOfferId(playerId)
       if (teamView) setView(teamView)
+      setComp(start)
       setTab(next)
     }
     const leave = () => {
@@ -74,7 +76,7 @@ export default function App() {
           <div className={reportId ? 'hidden' : 'contents'}>
             {tab === 'home' && <HomeScreen onPlay={() => setInMatch(true)} onGo={go} onClub={setReportId} onLeave={leave} />}
             {tab === 'team' && <TeamScreen view={view} onView={setView} />}
-            {tab === 'competitions' && <CompetitionsScreen onClub={setReportId} />}
+            {tab === 'competitions' && <CompetitionsScreen start={comp} onClub={setReportId} />}
             {tab === 'training' && <TrainingScreen />}
             {tab === 'market' && <MarketScreen playerId={offerId} />}
             {tab === 'finance' && <FinanceScreen />}

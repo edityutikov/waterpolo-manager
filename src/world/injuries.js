@@ -1,9 +1,9 @@
 import { effect } from './staff.js'
-import { restDays } from './calendar.js'
+import { daysBetween, nextDate, restDays } from './calendar.js'
 import { injuryFactor } from './condition.js'
 import { notify } from './inbox.js'
 import { clamp, createRng, hashSeed } from './rng.js'
-import { DOUBT_DAYS, futureSquadOf, futureSquads, hasEnoughFit, isFit, squadOf } from './squads.js'
+import { DOUBT_DAYS, futureSquadOf, futureSquads, hasEnoughFit, isFit, squadOf, userFixture } from './squads.js'
 
 // חומרה: סיכוי יחסי ומשך בימים, לפני השפעת הרופא והפיזיותרפיסט
 export const GRADES = {
@@ -70,11 +70,19 @@ function createInjury(career, player, rng, contact) {
   return { type, days: Math.max(2, Math.round(rng.int(...GRADES[grade].days) * factor)) }
 }
 
+// ימים עד המשחק הבא שכבר קבוע לי. כשאין כזה: עד המועד הבא בלוח.
+function daysToMatch(career) {
+  const { date } = career
+  const dates = career.fixtures.filter((f) => f.date > date && (f.home === career.clubId || f.away === career.clubId)).map((f) => f.date)
+  return daysBetween(date, dates.sort()[0] ?? nextDate(career, date))
+}
+
 // פוצע את השחקנים שברשימה, חוץ ממי שיציאתו תשאיר סגל עם פחות מ-13 כשירים או בלי שוער כשיר,
 // עכשיו או אחרי ההעברות הממתינות. gap = ימים עד המועד הבא. spread = הפציעה קורית ביום כלשהו עד אז.
 function inflict(career, hurt, rng, { contact = false, spread = false } = {}) {
   if (!hurt.length) return career
-  const gap = restDays(career.day)
+  const gap = restDays(career)
+  const wait = daysToMatch(career)
   const players = { ...career.players }
   const current = Object.fromEntries(Object.keys(career.clubs).map((id) => [id, []]))
   for (const p of Object.values(players)) current[p.clubId].push(p)
@@ -87,7 +95,7 @@ function inflict(career, hurt, rng, { contact = false, spread = false } = {}) {
     if (!squads.every((s) => hasEnoughFit(s.filter((x) => x !== p && isFit(players[x.id]))))) continue
     players[p.id] = { ...p, injury: { ...injury, days: injury.days + delay } }
     if (p.clubId !== career.clubId) continue
-    const left = injury.days + delay - gap
+    const left = injury.days + delay - wait
     const outlook = left <= 0 ? 'צפוי לחזור עד המשחק הבא' : left <= DOUBT_DAYS ? 'בספק למשחק הבא' : `צפי חזרה: ${returnText(career, { ...p, injury })}`
     next = notify(next, 'injury', `${p.name} נפצע: ${INJURIES[injury.type].name}. ${outlook}.`)
   }
@@ -96,7 +104,7 @@ function inflict(career, hurt, rng, { contact = false, spread = false } = {}) {
 
 // מגריל פציעות. riskOf מחזיר את הסיכון הבסיסי של כל שחקן.
 export function rollInjuries(career, key, riskOf, options) {
-  const rng = createRng(hashSeed(career.seed, career.year, career.day, 'injury', key))
+  const rng = createRng(hashSeed(career.seed, career.year, career.date, 'injury', key))
   const prevention = Object.fromEntries(Object.keys(career.clubs).map((id) => [id, effect(career, 'physio', 'risk', id)]))
   const hurt = Object.values(career.players).filter((p) => {
     const risk = isFit(p) ? riskOf(p) : 0
@@ -116,13 +124,13 @@ export const contactInjuries = (career, ids) =>
   inflict(
     career,
     ids.map((id) => career.players[id]).filter((p) => p && isFit(p)),
-    createRng(hashSeed(career.seed, career.year, career.day, 'contact')),
+    createRng(hashSeed(career.seed, career.year, career.date, 'contact')),
     { contact: true },
   )
 
 // מי ששיחק בספק עלול להחמיר את הפציעה
 export function aggravate(career, played) {
-  const rng = createRng(hashSeed(career.seed, career.year, career.day, 'aggravate'))
+  const rng = createRng(hashSeed(career.seed, career.year, career.date, 'aggravate'))
   let next = career
   for (const p of Object.values(career.players)) {
     if (!p.injury || !played.has(p.id) || !rng.chance(effect(career, 'doctor', 'aggravate', p.clubId))) continue
@@ -135,8 +143,9 @@ export function aggravate(career, played) {
 
 // הימים עד המועד הבא עוברים. before = הקריירה בתחילת המועד: מי שנפצע במהלכו כבר קיבל הודעה מלאה.
 export function healDays(career, before) {
-  const gap = restDays(before.day)
-  const rng = createRng(hashSeed(career.seed, career.year, before.day, 'heal'))
+  const gap = restDays(before)
+  const plays = Boolean(userFixture({ ...career, date: nextDate(before) }))
+  const rng = createRng(hashSeed(career.seed, career.year, before.date, 'heal'))
   const players = { ...career.players }
   let next = career
   for (const p of Object.values(career.players)) {
@@ -150,7 +159,7 @@ export function healDays(career, before) {
       days = rng.int(...SETBACK)
       tell(`עיכוב בהחלמה של ${p.name}: עוד ${daysText(days)}.`)
     } else if (days <= 0) tell(`${p.name} החלים וכשיר למשחק.`)
-    else if (days <= DOUBT_DAYS && p.injury.days > DOUBT_DAYS) tell(`${p.name} בספק: אפשר לשבץ אותו למשחק הבא בסיכון להחמרה, או לתת לו להחלים.`)
+    else if (plays && days <= DOUBT_DAYS && p.injury.days > DOUBT_DAYS) tell(`${p.name} בספק: אפשר לשבץ אותו למשחק הבא בסיכון להחמרה, או לתת לו להחלים.`)
     players[p.id] = { ...p, injury: days > 0 ? { ...p.injury, days } : null }
   }
   next = { ...next, players }

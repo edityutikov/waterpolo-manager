@@ -2,13 +2,16 @@ import { ChevronLeft, Landmark, LogOut, Mail, Medal } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { LEAGUE_BY_ID } from '../../data/leagues.js'
 import { useGame } from '../../state/useGame.js'
-import { CALENDAR, seasonLabel } from '../../world/calendar.js'
+import { STOPS } from '../../world/advance.js'
+import { TYPE_NAMES, seasonLabel, weekOf } from '../../world/calendar.js'
 import { COMP_NAMES, cupRun, roundName } from '../../world/cups.js'
 import { expiring } from '../../world/contracts.js'
 import { autoLineup, emptySlots, fullLineup, teamStrength } from '../../world/lineup.js'
+import { PLAYOFF_TEAMS, clubSeries, gameName, seriesOfFixture, seriesStatus } from '../../world/playoffs.js'
 import { isSeasonOver } from '../../world/seasonEnd.js'
 import { leagueClubIds, squadOf, userFixture } from '../../world/squads.js'
 import { computeStandings } from '../../world/standings.js'
+import { eventName, weekView } from '../../world/weekView.js'
 import { graduates } from '../../world/youth.js'
 import { Button, Card, Column, Columns, FormDots, SectionTitle, StaminaBar } from '../components/bits.jsx'
 import ClubBadge from '../components/ClubBadge.jsx'
@@ -17,12 +20,14 @@ import FixtureList from '../components/FixtureList.jsx'
 import PendingList from '../components/PendingList.jsx'
 import Sheet from '../components/Sheet.jsx'
 import StandingsTable from '../components/StandingsTable.jsx'
+import WeekStrip from '../components/WeekStrip.jsx'
 import { WindowStatus } from '../components/transferBits.jsx'
 import { average, formatDay, formatMoney } from '../format.js'
+import { weekName } from '../weekKinds.js'
 
 export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
-  const { career, dispatch } = useGame()
-  const { clubs, clubId, year, day } = career
+  const { career, stop, dispatch } = useGame()
+  const { clubs, clubId, year, date } = career
   const club = clubs[clubId]
   const league = LEAGUE_BY_ID[club.leagueId]
   const table = useMemo(
@@ -62,7 +67,7 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
           <LogOut size={22} />
         </button>
       </header>
-      <div className="lane-rope shrink-0" />
+      {over ? <div className="lane-rope shrink-0" /> : <WeekStrip career={career} onOpen={() => onGo('competitions', { comp: 'calendar' })} />}
       <Columns>
         <Column>
           {over ? (
@@ -70,7 +75,7 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
           ) : next ? (
             <NextMatch career={career} fixture={next} table={table} onPlay={onPlay} onSquad={() => onGo('team', { teamView: 'seniors' })} onClub={onClub} />
           ) : (
-            <IdleDay career={career} onNext={() => dispatch({ type: 'FINISH_DAY', day })} />
+            <IdleWeek career={career} stop={stop} onWeek={() => dispatch({ type: 'FINISH_DAY', date })} onEvent={() => dispatch({ type: 'NEXT_EVENT', date })} />
           )}
 
           {offers > 0 && (
@@ -133,7 +138,7 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
             {table[position].played === 0 ? 'הליגה' : `מקום ${position + 1} בליגה`}
           </SectionTitle>
           <Card className="px-2 py-1">
-            <StandingsTable rows={over ? table : table.slice(start, start + 3)} from={over ? 0 : start} clubs={clubs} userClubId={clubId} onClub={onClub} />
+            <StandingsTable rows={over ? table : table.slice(start, start + 3)} from={over ? 0 : start} clubs={clubs} userClubId={clubId} cut={PLAYOFF_TEAMS} onClub={onClub} />
           </Card>
 
           <LastResults career={career} leagueId={league.id} onClub={onClub} />
@@ -169,7 +174,7 @@ function Inbox({ career, onRead }) {
                 <li key={inbox.length - i} className="border-t border-line py-2 text-sm first:border-t-0">
                   <p className={i < fresh ? 'font-semibold' : ''}>{m.text}</p>
                   <p className="num text-xs text-mist">
-                    {formatDay(m.year, m.day)}
+                    {formatDay(m.date)}
                     {i < fresh && <span className="ms-2 rounded bg-buoy px-1 font-bold text-deep">חדש</span>}
                   </p>
                 </li>
@@ -185,14 +190,14 @@ function Inbox({ career, onRead }) {
 }
 
 function LastResults({ career, leagueId, onClub }) {
-  if (career.day === 0) return null
-  const last = CALENDAR[career.day - 1]
-  const fixtures = career.fixtures.filter((f) => f.day === career.day - 1 && (f.comp === 'euro' || f.leagueId === leagueId))
-  if (!fixtures.length) return null
+  const played = career.fixtures.filter((f) => f.result && (f.comp === 'euro' || f.leagueId === leagueId))
+  if (!played.length) return null
+  const date = played.reduce((last, f) => (f.date > last ? f.date : last), '')
+  const fixtures = played.filter((f) => f.date === date)
   return (
     <>
       <SectionTitle>
-        תוצאות {COMP_NAMES[last.type]}, {roundName(last.type, fixtures[0].round)}
+        תוצאות {COMP_NAMES[fixtures[0].comp]}, {roundName(fixtures[0].comp, fixtures[0].round)} <span className="num text-sm font-normal text-mist">({formatDay(date)})</span>
       </SectionTitle>
       <Card flush>
         <FixtureList fixtures={fixtures} clubs={career.clubs} userClubId={career.clubId} onClub={onClub} />
@@ -204,32 +209,57 @@ function LastResults({ career, leagueId, onClub }) {
 const EventLine = ({ career, children }) => (
   <p className="flex items-center justify-between gap-2 text-sm text-mist">
     <span className="num">{children}</span>
-    <span className="num shrink-0">{formatDay(career.year, career.day)}</span>
+    <span className="num shrink-0">{formatDay(career.date)}</span>
   </p>
 )
 
-// מועד בלוח שבו הקבוצה של המשתמש לא משחקת
-function IdleDay({ career, onNext }) {
-  const event = CALENDAR[career.day]
-  const run = event.type !== 'league' && cupRun(career.fixtures, event.type, career.clubId)
-  const reason =
-    event.type === 'league'
-      ? 'אין לך משחק ליגה בסוף השבוע הזה. הסגל מתאמן כרגיל.'
-      : run
-        ? `סיימת את ${COMP_NAMES[event.type]} ב${run}. שאר הקבוצות משחקות.`
-        : event.type === 'euro'
-          ? 'הקבוצה שלך לא משתתפת העונה. שתי הראשונות בליגה יעלו לשם בעונה הבאה.'
-          : career.fixtures.some((f) => f.comp === 'cup' && f.day > career.day && [f.home, f.away].includes(career.clubId)) || event.stage < 2
-            ? 'הקבוצה שלך נכנסת לגביע בשלב מאוחר יותר.'
-            : 'הקבוצה שלך לא משחקת במועד הזה.'
+// למה אין לי משחק השבוע
+function idleReason(career, view) {
+  if (view.kind === 'preseason') return 'הסגל מתאמן לקראת פתיחת הליגה, וחלון ההעברות פתוח.'
+  if (view.kind === 'winter') return 'אין משחקים עד פברואר. הרעננות חוזרת, כושר המשחק יורד קצת, וחלון ההעברות פתוח.'
+  const type = view.others[0]?.type
+  if (type === 'playoff') {
+    const series = clubSeries(career, career.clubId)
+    if (!series) return `רק ${PLAYOFF_TEAMS} הראשונות בעונה הסדירה עלו לפלייאוף. שאר הקבוצות משחקות.`
+    return series.loser === career.clubId ? 'סיימתם את הפלייאוף. שאר הקבוצות משחקות.' : 'אין לך משחק פלייאוף השבוע.'
+  }
+  if (type === 'league') return 'אין לך משחק ליגה בסוף השבוע הזה. הסגל מתאמן כרגיל.'
+  if (type === 'cup' || type === 'euro') {
+    const run = cupRun(career.fixtures, type, career.clubId)
+    if (run) return `${COMP_NAMES[type]}: הגעתם עד ${run}. שאר הקבוצות משחקות.`
+    return type === 'euro' ? 'הקבוצה שלך לא משתתפת העונה באירופה. האלופה והפיינליסטית עולות לשם בעונה הבאה.' : 'הקבוצה שלך לא משחקת השבוע בגביע.'
+  }
+  return 'אין השבוע משחקים. הסגל מתאמן כרגיל.'
+}
+
+// שבוע שבו הקבוצה של המשתמש לא משחקת. stop = למה נעצר הדילוג לאירוע הבא.
+function IdleWeek({ career, stop, onWeek, onEvent }) {
+  const view = useMemo(() => weekView(career, weekOf(career)), [career])
+  const { clubId, clubs } = career
+  const next = career.fixtures.filter((f) => f.date > career.date && [f.home, f.away].includes(clubId)).sort((a, b) => a.date.localeCompare(b.date))[0]
   return (
     <Card>
-      <EventLine career={career}>{event.type === 'league' ? 'ליגה' : `${COMP_NAMES[event.type]}, ${roundName(event.type, event.stage)}`}</EventLine>
-      <h2 className="mt-1.5 text-lg font-black">מנוחה מהמשחקים</h2>
-      <p className="mt-1 text-mist">{reason}</p>
-      <Button variant="primary" className="mt-3 w-full" onClick={onNext}>
-        המשך
-      </Button>
+      <EventLine career={career}>{view.others.length ? view.others.map(eventName).join(' + ') : weekName(view.kind)}</EventLine>
+      {stop && (
+        <p role="status" className="mt-1.5 rounded-xl bg-doubt px-3 py-1.5 text-sm font-semibold text-deep">
+          עצרנו כאן: {STOPS[stop]}.
+        </p>
+      )}
+      <h2 className="mt-1.5 text-lg font-black">{view.kind === 'free' ? 'שבוע פנוי' : TYPE_NAMES[view.kind]}</h2>
+      {!stop && <p className="mt-1 text-sm text-mist">{idleReason(career, view)}</p>}
+      {next && (
+        <p className="num mt-1 text-sm">
+          המשחק הבא שלך: <b>{clubs[next.home === clubId ? next.away : next.home].short}</b>, {COMP_NAMES[next.comp]}, {formatDay(next.date)}
+        </p>
+      )}
+      <div className="mt-2.5 flex gap-2">
+        <Button variant="primary" className="flex-1 px-2 whitespace-nowrap" onClick={onWeek}>
+          המשך לשבוע הבא
+        </Button>
+        <Button className="flex-1 px-2 whitespace-nowrap" onClick={onEvent}>
+          המשך לאירוע הבא
+        </Button>
+      </div>
     </Card>
   )
 }
@@ -246,6 +276,8 @@ function NextMatch({ career, fixture, table, onPlay, onSquad, onClub }) {
   const rivalPos = table.findIndex((r) => r.clubId === rivalId)
   const ranked = rivalPos >= 0 && table[rivalPos].played > 0
   const starters = mySquad.filter((p) => Object.values(career.lineup.starters).includes(p.id))
+  const series = fixture.comp === 'playoff' ? seriesOfFixture(career.fixtures, fixture) : null
+  const status = series && seriesStatus(series, clubId)
   const condition = [
     ['רעננות', average(starters.map((p) => p.stamina))],
     ['כושר משחק', average(starters.map((p) => p.sharpness))],
@@ -255,6 +287,7 @@ function NextMatch({ career, fixture, table, onPlay, onSquad, onClub }) {
     <Card>
       <EventLine career={career}>
         {COMP_NAMES[fixture.comp]}, {roundName(fixture.comp, fixture.round)}
+        {series && `, ${gameName(fixture)}`}
       </EventLine>
       <ClubLink club={clubs[rivalId]} onClub={onClub} className="mt-1.5 flex w-full items-center gap-3">
         <ClubBadge club={clubs[rivalId]} size={52} />
@@ -265,12 +298,32 @@ function NextMatch({ career, fixture, table, onPlay, onSquad, onClub }) {
             {ranked ? `, היריבה במקום ${rivalPos + 1}` : rivalPos < 0 && `, ${LEAGUE_BY_ID[clubs[rivalId].leagueId].country}`}
           </span>
         </span>
-        {ranked && (
-          <span className="ms-auto shrink-0">
-            <FormDots form={table[rivalPos].form} />
-          </span>
+        {status ? (
+          <span className="num ms-auto shrink-0 rounded-lg bg-raised px-2 py-1 text-sm font-bold">{status}</span>
+        ) : (
+          ranked && (
+            <span className="ms-auto shrink-0">
+              <FormDots form={table[rivalPos].form} />
+            </span>
+          )
         )}
       </ClubLink>
+      {missing > 0 && (
+        <p role="status" className="mt-2 rounded-xl bg-rope px-3 py-1.5 text-sm font-semibold text-deep">
+          {missing === 1 ? 'חסרה עמדה אחת בהרכב' : `חסרות ${missing} עמדות בהרכב`}. צריך למלא את ההרכב לפני המשחק.
+        </p>
+      )}
+      <div className="mt-2 flex gap-2">
+        <Button variant="primary" className="flex-1" disabled={missing > 0} onClick={onPlay}>
+          למשחק
+        </Button>
+        <Button className="flex-1 px-2 text-sm whitespace-nowrap" onClick={() => onClub(rivalId)}>
+          דוח יריבה
+        </Button>
+        <Button className="flex-1 px-2 text-sm whitespace-nowrap" onClick={onSquad}>
+          הרכב וטקטיקה
+        </Button>
+      </div>
       <dl className="mt-2 space-y-0.5">
         {[
           ['התקפה', mine.attack, theirs.attack],
@@ -296,22 +349,6 @@ function NextMatch({ career, fixture, table, onPlay, onSquad, onClub }) {
         <span>הקבוצה שלך</span>
         <span>{clubs[rivalId].short}</span>
       </p>
-      {missing > 0 && (
-        <p role="status" className="mt-2 rounded-xl bg-rope px-3 py-1.5 text-sm font-semibold text-deep">
-          {missing === 1 ? 'חסרה עמדה אחת בהרכב' : `חסרות ${missing} עמדות בהרכב`}. צריך למלא את ההרכב לפני המשחק.
-        </p>
-      )}
-      <div className="mt-2 flex gap-2">
-        <Button variant="primary" className="flex-1" disabled={missing > 0} onClick={onPlay}>
-          למשחק
-        </Button>
-        <Button className="flex-1 px-2 text-sm whitespace-nowrap" onClick={() => onClub(rivalId)}>
-          דוח יריבה
-        </Button>
-        <Button className="flex-1 px-2 text-sm whitespace-nowrap" onClick={onSquad}>
-          הרכב וטקטיקה
-        </Button>
-      </div>
       {starters.length > 0 && (
         <div className="mt-2.5 grid grid-cols-2 gap-3 text-sm">
           {condition.map(([label, value]) => (
@@ -335,13 +372,14 @@ function SeasonSummary({ career, onNext, onYouth, onSquad }) {
   const euro = career.clubs[h.champions.euro]
   return (
     <Card>
-      <h2 className="text-2xl font-black">{h.titles.includes('league') ? 'אלופים!' : `סיימתם במקום ${h.position}`}</h2>
+      <h2 className="text-2xl font-black">{h.titles.includes('league') ? 'אלופים!' : `מקום ${h.position} בעונה הסדירה`}</h2>
       <p className="num mt-1 text-mist">
         {h.won} ניצחונות, {h.drawn} תיקו ו-{h.lost} הפסדים, {h.points} נקודות
       </p>
       <dl className="mt-2 space-y-1 text-sm">
         {[
           ['אלופת הליגה', champion.name],
+          ...(h.playoff === undefined ? [] : [[COMP_NAMES.playoff, h.playoff === 'זוכה' ? 'זכיתם!' : (h.playoff ?? 'לא העפלתם')]]),
           [COMP_NAMES.cup, h.cup === 'זוכה' ? 'זכיתם!' : (h.cup ?? 'לא שיחקתם')],
           [COMP_NAMES.euro, h.euro === 'זוכה' ? 'זכיתם!' : (h.euro ?? 'לא השתתפתם')],
           ['אלופת אירופה', euro.name],

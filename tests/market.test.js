@@ -7,12 +7,13 @@ import { SQUAD_MAX, squadOf } from '../src/world/squads.js'
 import { NEW_DRILLS, noUnits } from '../src/data/training.js'
 import { ageRate, trainPlayer, trainWeek } from '../src/world/training.js'
 import { MAX_ATTEMPTS, answerOffer, askingPrice, buyerBlock, isInterested, makeOffer, marketValue, offerBlock, searchPlayers, sellBlock, toggleListed, weeklyOffers } from '../src/world/transfers.js'
-import { make, mine, playDay, rich, target, valid, withStaff } from './helpers.js'
+import { SEASON_WEEKS, WEEK_SHARE, addDays } from '../src/world/calendar.js'
+import { make, mine, playDay, rich, target, valid, withStaff, kickoff } from './helpers.js'
 
 // הצעת רכש מוכנה על שחקן שלי, מקבוצה שיכולה לקלוט אותו
 const withOffer = (c, player, amount = player.value) => {
   const buyer = Object.values(c.clubs).find((x) => x.id !== c.clubId && !buyerBlock(c, { clubId: x.id, playerId: player.id, amount }))
-  const offer = { id: `t-${player.id}`, playerId: player.id, clubId: buyer.id, amount, expires: c.day + 4 }
+  const offer = { id: `t-${player.id}`, playerId: player.id, clubId: buyer.id, amount, expires: addDays(c.date, 21) }
   return { ...c, market: { ...c.market, offers: [...c.market.offers, offer] } }
 }
 
@@ -51,7 +52,7 @@ test('משא ומתן: הצעה נגדית, קבלתה, דחייה, וסגירה
   assert.ok(offerBlock(insulted, p))
   assert.equal(makeOffer(insulted, p.id, ask * 2), insulted)
   valid(insulted)
-  const later = { ...insulted, day: insulted.market.talks[p.id].closedUntil }
+  const later = { ...insulted, date: insulted.market.talks[p.id].closedUntil }
   assert.equal(offerBlock(later, p), null)
   assert.equal(makeOffer(later, p.id, 500).market.talks[p.id].attempts, 1)
 })
@@ -115,7 +116,7 @@ test('הצעות שבועיות: שחקן ברשימה מקבל הצעה מקב�
   let c = rich()
   const starter = c.players[c.lineup.starters.CF]
   c = toggleListed(c, starter.id)
-  for (let day = 0; day < 40 && !c.market.offers.length; day++) c = { ...weeklyOffers({ ...c, day: day % 28 }), day: 0 }
+  for (let day = 0; day < 40 && !c.market.offers.some((o) => o.playerId === starter.id); day++) c = { ...weeklyOffers({ ...c, date: addDays(c.date, day) }), date: c.date }
   const offer = c.market.offers.find((o) => o.playerId === starter.id)
   assert.equal(buyerBlock(c, offer), null)
   const sold = answerOffer(c, offer.id, true)
@@ -129,7 +130,7 @@ test('אימונים: המיקוד קובע מה משתפר, וצעירים מת
   const season = (player, focus) => {
     const rng = createRng(1)
     let x = player
-    for (let i = 0; i < 18; i++) x = trainPlayer(x, { [focus]: 1 }, rng)
+    for (let i = 0; i < SEASON_WEEKS; i++) x = trainPlayer(x, { [focus]: 1 }, rng)
     return x
   }
   const young = season({ ...p, age: 18 }, 'shooting')
@@ -143,19 +144,20 @@ test('אימונים: המיקוד קובע מה משתפר, וצעירים מת
 
   const c = trainWeek({ ...withStaff(make()), training: { units: { ...noUnits(), powerplay: 12 }, sessions: 6, powerplay: 50, mandown: 90, cohesion: 80, zonal: 50, ...NEW_DRILLS } })
   const drill = (key) => Number(c.training[key].toFixed(6))
-  assert.equal(drill('powerplay'), 54.2) // בלי עוזר מאמן: 90% מהקצב
+  const week = (v) => Number((v * WEEK_SHARE).toFixed(6))
+  assert.equal(drill('powerplay'), 50 + week(4.2)) // בלי עוזר מאמן: 90% מהקצב
   assert.equal(drill('zonal'), 50) // לא יורד מתחת ל-50
-  assert.equal(drill('mandown'), 88.8)
-  assert.equal(drill('cohesion'), 78.8)
+  assert.equal(drill('mandown'), Number((90 - 1.2 * WEEK_SHARE).toFixed(6)))
+  assert.equal(drill('cohesion'), Number((80 - 1.2 * WEEK_SHARE).toFixed(6)))
 })
 
 test('כספים: שבוע רגיל רושם חסות ומשכורות, משחק בית מכניס, והיומן מסתכם לקופה', () => {
-  const start = make()
+  const start = kickoff(make())
   const c = playDay(start)
   const totals = totalsByType(c.finance.ledger)
   assert.equal(totals.sponsor, weeklySponsor(start.clubs['isr-1']))
   assert.ok(Math.abs(totals.wages + wageBill(squadOf(c, 'isr-1'))) < 1)
-  const f = start.fixtures.find((x) => x.day === 0 && [x.home, x.away].includes('isr-1'))
+  const f = start.fixtures.find((x) => x.date === start.date && [x.home, x.away].includes('isr-1'))
   assert.equal(totals.gate ?? 0, f.home === 'isr-1' ? homeGate(start.clubs[f.home], start.clubs[f.away], 'league').income : 0)
   assert.equal(c.finance.opening + c.finance.ledger.reduce((s, e) => s + e.amount, 0), c.clubs['isr-1'].budget)
   assert.ok(homeGate(start.clubs['hun-1'], start.clubs['hun-2'], 'euro').income > homeGate(start.clubs['isr-1'], start.clubs['isr-2'], 'league').income)

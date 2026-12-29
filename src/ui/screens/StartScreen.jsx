@@ -2,7 +2,7 @@ import { Download, Plus, Trash2, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { deleteCareer, downloadCareer, listSaves, loadCareer, parseImport, saveCareer } from '../../state/saves.js'
 import { useGame } from '../../state/useGame.js'
-import { SEASON_DAYS, seasonLabel } from '../../world/calendar.js'
+import { seasonLabel } from '../../world/calendar.js'
 import { Button } from '../components/bits.jsx'
 import ClubBadge from '../components/ClubBadge.jsx'
 import FullscreenButton from '../components/FullscreenButton.jsx'
@@ -86,7 +86,7 @@ export default function StartScreen({ onNew }) {
                         <span className="block truncate text-lg font-bold">{s.club.name}</span>
                         <span className="block truncate text-sm text-mist">
                           {s.managerName}, <span className="num">{seasonLabel(s.year)}</span>
-                          {s.day >= SEASON_DAYS && ', העונה הסתיימה'}
+                          {s.over && ', העונה הסתיימה'}
                         </span>
                         <span className={`num block truncate text-sm ${s.converts ? 'text-aqua' : 'text-mist'}`}>
                           {s.converts ? 'תומר לגרסה החדשה בפתיחה' : `נשמר ${formatStamp(s.savedAt)}`}

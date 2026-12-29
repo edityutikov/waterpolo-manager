@@ -1,5 +1,5 @@
 import { LEAGUES } from '../data/leagues.js'
-import { CALENDAR, dayOfStage } from './calendar.js'
+import { dateOfStage } from './calendar.js'
 import { cupPrize, euroPrize, pay, prizeUnit } from './finance.js'
 import { notify } from './inbox.js'
 import { createRng, hashSeed } from './rng.js'
@@ -10,7 +10,7 @@ export const EURO_FINAL = 5
 export const EURO_KNOCKOUT = 3 // משלב זה ואילך אין תיקו
 export const GROUP_NAMES = ['א', 'ב', 'ג', 'ד']
 
-export const isKnockout = (f) => f.comp === 'cup' || (f.comp === 'euro' && f.round >= EURO_KNOCKOUT)
+export const isKnockout = (f) => f.comp === 'cup' || f.comp === 'playoff' || (f.comp === 'euro' && f.round >= EURO_KNOCKOUT)
 
 export function winnerOf({ home, away, result }) {
   const [h, a] = result.home === result.away ? result.shootout : [result.home, result.away]
@@ -27,12 +27,12 @@ function shuffle(rng, list) {
   return out
 }
 
-const makeFixture = (comp, leagueId, round, i, home, away, extra) => ({
+const makeFixture = (calendar, comp, leagueId, round, i, home, away, extra) => ({
   id: `${comp}-${leagueId ?? 'eu'}-${round}-${i}`,
   comp,
   leagueId,
   round,
-  day: dayOfStage(comp, round),
+  date: dateOfStage(calendar, comp, round),
   home,
   away,
   result: null,
@@ -63,7 +63,7 @@ function drawCup(career, leagueId, stage) {
   const order = shuffle(rng, entrants)
   const extra = stage === CUP_FINAL ? { neutral: true } : {}
   return Array.from({ length: order.length / 2 }, (_, i) =>
-    makeFixture('cup', leagueId, stage, i, order[i * 2], order[i * 2 + 1], extra),
+    makeFixture(career.calendar, 'cup', leagueId, stage, i, order[i * 2], order[i * 2 + 1], extra),
   )
 }
 
@@ -89,10 +89,10 @@ const GROUP_ROUNDS = [
   [[0, 1], [2, 3]],
 ]
 
-const groupFixtures = (groups) =>
+const groupFixtures = (calendar, groups) =>
   groups.flatMap((ids, group) =>
     GROUP_ROUNDS.flatMap((pairs, round) =>
-      pairs.map(([h, a], i) => makeFixture('euro', null, round, group * 2 + i, ids[h], ids[a], { group })),
+      pairs.map(([h, a], i) => makeFixture(calendar, 'euro', null, round, group * 2 + i, ids[h], ids[a], { group })),
     ),
   )
 
@@ -114,7 +114,7 @@ function drawEuro(career, stage) {
   }
   // פיינל-פור במגרש ניטרלי
   const extra = stage > EURO_KNOCKOUT ? { neutral: true } : {}
-  return pairs.map(([h, a], i) => makeFixture('euro', null, stage, i, h, a, extra))
+  return pairs.map(([h, a], i) => makeFixture(career.calendar, 'euro', null, stage, i, h, a, extra))
 }
 
 // ---------- מהלך העונה ----------
@@ -122,14 +122,16 @@ function drawEuro(career, stage) {
 // משחקי הפתיחה של כל הגביעים בתחילת עונה
 export const openingCupFixtures = (career) => [
   ...LEAGUES.flatMap((l) => drawCup(career, l.id, firstCupStage(career.seeds[l.id].length))),
-  ...groupFixtures(drawGroups(career)),
+  ...groupFixtures(career.calendar, drawGroups(career)),
 ]
 
+export const PLAYOFF_ROUNDS = ['חצי גמר', 'גמר']
 const STAGE_NAMES = {
   cup: ['סיבוב מקדים', 'רבע גמר', 'חצי גמר', 'גמר'],
   euro: ['בתים, מחזור 1', 'בתים, מחזור 2', 'בתים, מחזור 3', 'רבע גמר', 'חצי גמר', 'גמר'],
+  playoff: PLAYOFF_ROUNDS,
 }
-export const COMP_NAMES = { league: 'ליגה', cup: 'גביע המדינה', euro: 'ליגת האלופות' }
+export const COMP_NAMES = { league: 'ליגה', cup: 'גביע המדינה', euro: 'ליגת האלופות', playoff: 'פלייאוף' }
 export const roundName = (comp, round) => (comp === 'league' ? `מחזור ${round + 1}` : STAGE_NAMES[comp][round])
 
 export function cupWinner(fixtures, comp, leagueId = null) {
@@ -177,8 +179,7 @@ function reportStage(career, played, drawn, comp, round) {
 }
 
 // אחרי מועד גביע: מענקים, הגרלת השלב הבא והודעה למאמן
-export function settleCups(career) {
-  const { type: comp, stage } = CALENDAR[career.day]
+export function settleCups(career, { type: comp, stage }) {
   const played = career.fixtures.filter((f) => f.comp === comp && f.round === stage)
   let next = payStage(career, played)
   let drawn = []

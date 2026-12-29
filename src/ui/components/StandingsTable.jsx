@@ -2,7 +2,8 @@ import ClubBadge from './ClubBadge.jsx'
 import ClubLink from './ClubLink.jsx'
 import { FormDots } from './bits.jsx'
 
-export default function StandingsTable({ rows, clubs, userClubId, showForm = false, compact = false, from = 0, onClub }) {
+// cut: קו מתחת למקום האחרון שעולה לפלייאוף. 0 = בלי.
+export default function StandingsTable({ rows, clubs, userClubId, showForm = false, compact = false, from = 0, cut = 0, onClub }) {
   const cell = 'num px-1 py-1.5 text-center'
   return (
     <table className="w-full text-sm">
@@ -20,7 +21,7 @@ export default function StandingsTable({ rows, clubs, userClubId, showForm = fal
           const club = clubs[r.clubId]
           const mine = r.clubId === userClubId
           return (
-            <tr key={r.clubId} className={`border-t border-line ${mine ? 'bg-raised font-bold' : ''}`}>
+            <tr key={r.clubId} className={`border-t ${cut > 0 && from + i === cut ? 'border-buoy' : 'border-line'} ${mine ? 'bg-raised font-bold' : ''}`}>
               <td className={cell}>{from + i + 1}</td>
               <td className="max-w-0 min-w-28 py-1 ps-1 text-start">
                 <ClubLink club={club} onClub={onClub} className="flex min-h-7 w-full items-center gap-2">

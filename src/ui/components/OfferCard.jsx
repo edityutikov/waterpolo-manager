@@ -1,7 +1,7 @@
 import { Minus, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useGame } from '../../state/useGame.js'
-import { BOSMAN_DAY, isWindowOpen } from '../../world/calendar.js'
+import { isBosmanOpen, isWindowOpen } from '../../world/calendar.js'
 import { committedWages, spendable } from '../../world/finance.js'
 import { isLastSeason } from '../../world/players.js'
 import { MAX_ATTEMPTS, askingEstimate, marketValue, moveTerms, offerBlock, pendingDeal } from '../../world/transfers.js'
@@ -36,11 +36,11 @@ function Purchase({ playerId }) {
   const { career, dispatch } = useGame()
   const player = career.players[playerId]
   const value = marketValue(career, player)
-  const [way, setWay] = useState(isLastSeason(player) && career.day >= BOSMAN_DAY ? 'free' : 'buy')
+  const [way, setWay] = useState(isLastSeason(player) && isBosmanOpen(career) ? 'free' : 'buy')
   const club = career.clubs[player.clubId]
   const budget = spendable(career)
   const wageRoom = career.finance.wageCap - committedWages(career)
-  const open = isWindowOpen(career.day)
+  const open = isWindowOpen(career)
   const talk = career.market.talks[playerId]
   const active = talk && !talk.closedUntil ? talk : null
   const [amount, setAmount] = useState(active?.counter ?? value)

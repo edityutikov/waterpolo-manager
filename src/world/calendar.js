@@ -1,68 +1,98 @@
+// לוח העונה: רשימת אירועים עם תאריכים אמיתיים, ששמורה בקריירה (career.calendar) וממוינת לפי תאריך.
+// אירוע: { date: 'YYYY-MM-DD', week, type, stage }. המיקום בעונה הוא career.date, תמיד תאריך של אירוע.
+// ההתקדמות (advance.js) קופצת שבוע שלם. מעבר ליום-יום ישנה רק את הקפיצה, ולא את הלוח ואת המפעלים.
+
 const DAY = 24 * 3600 * 1000
-export const LEAGUE_WEEKS = 18
+export const addDays = (date, days) => new Date(Date.parse(date) + days * DAY).toISOString().slice(0, 10)
+export const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / DAY)
 
-// מועדי אמצע שבוע: אחרי איזה סוף שבוע (0-17) הם נערכים
-const MIDWEEK = {
-  1: { type: 'euro', stage: 0 },
-  3: { type: 'cup', stage: 0 },
-  4: { type: 'euro', stage: 1 },
-  6: { type: 'cup', stage: 1 },
-  8: { type: 'euro', stage: 2 },
-  10: { type: 'euro', stage: 3 },
-  12: { type: 'cup', stage: 2 },
-  14: { type: 'euro', stage: 4 },
-  15: { type: 'euro', stage: 5 },
-  16: { type: 'cup', stage: 3 },
+export const SEASON_WEEKS = 38
+export const LEAGUE_WEEKS = 18 // סופי שבוע של ליגה
+// הקצבים השבועיים נקבעו במקור לעונה של 18 שבועות. בעונה הארוכה כל שבוע הוא החלק הזה, כדי שהסך העונתי יישמר.
+export const WEEK_SHARE = 18 / SEASON_WEEKS
+
+const [WED, FRI, SAT, SUN] = [-3, -1, 0, 1] // ביחס לשבת של אותו שבוע
+export const TYPE_NAMES = {
+  preseason: 'טרום-עונה', league: 'ליגה', cup: 'גביע המדינה', euro: 'ליגת האלופות',
+  winter: 'פגרת חורף', free: 'שבוע פנוי', playoff: 'פלייאוף', end: 'סיום העונה',
 }
 
-// כל עונה: 18 סופי שבוע ו-10 מועדי אמצע שבוע. offset = ימים מפתיחת העונה.
-export const CALENDAR = Array.from({ length: LEAGUE_WEEKS }, (_, week) => {
-  const list = [{ type: 'league', week, offset: week * 7 }]
-  if (MIDWEEK[week]) list.push({ ...MIDWEEK[week], week, offset: week * 7 + 4 })
-  return list
-}).flat()
+// מועדי הפלייאוף: 0-2 לחצי הגמר ו-3-7 לגמר. מי משחק בכל מועד נקבע ב-playoffs.js.
+export const PLAYOFF_DATES = 8
+const PLAN = [
+  { week: 0, type: 'preseason' }, { week: 1, type: 'preseason' }, { week: 2, type: 'preseason' },
+  ...[3, 4, 6, 7, 9, 10, 12, 13, 14, 21, 22, 23, 25, 26, 27, 29, 30, 31].map((week) => ({ week, type: 'league' })),
+  { week: 5, type: 'euro', on: WED }, { week: 5, type: 'cup' },
+  { week: 8, type: 'euro', on: WED }, { week: 8, type: 'cup' },
+  { week: 11, type: 'euro', on: WED }, { week: 11, type: 'free' },
+  ...[15, 16, 17, 18, 19, 20].map((week) => ({ week, type: 'winter' })),
+  { week: 24, type: 'euro', on: WED }, { week: 24, type: 'cup' },
+  { week: 28, type: 'cup' },
+  { week: 32, type: 'playoff' }, { week: 33, type: 'playoff', on: WED }, { week: 33, type: 'playoff' },
+  { week: 34, type: 'playoff', on: WED }, { week: 34, type: 'playoff' },
+  { week: 35, type: 'euro', on: FRI }, { week: 35, type: 'euro', on: SUN },
+  { week: 36, type: 'playoff' }, { week: 37, type: 'playoff', on: WED }, { week: 37, type: 'playoff' },
+  { week: SEASON_WEEKS, type: 'end' },
+]
 
-export const SEASON_DAYS = CALENDAR.length
+export const sortEvents = (events) => [...events].sort((a, b) => a.date.localeCompare(b.date))
 
-export const dayOfWeek = (week) => CALENDAR.findIndex((e) => e.type === 'league' && e.week === week)
-export const dayOfStage = (type, stage) => CALENDAR.findIndex((e) => e.type === type && e.stage === stage)
+// העונה נפתחת בשבת הראשונה מ-8 בספטמבר, ולכן המחזור הראשון תמיד סביב תחילת אוקטובר והגמר בסוף מאי
+export function buildCalendar(year) {
+  const first = new Date(Date.UTC(year, 8, 8))
+  const start = addDays(first.toISOString().slice(0, 10), (6 - first.getUTCDay() + 7) % 7)
+  const count = {}
+  return sortEvents(PLAN.map(({ week, type, on = SAT }) => ({ date: addDays(start, week * 7 + on), week, type }))).map((e) => {
+    count[e.type] = (count[e.type] ?? -1) + 1
+    return { ...e, stage: count[e.type] }
+  })
+}
 
-// ליגות קצרות נפרסות על פני כל העונה, והמחזור האחרון תמיד בסוף השבוע האחרון
-export const leagueDay = (round, rounds) => dayOfWeek(Math.round((round * (LEAGUE_WEEKS - 1)) / (rounds - 1)))
+// ---------- מיקום בעונה ----------
 
-// חלונות העברות לפי סופי שבוע (0 = הראשון): 1-3 בפתיחת העונה ו-9-11 באמצעה.
-// מועד אמצע שבוע שייך לסוף השבוע שלפניו.
-export const TRANSFER_WINDOWS = [[0, 2], [8, 10]]
+export const endDate = (calendar) => calendar.at(-1).date
+export const isSeasonOver = (career) => career.date >= endDate(career.calendar)
+export const eventsOn = (career, date = career.date) => career.calendar.filter((e) => e.date === date)
+export const nextDate = (career, date = career.date) => career.calendar.find((e) => e.date > date)?.date
+export const weekOf = (career, date = career.date) => career.calendar.find((e) => e.date >= date)?.week ?? SEASON_WEEKS
+export const dateOfStage = (calendar, type, stage) => calendar.find((e) => e.type === type && e.stage === stage)?.date
+export const weekEvents = (career, week = weekOf(career)) => career.calendar.filter((e) => e.week === week)
+// המועד האחרון בשבוע: אחריו משלמים משכורות ומסכמים את שבוע האימונים
+export const isWeekEnd = (career) => weekEvents(career).at(-1)?.date === career.date
+export const restDays = (career) => {
+  const next = nextDate(career)
+  return next ? daysBetween(career.date, next) : 7
+}
+// כמה משכורות שבועיות נשארו העונה, כולל זו של השבוע הנוכחי
+export const weeksLeft = (career) => Math.max(0, SEASON_WEEKS - weekOf(career))
 
-const windowAt = (day) =>
-  day < SEASON_DAYS ? TRANSFER_WINDOWS.find(([from, to]) => CALENDAR[day].week >= from && CALENDAR[day].week <= to) : undefined
+// ליגות קצרות נפרסות על אותם 18 סופי שבוע. הסיבוב הראשון תמיד נגמר לפני הפגרה, והמחזור האחרון תמיד בסוף השבוע האחרון.
+export const leagueSlot = (round, rounds) => Math.round((round * (LEAGUE_WEEKS - 1)) / (rounds - 1))
 
-export const isWindowOpen = (day) => Boolean(windowAt(day))
+// ---------- חלון ההעברות וחוק בוסמן ----------
 
-// חוק בוסמן: מסוף-שבוע 9 אפשר לחתום קדם-חוזה עם שחקן בעונתו האחרונה
-export const BOSMAN_WEEK = 8
-export const BOSMAN_DAY = dayOfWeek(BOSMAN_WEEK)
+const OPEN = new Set(['preseason', 'winter'])
+const openWeeks = (calendar) => [...new Set(calendar.filter((e) => OPEN.has(e.type)).map((e) => e.week))]
+const isOpenWeek = (career, week) => weekEvents(career, week).some((e) => OPEN.has(e.type))
 
-// פתוח: כמה סופי שבוע נשארו, כולל הנוכחי. סגור: באיזה מועד ייפתח (null = בעונה הבאה).
-export function windowStatus(day) {
-  const current = windowAt(day)
-  if (current) {
-    const weekends = CALENDAR.filter((e, i) => i >= day && e.type === 'league' && e.week <= current[1]).length
-    return { open: true, weekends }
+// קיץ: טרום-העונה. חורף: כל שבועות הפגרה.
+export const isWindowOpen = (career) => !isSeasonOver(career) && isOpenWeek(career, weekOf(career))
+
+// פתוח: כמה שבועות נשארו, כולל הנוכחי. סגור: מתי ייפתח (null = בעונה הבאה).
+export function windowStatus(career) {
+  const week = weekOf(career)
+  if (isWindowOpen(career)) {
+    let weeks = 1
+    while (isOpenWeek(career, week + weeks)) weeks++
+    return { open: true, weeks }
   }
-  const next = day < SEASON_DAYS && TRANSFER_WINDOWS.find(([from]) => from > CALENDAR[day].week)
-  return { open: false, opensDay: next ? dayOfWeek(next[0]) : null }
+  const next = isSeasonOver(career) ? undefined : openWeeks(career.calendar).find((w) => w > week)
+  return { open: false, opens: next === undefined ? null : weekEvents(career, next)[0].date }
 }
 
-export const restDays = (day) => (day + 1 < SEASON_DAYS ? CALENDAR[day + 1].offset - CALENDAR[day].offset : 7)
-
-// העונה נפתחת בשבת הראשונה מ-8 באוקטובר
-function seasonStart(year) {
-  const date = new Date(Date.UTC(year, 9, 8))
-  return date.getTime() + ((6 - date.getUTCDay() + 7) % 7) * DAY
-}
-
-export const eventDate = (year, day) =>
-  new Date(seasonStart(year) + CALENDAR[Math.min(day, SEASON_DAYS - 1)].offset * DAY)
+// חוק בוסמן: מפתיחת פגרת החורף אפשר לחתום קדם-חוזה עם שחקן בעונתו האחרונה
+export const bosmanDate = (calendar) => dateOfStage(calendar, 'winter', 0)
+export const isBosmanOpen = (career) => career.date >= bosmanDate(career.calendar)
+export const bosmanWeek = (career) => weekOf(career, bosmanDate(career.calendar))
 
 export const seasonLabel = (year) => `${year}/${String((year + 1) % 100).padStart(2, '0')}`

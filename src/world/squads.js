@@ -79,7 +79,7 @@ export const leagueClubIds = (career, leagueId) =>
 
 // המשחק של המשתמש במועד הנוכחי, או undefined אם אין לו משחק
 export const userFixture = (career) =>
-  career.fixtures.find((f) => f.day === career.day && (f.home === career.clubId || f.away === career.clubId))
+  career.fixtures.find((f) => f.date === career.date && (f.home === career.clubId || f.away === career.clubId))
 
 // למה השחקן לא יכול לעזוב את הסגל הזה (מכירה, או חזרה לנוער). null = יכול.
 export function leaveBlock(squad, player) {

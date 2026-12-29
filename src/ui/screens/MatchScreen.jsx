@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { createUserMatch } from '../../engine/createMatch.js'
 import { useGame } from '../../state/useGame.js'
+import { COMP_NAMES, roundName } from '../../world/cups.js'
+import { gameName, seriesOfFixture, seriesStatus } from '../../world/playoffs.js'
+import { userFixture } from '../../world/squads.js'
 import { Button } from '../components/bits.jsx'
 import Sheet from '../components/Sheet.jsx'
 import CoachPanel, { SetPlayPicker } from '../match/CoachPanel.jsx'
@@ -11,11 +14,21 @@ import StatsPanel from '../match/StatsPanel.jsx'
 import Ticker from '../match/Ticker.jsx'
 import { useMatchLoop } from '../match/useMatchLoop.js'
 
+// כותרת משחק פלייאוף, עם מצב הסדרה: לפני המשחק, או אחריו כש-result ניתן
+function playoffNote(career, fixture, result) {
+  if (fixture?.comp !== 'playoff') return null
+  const fixtures = result ? career.fixtures.map((f) => (f.id === fixture.id ? { ...f, result } : f)) : career.fixtures
+  const status = seriesStatus(seriesOfFixture(fixtures, fixture), career.clubId)
+  const round = roundName('playoff', fixture.round)
+  return status ? `${round}, ${gameName(fixture)}: ${status}` : `${COMP_NAMES.playoff}, ${round}`
+}
+
 // hold: המכשיר במצב אנכי, המשחק מחכה
 export default function MatchScreen({ hold, onExit }) {
   const { career, dispatch } = useGame()
-  const [day] = useState(career.day)
-  const [faces] = useState(career.players) // גיל ולאום לפורטרטים, כפי שהיו בתחילת המשחק
+  const [start] = useState(career) // המצב לפני המשחק. אחרי הסיום הקריירה כבר במועד הבא.
+  const [fixture] = useState(() => userFixture(career))
+  const faces = start.players // גיל ולאום לפורטרטים
   const [engine] = useState(() => createUserMatch(career))
   const [result, setResult] = useState(null)
 
@@ -23,17 +36,17 @@ export default function MatchScreen({ hold, onExit }) {
     const final = engine.result()
     setResult(final)
     // נשמר מיד בסיום, גם אם סוגרים את הדפדפן במסך הסיכום
-    dispatch({ type: 'FINISH_DAY', day, result: final })
+    dispatch({ type: 'FINISH_DAY', date: start.date, result: final })
   }
 
   return result ? (
-    <MatchSummary engine={engine} faces={faces} result={result} userTeam={engine.userTeam} onDone={onExit} />
+    <MatchSummary engine={engine} faces={faces} result={result} userTeam={engine.userTeam} note={playoffNote(start, fixture, result)} onDone={onExit} />
   ) : (
-    <LiveMatch engine={engine} faces={faces} hold={hold} onFinish={finish} onExit={onExit} />
+    <LiveMatch engine={engine} faces={faces} hold={hold} note={playoffNote(start, fixture)} onFinish={finish} onExit={onExit} />
   )
 }
 
-function LiveMatch({ engine, faces, hold, onFinish, onExit }) {
+function LiveMatch({ engine, faces, hold, note, onFinish, onExit }) {
   const canvas = useRef(null)
   const finished = useRef(false)
   const [speed, setSpeed] = useState(1)
@@ -82,7 +95,7 @@ function LiveMatch({ engine, faces, hold, onFinish, onExit }) {
             </section>
           )}
         </div>
-        <Ticker events={snap.events} />
+        <Ticker events={snap.events} note={note} />
       </div>
 
       <CoachPanel

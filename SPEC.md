@@ -154,7 +154,7 @@ Phase 2 is implemented. This section overrides sections 2 and 6 where they diffe
 ### World
 - **Clubs:** 64 real clubs with fixed prestige: 10 in Israel, 6 in Montenegro, 8 in every other league. Club colors only, no logos. Players are fictional.
 - **League length:** double round-robin for any even club count up to 10: 18 rounds in Israel, 10 in Montenegro, 14 elsewhere. Shorter leagues are spread over the same 18 weekends.
-- **Calendar:** 28 dates per season: 18 weekends, 4 domestic cup midweeks, 6 Champions League midweeks. On a date without a user match, "המשך" simulates it. Recovery depends on the days until the next date.
+- **Calendar:** replaced in section 18 by 38 dated weeks. Recovery depends on the days until the next date.
 - **Squads:** 13 to 18 players, always at least 2 goalkeepers and 11 field players. 13 are registered for a match.
 
 ### Engine balance
@@ -608,3 +608,64 @@ This section overrides the earlier ones where they differ. `SAVE_VERSION` is 7 a
 - `migrate.js` converts 2 and 3 to 4, and then each version to the next one, up to 7. The same path is used for `localStorage` and for an imported JSON file.
 - From 6 to 7: every senior gets a contract by age with his current salary, the academy players who had signed get 2 seasons, and rivals make no approaches in the first 2 weekends.
 - When `SAVE_VERSION` changes again, `migrate.js` must also convert version 7.
+
+## 18. Weekly Calendar, Real Season and League Playoffs - Status and Decisions (built 2026-12-28, on `side-branch`, no version bump)
+
+This section overrides the earlier ones where they differ. It is round A of two towards 1.5.0. `SAVE_VERSION` is 8. The version, `CHANGELOG.md` and `src/data/changelog.js` stay at 1.4.0 until round B (friendlies, camp and tournament in the free weeks). Round B may only add fields with safe defaults to version 8.
+
+### Calendar (`src/world/calendar.js`)
+- `career.calendar` is a sorted list of `{ date: 'YYYY-MM-DD', week, type, stage }` and `career.date` is always the date of one of its events. They replace `career.day`. Types: `preseason`, `league`, `cup`, `euro`, `winter`, `free`, `playoff`, `end`.
+- Only `src/world/advance.js` knows that a step is a week. Moving to single days changes the step, not the calendar or the competitions.
+- The season opens on the first Saturday from September 8 and has 38 weeks:
+
+| Weeks | Content |
+| --- | --- |
+| 0-2 | Pre-season, summer window |
+| 3-14 | 9 league weekends, cup rounds 1-2, the 3 Champions League group dates, one free week |
+| 15-20 | Winter break, winter window. Pre-contracts open on its first day |
+| 21-31 | 9 league weekends, Champions League quarter-final, cup semi-final (week 24) and final (week 28), free weeks |
+| 32-37 | Playoffs. Champions League Final Four on the Friday and Sunday of week 35, with no playoff matches |
+| 38 | Season end |
+
+- Shorter leagues are spread over the same 18 weekends. The first half always ends before the break.
+- **Windows:** open in every `preseason` and `winter` week. **Pre-contracts:** from the first `winter` date.
+
+### Advancing (`src/world/advance.js`)
+- `למשחק` when the user plays on the current date. Otherwise `המשך לשבוע הבא` closes the week, and dates in it where only others play are closed on the way.
+- `המשך לאירוע הבא` repeats the week step until `stopReason`: season end, my match, a new transfer offer, a new approach, a new injury in my squad, or a new contract message. The home screen says why it stopped.
+- Weekly things (wages, training, drills, market, contracts) run once, on the last date of the week.
+
+### League playoffs (`src/world/playoffs.js`)
+- Top 4 of the regular season, 1 against 4 and 2 against 3. Lengths are in `LEAGUES[].playoff` as `[semi-final, final]`: Israel `[1, 1]` on neutral ground, Spain `[3, 3]`, the others `[3, 5]`.
+- The higher regular-season place hosts games 1, 3 and 5. A match exists only after the one before it, so a decided series simply ends and its week is free.
+- A draw after 4 quarters goes straight to penalties, live and simulated.
+- **Champion:** the winner of the final, for the title, the history and the first European ticket. `finalRanking` is champion, finalist, then the regular-season order, and it sets next season's seeds. League prize money still follows the regular-season place. The playoffs add, in league prize units: champion 4, finalist 2, losing semi-finalist 1.
+- UI: a `פלייאוף` tab with the bracket and every game, a line under 4th place in the table, and the series status on the home screen, in the live ticker and in the match summary.
+
+### Screens
+- Home: a strip of the next weeks with date, type, rival, and a green dot for an open window. The match buttons are above the strength bars, so they are visible at 844x330.
+- `תחרויות` has a `לוח עונה` view: all 38 weeks by month, results of past weeks, dashed cells for weeks without a match of mine.
+
+### Calibration
+- `WEEK_SHARE = 18 / 38` scales weekly amounts so that the season total stays as in 1.4.0: wages, staff, training risk, youth progress, drills, offers. `1` of weekly wage cap equals 38 of transfer budget.
+- Sharpness fades 2.5 a week down to the training floor. Injury risk in simulated matches is 0.006.
+- **Measured** over 4 seasons with 5 clubs and a passive manager, against 1.4.0:
+
+| | Now | 1.4.0 |
+| --- | --- | --- |
+| Rating gain at 16-21, by season, with the summer | 2.9, 2.5, 2.2, 2.0 | 2.7, 2.4, 2.1, 1.8 |
+| Largest gain of one attribute in a season | 7.5-9.1 | |
+| Players rated 85+ | 41 to 44-49 | |
+| Injuries per club in a season | 3.1-3.6 | 3.5-4.2 |
+| Average cash of an AI club, by season (M) | 1.04, 1.16, 1.22, 1.26 | 1.04, 1.15, 1.22, 1.25 |
+| Offers for 2 listed players in a season | 11.9 | 9.6 |
+| Approaches in a season (5 players in their last season) | 2.2 | 2.0 |
+
+- Winter break: freshness returns to 100, sharpness drops by 9-13 points and stays near 70. Two training units hold a drill at about 71, and drills without units stay at 50.
+- Youth leagues play on league weekends only, never in the break.
+
+### Saves
+- `src/state/calendarV7.js` keeps the old 28-date calendar and turns version 7 into dates. The match dates that were played stay before the current date and the rest after it. A week left empty becomes `free`.
+- Results, tables, squads, contracts, pending transfers, offers, talks and cash are kept. Weekly salaries and the wage cap are multiplied by 18/38, so the cost of a season does not change. Inbox and ledger dates keep their order.
+- A save in mid-season continues to playoffs. A save at the end of its season gets none retroactively, and its next season uses the new calendar.
+- When `SAVE_VERSION` changes again, `migrate.js` must also convert version 8.

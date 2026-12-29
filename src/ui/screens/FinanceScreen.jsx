@@ -120,7 +120,7 @@ export default function FinanceScreen() {
                       <span className="min-w-0 flex-1">
                         <span className="block font-semibold">{LEDGER_LABELS[e.type]}</span>
                         <span className="num block truncate text-sm text-mist">
-                          {formatDay(career.year, e.day)}
+                          {formatDay(e.date)}
                           {e.note && `, ${e.note}`}
                         </span>
                       </span>

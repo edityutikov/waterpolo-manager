@@ -8,7 +8,7 @@ import { PHYSICAL, foulFactor, freshFactor, injuryFactor, playSharpness, restSha
 import { slotScore, teamStrength } from '../src/world/lineup.js'
 import { startNextSeason } from '../src/world/seasonEnd.js'
 import { conditionOf } from '../src/world/training.js'
-import { make, mine, playDay, playSeason, playUntil, valid } from './helpers.js'
+import { make, mine, playDay, playSeason, playUntil, valid, at, kickoff } from './helpers.js'
 
 const mean = (list) => list.reduce((s, x) => s + x, 0) / list.length
 
@@ -30,11 +30,11 @@ test('משחק מעלה כושר משחק, מנוחה מורידה עד הרצפ
   assert.equal(playSharpness(60, 0), 60)
   assert.equal(playSharpness(100, 1920), 100)
   const rest = (sharpness, injury = null, days = 7) => restSharpness({ sharpness, injury }, days, 62)
-  assert.equal(rest(90), 85)
+  assert.equal(rest(90), 87.5)
   assert.equal(rest(63), 62)
-  assert.equal(rest(50), 56)
+  assert.equal(rest(50), 53)
   assert.equal(rest(60), 62)
-  assert.equal(rest(60, { days: 20 }), 52)
+  assert.equal(rest(60, { days: 20 }), 55)
   assert.equal(rest(21, { days: 20 }), 20)
   assert.equal(rest(12, { days: 20 }), 12) // לא עולה בזכות פציעה
   assert.deepEqual([summerSharpness(100), summerSharpness(50)], [60, 50])
@@ -53,11 +53,11 @@ test('הרצפה: עולה עם עומס, אימון פיזי ומאמן כוש�
 test('לאורך עונה: מי שמשחק חד ממי שיושב בחוץ, והערכים תמיד בטווח', () => {
   const start = make()
   assert.ok(Object.values(start.players).every((p) => p.sharpness === 57))
-  const c = playUntil(start, 14)
+  const c = playUntil(start, at(start, 'winter'))
   valid(c)
   // בכל הקבוצות: מי ששיחק כמעט תמיד מול מי שכמעט לא שיחק
   const of = (test) => mean(Object.values(c.players).filter((p) => !p.injury && test(p.season.apps)).map((p) => p.sharpness))
-  const [regular, outside] = [of((apps) => apps >= 12), of((apps) => apps <= 3)]
+  const [regular, outside] = [of((apps) => apps >= 9), of((apps) => apps <= 2)]
   assert.ok(regular > outside + 8, `${regular} ${outside}`)
   const end = playSeason(c, (x) => Object.values(x.players).forEach((p) => assert.ok(p.sharpness >= 20 && p.sharpness <= 100 && p.stamina >= 0 && p.stamina <= 100)))
   const next = startNextSeason(end)
@@ -67,15 +67,15 @@ test('לאורך עונה: מי שמשחק חד ממי שיושב בחוץ, וה
 })
 
 test('משחק חי שנגמר: מי ששיחק עולה בכושר משחק ויורד ברעננות, ומי שלא שיחק לא', () => {
-  const c = make()
+  const c = kickoff(make())
   const m = createUserMatch(c)
   for (let i = 0; i < 60000 && m.phase !== 'finished'; i++) {
     if (m.awaiting) m.resume()
     m.step()
   }
   const result = m.result()
-  const next = gameReducer({ slot: 1, career: c }, { type: 'FINISH_DAY', day: 0, result }).career
-  assert.equal(next.day, 1)
+  const next = gameReducer({ slot: 1, career: c }, { type: 'FINISH_DAY', date: c.date, result }).career
+  assert.ok(next.date > c.date)
   valid(next)
   const field = mine(c).filter((p) => p.position !== 'GK' && result.players[p.id]?.played)
   assert.ok(mean(field.map((p) => result.players[p.id].stamina)) < mean(field.map((p) => p.stamina)) - 10)
@@ -87,7 +87,7 @@ test('משחק חי שנגמר: מי ששיחק עולה בכושר משחק ו�
 })
 
 test('המשחק החי משתמש בשניהם: רעננות יורדת, וכושר המשחק מתעדכן אחרי המשחק', () => {
-  const c = make()
+  const c = kickoff(make())
   const m = createUserMatch(c)
   const roster = m.teams[m.userTeam].roster
   assert.ok(roster.every((p) => p.sharpness === 57 && p.stamina === c.players[p.id].stamina))

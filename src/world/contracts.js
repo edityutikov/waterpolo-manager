@@ -1,4 +1,4 @@
-import { BOSMAN_DAY, BOSMAN_WEEK, CALENDAR, LEAGUE_WEEKS, SEASON_DAYS } from './calendar.js'
+import { SEASON_WEEKS, WEEK_SHARE, addDays, bosmanWeek, isBosmanOpen, isSeasonOver as isOver, weekOf } from './calendar.js'
 import { committedWages, nextWages, pay } from './finance.js'
 import { addFree, idleDiscount, joinClub, leagueLevel, releaseCost, worth } from './freeAgents.js'
 import { notify } from './inbox.js'
@@ -14,14 +14,13 @@ import { PROMOTE_AGE, graduates, promoteBlock, promoteYouth, youthPlayers } from
 
 export const RENEW_FROM = 2 // אפשר לחדש כשנשארו עד שתי עונות
 export const MAX_ROUNDS = 3
-const COOLDOWN = 6 // מועדים עד שהשחקן חוזר לשולחן
+const COOLDOWN = 28 // ימים עד שהשחקן חוזר לשולחן
 const OPENING = [1.06, 1.24] // הדרישה הראשונה, ביחס למינימום שהוא באמת מוכן לקבל. שונה מכל שחקן לשחקן.
 const INSULT = 0.75 // מתחת לזה מהמינימום הוא לא יורד מהדרישה
 const YEAR_COST = 0.05 // כל עונה רחוק מהאורך שהוא רוצה מייקרת את השכר
 const FIRST_GAMES = 4 // לפני זה אין מספיק משחקים כדי לדעת מי מיובש
 
 const round10 = (v) => Math.max(10, Math.round(v / 10) * 10)
-const isOver = (career) => career.day >= SEASON_DAYS
 
 const youthOf = (career, id) => youthPlayers(career).find((p) => p.id === id)
 export const findPlayer = (career, id) => career.players[id] ?? career.freeAgents[id] ?? youthOf(career, id)
@@ -79,10 +78,10 @@ function demandOf(career, p) {
 
 const isWanted = (career, p, kind) => (kind === 'bosman' || kind === 'free') && p.overall >= leagueLevel(career)
 
-// שחקן ברמת הליגה ומעלה שמגיע בלי דמי העברה מבקש מענק חד-פעמי: 6 עד 10 שבועות שכר
+// שחקן ברמת הליגה ומעלה שמגיע בלי דמי העברה מבקש מענק חד-פעמי: 13 עד 21 שבועות שכר
 export function signingBonus(career, p, salary) {
   if (!isWanted(career, p, kindOf(career, p))) return 0
-  return Math.round((salary * (6 + clamp((p.overall - leagueLevel(career)) / 2, 0, 4))) / 100) * 100
+  return Math.round((salary * (6 + clamp((p.overall - leagueLevel(career)) / 2, 0, 4))) / WEEK_SHARE / 100) * 100
 }
 
 const atLength = (salary, wanted, years) => round10(salary * (1 + YEAR_COST * Math.abs(years - wanted)))
@@ -120,7 +119,7 @@ export function talkBlock(career, p) {
   if (kind === 'renew' && p.contract > RENEW_FROM) return `החוזה תקף לעוד ${p.contract} עונות. אפשר לחדש כשנשארו עד ${RENEW_FROM}`
   if (kind === 'first' && p.age < PROMOTE_AGE) return `אפשר להציע חוזה בוגרים רק מגיל ${PROMOTE_AGE}`
   if (kind === 'bosman' && !isLastSeason(p)) return 'אפשר להחתים בחינם רק שחקן שנמצא בעונתו האחרונה בחוזה'
-  if (kind === 'bosman' && career.day < BOSMAN_DAY) return `קדם-חוזה אפשרי רק מסוף-שבוע ${BOSMAN_WEEK + 1}`
+  if (kind === 'bosman' && !isBosmanOpen(career)) return 'קדם-חוזה אפשרי רק מפתיחת פגרת החורף'
   if (kind === 'free' || kind === 'bosman') {
     const full = roomBlock(career, p, kind === 'free' ? { immediate: true } : { nextOnly: true })
     if (full) return full
@@ -133,7 +132,7 @@ export function talkBlock(career, p) {
     const full = promoteBlock(career, p)
     if (full) return full
   }
-  if (career.market.contracts[p.id]?.closedUntil > career.day) return 'המשא ומתן נכשל. אפשר לנסות שוב בעוד כמה שבועות'
+  if (career.market.contracts[p.id]?.closedUntil > career.date) return 'המשא ומתן נכשל. אפשר לנסות שוב בעוד כמה שבועות'
   return refusal(career, p, kind)
 }
 
@@ -167,7 +166,7 @@ export function offerContract(career, id, salary, years) {
   const rounds = (old?.rounds ?? 0) + 1
   const share = salary / (1 + YEAR_COST * Math.abs(years - wanted)) // ההצעה במונחים של האורך שהוא רוצה
   const talk = { rounds, lastOffer: salary, lastYears: years, ask: share < floor * INSULT ? ask : Math.round(ask - (ask - floor) * 0.5) }
-  if (rounds >= MAX_ROUNDS) talk.closedUntil = career.day + COOLDOWN
+  if (rounds >= MAX_ROUNDS) talk.closedUntil = addDays(career.date, COOLDOWN)
   return { ...career, market: { ...career.market, contracts: { ...career.market.contracts, [id]: talk } } }
 }
 
@@ -221,12 +220,11 @@ export function releasePlayer(career, id) {
 
 // ---------- לאורך העונה ----------
 
-const NOTICE_WEEK = 6 // אחרי סוף-שבוע 7, לקראת מחזור 8
-const RENEWAL_WEEK = 7 // קבוצות המחשב מחדשות רגע לפני שבוסמן נפתח
-const LAST_APPROACH = LEAGUE_WEEKS - 3
+const NOTICE_BEFORE = 4 // שבועות לפני פתיחת בוסמן. קבוצות המחשב מחדשות שבוע לפניה.
+const LAST_APPROACH = SEASON_WEEKS - 7 // המחזור האחרון של העונה הסדירה
 const MAX_APPROACHES = 3
-const APPROACH_CHANCE = 0.35
-export const REPLY_WEEKS = 2 // כמה סופי שבוע יש לחדש לפני שהוא חותם במקום אחר
+const APPROACH_CHANCE = 0.16
+export const REPLY_WEEKS = 3 // כמה שבועות יש לחדש לפני שהוא חותם במקום אחר
 
 export const expiring = (career) => squadOf(career, career.clubId).filter((p) => isLastSeason(p) && !pendingDeal(career, p.id)).sort((a, b) => b.overall - a.overall)
 
@@ -263,10 +261,10 @@ function renewRivals(career) {
 }
 
 // קבוצות מחשב פונות לשחקנים שלי שבעונתם האחרונה. מי שלא חידש בזמן חותם שם על קדם-חוזה.
-function approach(career, week) {
+function approach(career) {
   let next = career
-  for (const { playerId, clubId, week: deadline } of career.market.approaches) {
-    if (week < deadline) continue
+  for (const { playerId, clubId, until: deadline } of career.market.approaches) {
+    if (career.date < deadline) continue
     const p = next.players[playerId]
     const rng = createRng(hashSeed(career.seed, career.year, 'bosman', playerId))
     const deal = { playerId, from: career.clubId, to: clubId, fee: 0, free: true, salary: round10(priceOf(p).salary * 1.1), years: p.age >= 31 ? rng.int(1, 2) : rng.int(2, 3), bonus: 0 }
@@ -274,8 +272,8 @@ function approach(career, week) {
     next = notify({ ...next, market: { ...market, pending: [...market.pending, deal] } }, 'contract', `${p.name} חתם על קדם-חוזה ב${next.clubs[clubId].name} ויעזוב בסוף העונה.`)
   }
   const { approaches, approachFrom } = next.market
-  const rng = createRng(hashSeed(career.seed, career.year, career.day, 'approach'))
-  if (week < approachFrom || week > LAST_APPROACH || approaches.length >= MAX_APPROACHES || !rng.chance(APPROACH_CHANCE)) return next
+  const rng = createRng(hashSeed(career.seed, career.year, career.date, 'approach'))
+  if (career.date < approachFrom || weekOf(career) > LAST_APPROACH || approaches.length >= MAX_APPROACHES || !rng.chance(APPROACH_CHANCE)) return next
   const free = expiring(next).filter((p) => !approaches.some((a) => a.playerId === p.id))
   if (!free.length) return next
   const player = rng.weighted(free, (p) => Math.max(1, worth(p) - 40))
@@ -285,14 +283,14 @@ function approach(career, week) {
   })
   if (!buyers.length) return next
   const club = rng.pick(buyers)
-  const market = { ...next.market, approaches: [...approaches, { playerId: player.id, clubId: club.id, week: week + REPLY_WEEKS }] }
-  return notify({ ...next, market }, 'contract', `${club.name} רוצה להחתים את ${player.name} בחינם לעונה הבאה. יש לך ${REPLY_WEEKS} סופי שבוע לחדש לו את החוזה.`)
+  const market = { ...next.market, approaches: [...approaches, { playerId: player.id, clubId: club.id, until: addDays(career.date, REPLY_WEEKS * 7) }] }
+  return notify({ ...next, market }, 'contract', `${club.name} רוצה להחתים את ${player.name} בחינם לעונה הבאה. יש לך ${REPLY_WEEKS} שבועות לחדש לו את החוזה.`)
 }
 
 export function contractWeek(career) {
-  const { week } = CALENDAR[career.day]
+  const wait = bosmanWeek(career) - weekOf(career)
   let next = career
-  if (week === NOTICE_WEEK) next = contractNotice(next, ` מסוף-שבוע ${BOSMAN_WEEK + 1} קבוצות אחרות יוכלו להחתים אותם בחינם.`)
-  if (week === RENEWAL_WEEK) next = renewRivals(next)
-  return week >= BOSMAN_WEEK ? approach(next, week) : next
+  if (wait === NOTICE_BEFORE) next = contractNotice(next, ' מפגרת החורף קבוצות אחרות יוכלו להחתים אותם בחינם.')
+  if (wait === 1) next = renewRivals(next)
+  return wait <= 0 ? approach(next) : next
 }

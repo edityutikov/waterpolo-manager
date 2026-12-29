@@ -5,7 +5,7 @@ import { seasonLabel } from '../../world/calendar.js'
 import { MAX_ROUNDS, askingTerms, kindOf, releaseBlock, signingBonus, talkBlock, termsBlock, yearsRange } from '../../world/contracts.js'
 import { releaseCost } from '../../world/freeAgents.js'
 import { needsContract } from '../../world/youth.js'
-import { formatMoney } from '../format.js'
+import { formatDay, formatMoney } from '../format.js'
 import { Button, Segmented } from './bits.jsx'
 
 const INTRO = {
@@ -103,7 +103,7 @@ export function ContractActions({ player: p }) {
     <div className="mt-2">
       {approach && (
         <p className="mb-2 rounded-xl bg-doubt px-3 py-1.5 text-sm font-semibold text-deep">
-          {career.clubs[approach.clubId].name} רוצה להחתים אותו בחינם. חדש לו עד סוף-שבוע {approach.week + 1}, אחרת הוא יעזוב בקיץ.
+          {career.clubs[approach.clubId].name} רוצה להחתים אותו בחינם. חדש לו לפני {formatDay(approach.until)}, אחרת הוא יעזוב בקיץ.
         </p>
       )}
       <div className="flex gap-2">

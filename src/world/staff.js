@@ -1,6 +1,6 @@
 import { NAME_POOLS } from '../data/namePools.js'
 import { EFFECTS, MAX_CONTRACT, POTENTIAL_ERROR, ROLE_IDS, STAFF_SALARY, prestigeFor, roleName, startingStaff, topLevel } from '../data/staff.js'
-import { CALENDAR, SEASON_DAYS } from './calendar.js'
+import { isSeasonOver, weekOf, weeksLeft } from './calendar.js'
 import { pay } from './finance.js'
 import { notify } from './inbox.js'
 import { clamp, createRng, hashSeed } from './rng.js'
@@ -8,9 +8,9 @@ import { clamp, createRng, hashSeed } from './rng.js'
 // הצוות נשמר ב-career.staff[clubId][role], ותפקיד ריק פשוט חסר. המועמדים ב-career.staffMarket.
 // איש צוות: { id, role, name, age, nationality, level, salary, years }. years כולל את העונה הנוכחית.
 
-export const MARKET_REFRESH = 4 // מחזורים
-const MIN_SEVERANCE = 4 // שבועות
-const NOTICE_WEEK = 14 // תזכורת על חוזים שנגמרים
+export const MARKET_REFRESH = 8 // שבועות
+const MIN_SEVERANCE = 8 // שבועות
+const NOTICE_WEEK = 30 // תזכורת על חוזים שנגמרים, לקראת הפלייאוף
 const NATIONS = Object.keys(NAME_POOLS)
 
 export const staffOf = (career, clubId = career.clubId) => career.staff?.[clubId] ?? {}
@@ -60,12 +60,12 @@ export const createAllStaff = (seed, clubs) => Object.fromEntries(Object.values(
 // מועמדים חדשים: לכל תפקיד 2-3, ואחד מהם לפחות מוכן לחתום אצלנו
 export function refreshStaffMarket(career) {
   const club = career.clubs[career.clubId]
-  const rng = createRng(hashSeed(career.seed, career.year, career.day, 'staffMarket'))
+  const rng = createRng(hashSeed(career.seed, career.year, career.date, 'staffMarket'))
   const used = new Set(Object.values(staffOf(career)).map((x) => x.name))
   const staffMarket = ROLE_IDS.flatMap((role) =>
     Array.from({ length: rng.int(2, 3) }, (_, i) => {
       const level = i === 0 ? rng.int(1, topLevel(club.prestige)) : rng.weighted([1, 2, 3, 4, 5], (l) => [22, 28, 26, 15, 9][l - 1])
-      return createPerson(rng, { id: `m${career.year}-${career.day}-${role}-${i}`, role, level, homeland: club.leagueId, used })
+      return createPerson(rng, { id: `m${career.date}-${role}-${i}`, role, level, homeland: club.leagueId, used })
     }),
   )
   return { ...career, staffMarket }
@@ -90,11 +90,9 @@ export function hireStaff(career, personId) {
   return notify({ ...next, staffMarket: career.staffMarket.filter((x) => x !== person) }, 'staff', `${person.name} הצטרף לצוות: ${roleName(person.role)}, רמה ${person.level}.`)
 }
 
-export const weekendsLeft = (career) => CALENDAR.filter((e, i) => e.type === 'league' && i >= career.day).length
-
-// פיצוי פיטורים: השכר עד סוף העונה, ולפחות 4 שבועות. חוזה שהסתיים משתחרר בחינם.
+// פיצוי פיטורים: השכר עד סוף העונה, ולפחות 8 שבועות. חוזה שהסתיים משתחרר בחינם.
 export const severance = (career, person) =>
-  career.day >= SEASON_DAYS && person.years === 1 ? 0 : person.salary * Math.max(MIN_SEVERANCE, weekendsLeft(career))
+  isSeasonOver(career) && person.years === 1 ? 0 : person.salary * Math.max(MIN_SEVERANCE, weeksLeft(career))
 
 export function fireStaff(career, role) {
   const person = staffOf(career)[role]
@@ -118,10 +116,10 @@ export function extendStaff(career, role) {
 }
 
 export function staffReminder(career) {
-  if (CALENDAR[career.day].week !== NOTICE_WEEK) return career
+  if (weekOf(career) !== NOTICE_WEEK) return career
   const ending = Object.values(staffOf(career)).filter((x) => x.years === 1)
   if (!ending.length) return career
-  return notify(career, 'staff', `חוזים שמסתיימים בסוף העונה: ${ending.map((x) => `${x.name} (${roleName(x.role)})`).join(', ')}`.slice(0, 199))
+  return notify(career, 'contract', `חוזים בצוות שמסתיימים בסוף העונה: ${ending.map((x) => `${x.name} (${roleName(x.role)})`).join(', ')}`.slice(0, 199))
 }
 
 // מעבר עונה: חוזים מתקצרים. אצל המשתמש מי שלא הוארך עוזב, ואצל המחשב מגיע מחליף.

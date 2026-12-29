@@ -1,4 +1,5 @@
 import { DEFAULT_SESSIONS, FOCUS_IDS, loadOf, noUnits, physicalShare, returns, unitsFor, wearOf } from '../data/training.js'
+import { WEEK_SHARE, weekOf } from './calendar.js'
 import { trainingFloor } from './condition.js'
 import { withAttrs } from './players.js'
 import { clamp, createRng, hashSeed } from './rng.js'
@@ -36,7 +37,7 @@ const KEEPER_FOCUS = {
   tactics: { composure: 0.8, angles: 0.5, outlet: 0.3 },
 }
 const weightsOf = (position, focus) => (position === 'GK' ? KEEPER_FOCUS[focus] : ((focus === 'center' && CENTER_FOCUS[position]) || FIELD_FOCUS[focus]))
-const PACE = 1.25 // כל תכונה שוקלת פחות בדירוג מאשר כשהיו חמש
+const PACE = 0.65 // קצב לעונה של 38 שבועות, כולל טרום-עונה ופגרה
 
 // נקודות בשבוע לתכונה במשקל 1
 export const ageRate = (age) => (age <= 19 ? 0.72 : age <= 21 ? 0.58 : age <= 25 ? 0.21 : 0.1)
@@ -70,9 +71,9 @@ export function trainPlayer(p, shares, rng, progress = 1, boost = () => 1) {
   return withAttrs(p, attrs)
 }
 
-// מד תרגול: יחידה אחת בשבוע מתייצבת ב-60, שתיים ב-80, שלוש ב-87 וארבע ב-90. בלי אימון יורדים 1.2 בשבוע, עד 50.
-const DRILL_FADE = 1.2
-const drill = (level, units, progress) => clamp(level + Math.min(6, (1.5 * units * (100 - level)) / 50) * progress - DRILL_FADE, 50, 100)
+// מד תרגול: יחידה אחת בשבוע מתייצבת ב-60, שתיים ב-80, שלוש ב-87 וארבע ב-90. בלי אימון יורדים כ-0.6 בשבוע, עד 50.
+const DRILL_FADE = 1.2 * WEEK_SHARE
+const drill = (level, units, progress) => clamp(level + Math.min(6, (1.5 * units * (100 - level)) / 50) * WEEK_SHARE * progress - DRILL_FADE, 50, 100)
 
 // נושא שמעלה גם מד תרגול קבוצתי
 export const DRILLS = { powerplay: 'powerplay', mandown: 'mandown', zonal: 'zonal', cohesion: 'tactics', attack: 'attack', defense: 'defense', center: 'center' }
@@ -81,7 +82,7 @@ const sharesOf = (units, total) => Object.fromEntries(FOCUS_IDS.filter((id) => u
 
 // השבוע של קבוצת מחשב: שלושה נושאים מתחלפים בעומס רגיל
 function clubWeek(career, clubId) {
-  const rng = createRng(hashSeed(career.seed, career.year, career.day, 'focus', clubId))
+  const rng = createRng(hashSeed(career.seed, career.year, career.date, 'focus', clubId))
   const units = noUnits()
   for (let i = 0; i < 3; i++) units[rng.pick(FOCUS_IDS)] += unitsFor(DEFAULT_SESSIONS) / 3
   return units
@@ -102,6 +103,7 @@ export function conditionOf(career, clubId = career.clubId) {
 export function trainWeek(career) {
   const { units, sessions } = career.training
   const load = loadOf(sessions)
+  const mood = weekOf(career) % 2 ? 0 : load.morale // כל שבוע שני, כדי שהסך העונתי יישמר
   const shares = {}
   const boostOf = {}
   for (const id of Object.keys(career.clubs)) {
@@ -109,12 +111,12 @@ export function trainWeek(career) {
     shares[id] = sharesOf(plan.units, unitsFor(plan.sessions))
     boostOf[id] = staffBoost(career, id)
   }
-  const rng = createRng(hashSeed(career.seed, career.year, career.day, 'training'))
+  const rng = createRng(hashSeed(career.seed, career.year, career.date, 'training'))
   const players = {}
   for (const [id, p] of Object.entries(career.players)) {
     const mine = p.clubId === career.clubId
     const trained = isFit(p) ? trainPlayer(p, shares[p.clubId], rng, mine ? load.progress : 1, boostOf[p.clubId]) : p
-    players[id] = mine && load.morale ? { ...trained, morale: clamp(trained.morale + load.morale, 20, 100) } : trained
+    players[id] = mine && mood ? { ...trained, morale: clamp(trained.morale + mood, 20, 100) } : trained
   }
   const progress = effect(career, 'assistant', 'progress')
   const drills = Object.fromEntries(Object.entries(DRILLS).map(([key, id]) => [key, drill(career.training[key], units[id], progress)]))

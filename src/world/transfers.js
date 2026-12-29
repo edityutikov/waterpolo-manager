@@ -1,4 +1,4 @@
-import { BOSMAN_DAY, BOSMAN_WEEK, isWindowOpen } from './calendar.js'
+import { addDays, isBosmanOpen, isWindowOpen } from './calendar.js'
 import { committedWages, pay, spendable } from './finance.js'
 import { notify } from './inbox.js'
 import { repairLineup } from './lineup.js'
@@ -8,24 +8,26 @@ import { effect } from './staff.js'
 import { MIN_FIELD, MIN_KEEPERS, SQUAD_SIZE, futureSquadOf, futureSquads, hasEnoughFit, hasForeignRoom, isFit, leaveBlock, roomBlock, squadOf } from './squads.js'
 
 export const MAX_ATTEMPTS = 3
-const COOLDOWN = 6 // מועדים עד שאפשר לחזור לשולחן
-const OFFER_LIFE = 4
+const COOLDOWN = 28 // ימים עד שאפשר לחזור לשולחן
+const OFFER_LIFE = 21 // ימים
+// סיכוי שבועי להצעה: על שחקן ברשימת המכירה, ועל מי שלא ברשימה
+const BID = { listed: 0.25, other: 0.04 }
 const AI_SQUAD_MAX = 19
 const COUNTER_FROM = 0.6 // מתחת לזה מהמחיר המבוקש: דחייה
 const round500 = (v) => Math.round(v / 500) * 500
 
 // talks = מו"מ על רכישה, contracts = מו"מ על חוזה (contracts.js), approaches = קבוצות שפנו לשחקנים שלי,
-// approachFrom = מאיזה סוף שבוע מותר להן לפנות
-export const emptyMarket = (listed = []) => ({ listed, offers: [], talks: {}, pending: [], contracts: {}, approaches: [], approachFrom: BOSMAN_WEEK })
+// approachFrom = מאיזה תאריך מותר להן לפנות
+export const emptyMarket = (approachFrom, listed = []) => ({ listed, offers: [], talks: {}, pending: [], contracts: {}, approaches: [], approachFrom })
 
 // ---------- השפעת החוזה ----------
 
 // השווי בשוק לפי כמה עונות נשארו בחוזה. בעונה האחרונה, ובמיוחד מפתיחת בוסמן, המוכרת מתפשרת.
-export function contractFactor({ contract }, day) {
-  if (contract === 1) return day < BOSMAN_DAY ? 0.7 : 0.55
+export function contractFactor({ contract }, bosman) {
+  if (contract === 1) return bosman ? 0.55 : 0.7
   return { 3: 1.15, 4: 1.25 }[contract] ?? 1
 }
-export const marketValue = (career, player) => round500(player.value * contractFactor(player, career.day))
+export const marketValue = (career, player) => round500(player.value * contractFactor(player, isBosmanOpen(career)))
 
 // בהעברה השחקן חותם לפחות עד סוף העונה הבאה, והשכר עולה אם הדירוג שלו כבר שווה יותר
 export const moveTerms = (p) => ({ salary: Math.max(p.salary, priceOf(p).salary), contract: Math.max(p.contract, AUTO_YEARS) })
@@ -73,7 +75,7 @@ export function offerBlock(career, player) {
   const full = roomBlock(career, player)
   if (full) return full
   const talk = career.market.talks[player.id]
-  if (talk?.closedUntil > career.day) return 'המועדון הפסיק את המשא ומתן. אפשר לנסות שוב בעוד כמה שבועות'
+  if (talk?.closedUntil > career.date) return 'המועדון הפסיק את המשא ומתן. אפשר לנסות שוב בעוד כמה שבועות'
   if (committedWages(career) + moveTerms(player).salary > career.finance.wageCap) return 'השכר שלו לא נכנס בתקרת השכר. אפשר להעביר כסף לתקרה במסך הכספים'
   if (club.budget <= 0) return 'אין כסף בקופה'
   if (career.finance.transferBudget <= 0) return 'תקציב ההעברות נגמר. אפשר להעביר אליו כסף במסך הכספים'
@@ -92,7 +94,7 @@ export function makeOffer(career, playerId, amount) {
 
   const attempts = (talk?.attempts ?? 0) + 1
   const next = { attempts, lastOffer: amount, counter: talk?.counter ?? null }
-  if (attempts >= MAX_ATTEMPTS) next.closedUntil = career.day + COOLDOWN
+  if (attempts >= MAX_ATTEMPTS) next.closedUntil = addDays(career.date, COOLDOWN)
   else if (amount >= ask * COUNTER_FROM) next.counter = round500(ask - (ask - amount) * 0.35)
   return { ...career, market: { ...career.market, talks: { ...career.market.talks, [playerId]: next } } }
 }
@@ -113,7 +115,7 @@ export const forgetPlayer = (market, playerId) => ({
 function agree(career, player, to, fee) {
   const deal = { playerId: player.id, from: player.clubId, to, fee }
   const next = pay({ ...career, market: forgetPlayer(career.market, player.id) }, to, 'buy', -fee, player.name)
-  if (isWindowOpen(career.day)) return deliver(next, [deal])
+  if (isWindowOpen(career)) return deliver(next, [deal])
   const waiting = { ...next, market: { ...next.market, pending: [...next.market.pending, deal] } }
   const text =
     to === career.clubId
@@ -164,7 +166,7 @@ function deliver(career, deals) {
 // מבצע את ההעברות הממתינות, אם החלון פתוח במועד הנוכחי. קדם-חוזים נשארים עד העונה הבאה.
 export function executeTransfers(career) {
   const now = career.market.pending.filter((d) => !d.free)
-  if (!now.length || !isWindowOpen(career.day)) return career
+  if (!now.length || !isWindowOpen(career)) return career
   return deliver({ ...career, market: { ...career.market, pending: career.market.pending.filter((d) => d.free) } }, now)
 }
 
@@ -204,14 +206,14 @@ export function answerOffer(career, offerId, accept) {
 
 // פעם בשבוע: הצעות על שחקנים ברשימת המכירה, ולפעמים גם על מי שלא ברשימה
 export function weeklyOffers(career) {
-  const rng = createRng(hashSeed(career.seed, career.year, career.day, 'offers'))
+  const rng = createRng(hashSeed(career.seed, career.year, career.date, 'offers'))
   const { market, clubs, clubId } = career
-  const offers = market.offers.filter((o) => o.expires > career.day && clubs[o.clubId].budget >= o.amount)
+  const offers = market.offers.filter((o) => o.expires > career.date && clubs[o.clubId].budget >= o.amount)
   const offered = new Set(offers.map((o) => o.playerId))
   const squad = squadOf(career, clubId).filter((p) => !pendingDeal(career, p.id))
 
-  const bids = squad.filter((p) => market.listed.includes(p.id) && !offered.has(p.id) && rng.chance(0.5)).map((p) => [p, rng.range(0.8, 1.12)])
-  if (rng.chance(0.08) && squad.length) {
+  const bids = squad.filter((p) => market.listed.includes(p.id) && !offered.has(p.id) && rng.chance(BID.listed)).map((p) => [p, rng.range(0.8, 1.12)])
+  if (rng.chance(BID.other) && squad.length) {
     const star = rng.pick(squad)
     if (!offered.has(star.id) && !market.listed.includes(star.id)) bids.push([star, rng.range(1.15, 1.5)])
   }
@@ -225,7 +227,7 @@ export function weeklyOffers(career) {
     })
     if (!buyers.length || amount <= 0) continue
     const buyer = rng.pick(buyers)
-    offers.push({ id: `${career.year}-${career.day}-${player.id}`, playerId: player.id, clubId: buyer.id, amount, expires: career.day + OFFER_LIFE })
+    offers.push({ id: `${career.date}-${player.id}`, playerId: player.id, clubId: buyer.id, amount, expires: addDays(career.date, OFFER_LIFE) })
     next = notify(next, 'offer', `${buyer.name} מציעה לרכוש את ${player.name}.`)
   }
   return { ...next, market: { ...market, offers } }

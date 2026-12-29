@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useGame } from '../../state/useGame.js'
-import { BOSMAN_DAY, BOSMAN_WEEK, isWindowOpen } from '../../world/calendar.js'
+import { bosmanDate, isBosmanOpen, isWindowOpen } from '../../world/calendar.js'
 import { askingTerms } from '../../world/contracts.js'
 import { committedWages, spendable } from '../../world/finance.js'
 import { MIN_FIELD, MIN_KEEPERS, SQUAD_MAX, futureSquadOf, squadOf } from '../../world/squads.js'
@@ -13,7 +13,7 @@ import PlayerCard from '../components/PlayerCard.jsx'
 import PlayerFilters from '../components/PlayerFilters.jsx'
 import PlayerRow from '../components/PlayerRow.jsx'
 import { ForeignCount, WindowStatus } from '../components/transferBits.jsx'
-import { formatMoney } from '../format.js'
+import { formatDay, formatMoney } from '../format.js'
 
 const PAGE = 30
 const NO_FILTERS = { pool: '', leagueId: '', position: '', maxAge: '', minOverall: '', maxValue: '', sort: 'overall', onlyInterested: true }
@@ -81,7 +81,7 @@ function Buy({ career, playerId }) {
       const { years, salaryFor } = askingTerms(career, p)
       return `${formatMoney(salaryFor(years))} לשבוע`
     }
-    return pool === 'bosman' && career.day >= BOSMAN_DAY ? 'חינם בקיץ' : formatMoney(marketValue(career, p))
+    return pool === 'bosman' && isBosmanOpen(career) ? 'חינם בקיץ' : formatMoney(marketValue(career, p))
   }
 
   return (
@@ -108,9 +108,9 @@ function Buy({ career, playerId }) {
           <p className="mb-1.5 text-xs text-mist">
             {pool === 'free'
               ? 'שחקנים בלי קבוצה. מצטרפים מיד, גם כשהחלון סגור. ככל שהם מחכים הדרישה יורדת, וגם כושר המשחק. ״ליגה״ כאן היא לפי הלאום.'
-              : career.day >= BOSMAN_DAY
+              : isBosmanOpen(career)
                 ? 'שחקנים בעונתם האחרונה: אפשר לסכם איתם עכשיו קדם-חוזה, והם יצטרפו בחינם בקיץ.'
-                : `שחקנים בעונתם האחרונה. עכשיו הם נמכרים בהנחה, ומסוף-שבוע ${BOSMAN_WEEK + 1} אפשר להחתים אותם בחינם לעונה הבאה.`}
+                : `שחקנים בעונתם האחרונה. עכשיו הם נמכרים בהנחה, ומ-${formatDay(bosmanDate(career.calendar))} אפשר להחתים אותם בחינם לעונה הבאה.`}
           </p>
         )}
         <PlayerFilters
@@ -172,8 +172,8 @@ function Sell({ career, dispatch }) {
     <>
       <Column>
         <p className="mb-2 text-xs text-mist">
-          הצעות על שחקנים ברשימת המכירה מגיעות בסופי שבוע. בסגל חייבים להישאר {MIN_KEEPERS} שוערים ו-{MIN_FIELD} שחקני שדה.
-          {!isWindowOpen(career.day) && ' החלון סגור: שחקן שתמכור יישאר עד החלון הבא, והכסף ייכנס כשיעזוב.'}
+          הצעות על שחקנים ברשימת המכירה מגיעות בסוף כל שבוע. בסגל חייבים להישאר {MIN_KEEPERS} שוערים ו-{MIN_FIELD} שחקני שדה.
+          {!isWindowOpen(career) && ' החלון סגור: שחקן שתמכור יישאר עד החלון הבא, והכסף ייכנס כשיעזוב.'}
         </p>
         <Card flush>
           <ul>

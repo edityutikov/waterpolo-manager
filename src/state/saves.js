@@ -5,9 +5,10 @@ import { TACTIC_SIDES, TACTIC_SPOTS, validChoice } from '../data/tactics.js'
 import { LEAGUES } from '../data/leagues.js'
 import { SLOTS, attrsOf } from '../data/positions.js'
 import { MAX_CONTRACT, MAX_LEVEL, ROLE_IDS } from '../data/staff.js'
-import { CALENDAR, SEASON_DAYS, dayOfStage } from '../world/calendar.js'
+import { SEASON_WEEKS, TYPE_NAMES, dateOfStage, isSeasonOver } from '../world/calendar.js'
 import { CUP_FINAL, EURO_FINAL, cupStageSize, isKnockout } from '../world/cups.js'
 import { SAVE_VERSION } from '../world/generateWorld.js'
+import { PLAYOFF_TEAMS, leagueTable, playoffSlot, seriesLength, seriesOf } from '../world/playoffs.js'
 import { POOL_MAX } from '../world/freeAgents.js'
 import { INJURIES, MAX_DAYS } from '../world/injuries.js'
 import { MAX_YEARS } from '../world/players.js'
@@ -15,7 +16,7 @@ import { canField, isLegalLineup } from '../world/lineup.js'
 import { leagueRounds } from '../world/schedule.js'
 import { SQUAD_MAX, futureSquads, isLegalSquad, leagueClubIds, squadOf } from '../world/squads.js'
 import { DRILLS } from '../world/training.js'
-import { LAYERS, LAYER_MAX, LAYER_MIN } from '../world/youth.js'
+import { LAYERS, LAYER_MAX, LAYER_MIN, MARKS } from '../world/youth.js'
 import { canMigrate, migrateCareer } from './migrate.js'
 
 export const SLOT_IDS = [1, 2, 3]
@@ -58,35 +59,71 @@ const validFreeAgents = (c) =>
   isObject(c.freeAgents) && Object.keys(c.freeAgents).length <= POOL_MAX &&
   Object.entries(c.freeAgents).every(([id, p]) => validPlayer(p, id) && p.clubId === null && p.contract === 0 && p.salary === 0 && isInt(p.idle, 0, 100) && !Object.hasOwn(c.players, id))
 
+const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))
+
+// הלוח ממוין, כל שבוע מופיע בו, הוא נגמר באירוע הסיום, והמיקום הוא תאריך של אירוע
+function validCalendar({ calendar, date }) {
+  return (
+    isList(calendar, 200, (e, i) => isObject(e) && isDate(e.date) && Object.hasOwn(TYPE_NAMES, e.type) && isInt(e.week, 0, SEASON_WEEKS) && isInt(e.stage, 0, 60) && (i === 0 || (e.date >= calendar[i - 1].date && e.week >= calendar[i - 1].week))) &&
+    new Set(calendar.map((e) => e.week)).size === SEASON_WEEKS + 1 && calendar.at(-1).type === 'end' && calendar.filter((e) => e.type === 'end').length === 1 &&
+    dateOfStage(calendar, 'winter', 0) !== undefined && calendar.some((e) => e.date === date)
+  )
+}
+
 const isPair = (v, max) => Array.isArray(v) && v.length === 2 && v.every((x) => isInt(x, 0, max))
 
 function validFixture(f, c) {
-  if (!isObject(f) || !isText(f.id, 40) || !['league', 'cup', 'euro'].includes(f.comp)) return false
+  if (!isObject(f) || !isText(f.id, 40) || !['league', 'cup', 'euro', 'playoff'].includes(f.comp)) return false
   if (f.comp === 'euro' ? f.leagueId !== null : !has(LEAGUES, f.leagueId)) return false
   if (!Object.hasOwn(c.clubs, f.home) || !Object.hasOwn(c.clubs, f.away) || f.home === f.away) return false
   if (f.leagueId && [f.home, f.away].some((id) => c.clubs[id].leagueId !== f.leagueId)) return false
-  if (!isInt(f.round, 0, 40) || !isInt(f.day, 0, SEASON_DAYS - 1)) return false
-  if (f.comp === 'league' ? CALENDAR[f.day].type !== 'league' : f.day !== dayOfStage(f.comp, f.round)) return false
+  if (!isInt(f.round, 0, 40)) return false
+  if (f.comp === 'playoff' && !(isInt(f.round, 0, 1) && isInt(f.tie, 0, 1) && isInt(f.game, 0, seriesLength(f.leagueId, f.round) - 1))) return false
+  const stage = f.comp === 'playoff' ? playoffSlot(f.leagueId, f.round, f.game) : f.round
+  if (f.comp === 'league' ? !c.calendar.some((e) => e.type === 'league' && e.date === f.date) : f.date !== dateOfStage(c.calendar, f.comp, stage)) return false
   if (f.comp === 'euro' && f.round < 3 && !isInt(f.group, 0, 3)) return false
   // משחק שוחק אם ורק אם המועד שלו עבר
-  if (f.day >= c.day) return f.result === null
+  if (f.date >= c.date) return f.result === null
   const r = f.result
   if (!isObject(r) || !isPair([r.home, r.away], 200) || !isList(r.quarters, 4, (q) => isPair(q, 200)) || r.quarters.length !== 4) return false
   const needsShootout = isKnockout(f) && r.home === r.away
   return needsShootout ? isPair(r.shootout, 100) && r.shootout[0] !== r.shootout[1] : r.shootout === null
 }
 
+// הסדרות נבנות נכון: 4 הראשונות, ביתיות לסירוגין, ומשחק נוסף רק כל עוד אין הכרעה
+function validPlayoffs(c) {
+  const games = c.fixtures.filter((f) => f.comp === 'playoff')
+  if (c.date <= dateOfStage(c.calendar, 'league', 17)) return games.length === 0
+  if (!games.length) return isSeasonOver(c) // עונה שהסתיימה בגרסה 7, לפני שהיה פלייאוף
+  let known = 0
+  for (const { id } of LEAGUES) {
+    const top = leagueTable(c, id).slice(0, PLAYOFF_TEAMS).map((r) => r.clubId)
+    const semis = [0, 1].map((tie) => seriesOf(c.fixtures, id, 0, tie))
+    const final = seriesOf(c.fixtures, id, 1)
+    if (!semis.every(Boolean) || Boolean(final) !== semis.every((s) => s.winner)) return false
+    const pairs = [[top[0], top[3]], [top[1], top[2]], semis.map((s) => s.winner).sort((a, b) => top.indexOf(a) - top.indexOf(b))]
+    for (const [i, s] of [...semis, ...(final ? [final] : [])].entries()) {
+      known += s.games.length
+      if (s.ids[0] !== pairs[i][0] || s.ids[1] !== pairs[i][1]) return false
+      if (!s.games.every((f, n) => f.game === n && f.home === s.ids[n % 2] && f.away === s.ids[1 - (n % 2)])) return false
+      const open = s.games.filter((f) => !f.result).length
+      if (open !== (s.winner ? 0 : 1) || s.wins.some((w) => w > (s.length + 1) / 2)) return false
+    }
+  }
+  return known === games.length
+}
+
 // כמות המשחקים בכל מפעל תואמת למועד שבו השמירה נמצאת
 function validCompetitions(c) {
   const count = (comp, round, leagueId = null) => c.fixtures.filter((f) => f.comp === comp && f.round === round && f.leagueId === leagueId).length
-  const drawn = (comp, stage, first) => stage <= first || c.day > dayOfStage(comp, stage - 1)
+  const drawn = (comp, stage, first) => stage <= first || c.date > dateOfStage(c.calendar, comp, stage - 1)
   for (const l of LEAGUES) {
     const n = c.seeds[l.id].length
     for (let r = 0; r < leagueRounds(n); r++) if (count('league', r, l.id) !== n / 2) return false
     const first = cupStageSize(n, 0) ? 0 : 1
     for (let s = 0; s <= CUP_FINAL; s++) if (count('cup', s, l.id) !== (drawn('cup', s, first) ? cupStageSize(n, s) : 0)) return false
   }
-  return [8, 8, 8, 4, 2, 1].every((size, s) => s > EURO_FINAL || count('euro', s) === (drawn('euro', s, 2) ? size : 0))
+  return validPlayoffs(c) && [8, 8, 8, 4, 2, 1].every((size, s) => s > EURO_FINAL || count('euro', s) === (drawn('euro', s, 2) ? size : 0))
 }
 
 function validHistory(h, clubs) {
@@ -94,7 +131,7 @@ function validHistory(h, clubs) {
   return (
     isObject(h) && isInt(h.year, 2000, 3000) && isInt(h.position, 1, 20) &&
     ['won', 'drawn', 'lost', 'points'].every((k) => isInt(h[k], 0, 200)) &&
-    ['cup', 'euro'].every((k) => h[k] === null || isText(h[k], 30)) &&
+    ['cup', 'euro'].every((k) => h[k] === null || isText(h[k], 30)) && (h.playoff === undefined || h.playoff === null || isText(h.playoff, 30)) &&
     isObject(h.champions) && ['league', 'cup', 'euro'].every((k) => club(h.champions[k])) &&
     isList(h.titles, 3, (t) => ['league', 'cup', 'euro'].includes(t)) &&
     (h.scorer === null || (isObject(h.scorer) && isText(h.scorer.name, 60) && club(h.scorer.clubId) && isInt(h.scorer.goals, 0, 1e4))) &&
@@ -120,20 +157,20 @@ function validPending(list, c) {
 function validMarket(m, c) {
   const mine = (id) => Object.hasOwn(c.players, id) && c.players[id].clubId === c.clubId
   return (
-    isObject(m) && isList(m.listed, SQUAD_MAX, mine) && isInt(m.approachFrom, 0, 100) &&
-    isList(m.approaches, 10, (a) => isObject(a) && mine(a.playerId) && a.clubId !== c.clubId && Object.hasOwn(c.clubs, a.clubId) && isInt(a.week, 0, 100)) &&
+    isObject(m) && isList(m.listed, SQUAD_MAX, mine) && isDate(m.approachFrom) &&
+    isList(m.approaches, 10, (a) => isObject(a) && mine(a.playerId) && a.clubId !== c.clubId && Object.hasOwn(c.clubs, a.clubId) && isDate(a.until)) &&
     isObject(m.contracts) &&
     Object.entries(m.contracts).every(
       ([id, t]) =>
         isText(id, 40) && isObject(t) && isInt(t.rounds, 1, 3) && isSalary(t.lastOffer) && isInt(t.lastYears, 1, MAX_YEARS) &&
-        isNum(t.ask, 1, 1e6) && (t.closedUntil === undefined || isInt(t.closedUntil, 0, 100)),
+        isNum(t.ask, 1, 1e6) && (t.closedUntil === undefined || isDate(t.closedUntil)),
     ) &&
-    isList(m.offers, 40, (o) => isObject(o) && isText(o.id, 60) && mine(o.playerId) && o.clubId !== c.clubId && Object.hasOwn(c.clubs, o.clubId) && isInt(o.amount, 1, 1e10) && isInt(o.expires, 0, 100)) &&
+    isList(m.offers, 40, (o) => isObject(o) && isText(o.id, 60) && mine(o.playerId) && o.clubId !== c.clubId && Object.hasOwn(c.clubs, o.clubId) && isInt(o.amount, 1, 1e10) && isDate(o.expires)) &&
     isObject(m.talks) &&
     Object.entries(m.talks).every(
       ([id, t]) =>
         Object.hasOwn(c.players, id) && isObject(t) && isInt(t.attempts, 1, 3) && isInt(t.lastOffer, 1, 1e10) &&
-        (t.counter === null || isInt(t.counter, 1, 1e10)) && (t.closedUntil === undefined || isInt(t.closedUntil, 0, 100)),
+        (t.counter === null || isInt(t.counter, 1, 1e10)) && (t.closedUntil === undefined || isDate(t.closedUntil)),
     )
   )
 }
@@ -161,9 +198,9 @@ function validYouth(c) {
     ids.size === all.length &&
     LAYERS.every(
       (layer) =>
-        isList(youth[layer], LAYER_MAX, (p) => validPlayer(p, p?.id) && p.age <= 18 && p.injury === null && p.clubId === c.clubId && !Object.hasOwn(c.players, p.id) && isList(p.marks, 4, (m) => isNum(m, 1, 99))) &&
-        (youth[layer].length >= LAYER_MIN || c.day === SEASON_DAYS) &&
-        (youth[layer].some((p) => p.position === 'GK') || c.day === SEASON_DAYS) &&
+        isList(youth[layer], LAYER_MAX, (p) => validPlayer(p, p?.id) && p.age <= 18 && p.injury === null && p.clubId === c.clubId && !Object.hasOwn(c.players, p.id) && isList(p.marks, MARKS, (m) => isNum(m, 1, 99))) &&
+        (youth[layer].length >= LAYER_MIN || isSeasonOver(c)) &&
+        (youth[layer].some((p) => p.position === 'GK') || isSeasonOver(c)) &&
         isObject(youth.tables[layer]) &&
         Object.entries(youth.tables[layer]).every(([id, r]) => league.includes(id) && isObject(r) && ['played', 'won', 'drawn', 'lost', 'gf', 'ga', 'points'].every((k) => isInt(r[k], 0, 1e4))),
     ) &&
@@ -182,7 +219,7 @@ export function validateCareer(c) {
   check(isObject(c))
   if (c.version !== SAVE_VERSION) throw new Error('השמירה נוצרה בגרסה אחרת של המשחק')
   check(['clubs', 'players', 'seeds', 'tactics', 'training', 'youth', 'finance', 'market'].every((k) => isObject(c[k])))
-  check(isText(c.managerName, 40) && isInt(c.year, 2000, 3000) && isInt(c.day, 0, SEASON_DAYS))
+  check(isText(c.managerName, 40) && isInt(c.year, 2000, 3000) && validCalendar(c))
   check(isInt(c.seed, 0, 2 ** 32) && isInt(c.nextId, 1, 1e7))
 
   check(Object.keys(c.clubs).length === CLUBS.length && Object.hasOwn(c.clubs, c.clubId))
@@ -211,9 +248,9 @@ export function validateCareer(c) {
   check(Object.keys(DRILLS).every((k) => isNum(c.training[k], 0, 100)))
   check(validYouth(c) && validStaff(c))
   check(isMoney(c.finance.opening) && isNum(c.finance.transferBudget, 0, 1e11) && isNum(c.finance.wageCap, 0, 1e11))
-  check(isList(c.finance.ledger, 1000, (e) => isObject(e) && isInt(e.day, 0, SEASON_DAYS) && Object.hasOwn(LEDGER_LABELS, e.type) && isMoney(e.amount) && typeof e.note === 'string' && e.note.length <= 80))
+  check(isList(c.finance.ledger, 1000, (e) => isObject(e) && isDate(e.date) && Object.hasOwn(LEDGER_LABELS, e.type) && isMoney(e.amount) && typeof e.note === 'string' && e.note.length <= 80))
   check(validMarket(c.market, c))
-  check(isList(c.inbox, 40, (m) => isObject(m) && isInt(m.year, 2000, 3000) && isInt(m.day, 0, SEASON_DAYS) && isText(m.kind, 20) && isText(m.text, 200)))
+  check(isList(c.inbox, 40, (m) => isObject(m) && isDate(m.date) && isText(m.kind, 20) && isText(m.text, 200)))
   check(isInt(c.unread, 0, 40))
   check(isList(c.history, 1000, (h) => validHistory(h, c.clubs)))
   return c
@@ -292,7 +329,7 @@ export function listSaves(storage = localStorage) {
       if (isNewer(saved?.version)) return { slot, newer: true }
       const career = readCareer(saved)
       const converts = canMigrate(saved.version)
-      return { slot, savedAt, converts, managerName: career.managerName, club: career.clubs[career.clubId], year: career.year, day: career.day }
+      return { slot, savedAt, converts, managerName: career.managerName, club: career.clubs[career.clubId], year: career.year, over: isSeasonOver(career) }
     } catch {
       return { slot, broken: true }
     }

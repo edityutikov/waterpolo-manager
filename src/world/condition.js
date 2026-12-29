@@ -23,9 +23,9 @@ export const injuryFactor = (stamina) => 1 + Math.max(0, TIRED - stamina) / 100
 export const OPENING_SHARPNESS = 57 // פתיחת עולם, ומי שמגיע מהנוער
 const GAIN = 0.35 // חלק מהמרחק ל-100 במשחק מלא
 const FULL_GAME = 20 // דקות
-const FADE = 5 // נקודות בשבוע, עד רצפת האימונים
-const LIFT = 6 // נקודות בשבוע מאימונים בלבד, עד אותה רצפה
-const INJURED = { fade: 8, min: 20 }
+const FADE = 2.5 // נקודות בשבוע, עד רצפת האימונים. 6 שבועות פגרה מורידים עד 15.
+const LIFT = 3 // נקודות בשבוע מאימונים בלבד, עד אותה רצפה
+const INJURED = { fade: 5, min: 20 }
 
 const round = (v) => Math.round(v * 10) / 10
 

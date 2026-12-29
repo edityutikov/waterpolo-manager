@@ -1,24 +1,23 @@
 import { LEAGUES } from '../data/leagues.js'
 import { SLOTS } from '../data/positions.js'
-import { LEAGUE_WEEKS } from './calendar.js'
+import { SEASON_WEEKS, weeksLeft } from './calendar.js'
 import { createPlayer, freeNumber, levelOf, priceOf, startContract } from './players.js'
 import { createRng, hashSeed } from './rng.js'
-import { weekendsLeft } from './staff.js'
 import { SQUAD_SIZE, foreignCap, foreignCount, futureSquadOf, hasForeignRoom, isForeign, leagueClubIds, squadOf } from './squads.js'
 
 // שחקנים בלי קבוצה: career.freeAgents[id]. שחקן רגיל עם clubId: null, בלי חוזה ובלי שכר, ו-idle: כמה שבועות הוא בלי קבוצה.
 
 export const POOL_MAX = 60
-export const IDLE_MAX = LEAGUE_WEEKS // אחרי עונה שלמה בלי קבוצה פורשים
-const IDLE_SHARPNESS = { perWeek: 3, floor: 35 }
-const AI_WEEKLY = 0.35 // הסיכוי שקבוצת מחשב כלשהי תחתים השבוע מישהו מהמאגר
+export const IDLE_MAX = SEASON_WEEKS // אחרי עונה שלמה בלי קבוצה פורשים
+const IDLE_SHARPNESS = { perWeek: 1.5, floor: 35 }
+const AI_WEEKLY = 0.17 // הסיכוי שקבוצת מחשב כלשהי תחתים השבוע מישהו מהמאגר
 const AI_ROOM = SQUAD_SIZE + 1
 
 export const worth = (p) => p.overall * 0.7 + p.potential * 0.3
 const byWorth = (a, b) => worth(b) - worth(a) || a.id.localeCompare(b.id)
 
-// כל שבוע בלי קבוצה מוריד 2% מדרישת השכר, עד 35%
-export const idleDiscount = (p) => Math.max(0.65, 1 - p.idle * 0.02)
+// כל שבוע בלי קבוצה מוריד 1% מדרישת השכר, עד 35%
+export const idleDiscount = (p) => Math.max(0.65, 1 - p.idle * 0.01)
 
 // הרמה הממוצעת בליגה של המועדון. ממנה נגזר מי "בכיר" ומי מבוגרי הנוער ראוי לשוק.
 export function leagueLevel(career, clubId = career.clubId) {
@@ -27,7 +26,7 @@ export function leagueLevel(career, clubId = career.clubId) {
 }
 
 // פיצוי התרה: השכר המלא עד סוף העונה, ועוד חצי מהשכר של העונות הבאות
-export const releaseCost = (career, p) => (p.contract ? Math.round(p.salary * (weekendsLeft(career) + (p.contract - 1) * LEAGUE_WEEKS * 0.5)) : 0)
+export const releaseCost = (career, p) => (p.contract ? Math.round(p.salary * (weeksLeft(career) + (p.contract - 1) * SEASON_WEEKS * 0.5)) : 0)
 
 export function toFree(p) {
   const next = { ...p, clubId: null, contract: 0, salary: 0, idle: p.idle ?? 0 }
@@ -89,7 +88,7 @@ export function freeWeek(career) {
     agents[id] = { ...p, idle: p.idle + 1, stamina: 100, injury, sharpness: Math.min(p.sharpness, Math.max(IDLE_SHARPNESS.floor, p.sharpness - IDLE_SHARPNESS.perWeek)) }
   }
   const next = { ...career, freeAgents: agents }
-  const rng = createRng(hashSeed(career.seed, career.year, career.day, 'freeAgents'))
+  const rng = createRng(hashSeed(career.seed, career.year, career.date, 'freeAgents'))
   const list = Object.values(agents)
   if (!list.length || !rng.chance(AI_WEEKLY)) return next
   const player = rng.pick(list)

@@ -4,10 +4,10 @@ import { DEFAULT_SESSIONS, FOCUS_IDS, NEW_DRILLS, noUnits, unitsFor } from '../d
 import { DEFAULT_TACTICS } from '../data/tactics.js'
 import { TRAINING_FOCUSES } from '../data/labels.js'
 import { OPENING_SHARPNESS } from '../world/condition.js'
-import { seasonBudgets, wageBill } from '../world/finance.js'
-import { BOSMAN_WEEK, CALENDAR, SEASON_DAYS } from '../world/calendar.js'
+import { committedWages, seasonBudgets, wageBill } from '../world/finance.js'
+import { addDays, bosmanDate, isBosmanOpen, isSeasonOver } from '../world/calendar.js'
 import { contractNotice } from '../world/contracts.js'
-import { emptyMarket } from '../world/transfers.js'
+import { emptyMarket, executeTransfers } from '../world/transfers.js'
 import { openingPool } from '../world/freeAgents.js'
 import { notify } from '../world/inbox.js'
 import { autoLineup, repairLineup } from '../world/lineup.js'
@@ -18,9 +18,10 @@ import { ROLE_IDS } from '../data/staff.js'
 import { createYouth } from '../world/youth.js'
 import { playYouthRound } from '../world/youthLeague.js'
 import { MIN_FIELD, MIN_KEEPERS, SQUAD_SIZE, foreignCap, foreignCount, squadOf } from '../world/squads.js'
+import { toDates } from './calendarV7.js'
 
 // גרסאות שאפשר להמשיך מהן. v1 הייתה לפני הגביעים, הכספים והעונות.
-const MIGRATABLE = [2, 3, 4, 5, 6]
+const MIGRATABLE = [2, 3, 4, 5, 6, 7]
 export const canMigrate = (version) => MIGRATABLE.includes(version)
 
 const isKeeper = (p) => p.position === 'GK'
@@ -209,7 +210,8 @@ function toV5(old) {
   // המועמדים הקיימים נכנסים ל-עד 18, והשכבות מושלמות סביבם
   next = refreshStaffMarket(createYouth(next, candidates))
   // ליגת הנוער משלימה את המחזורים שכבר שוחקו העונה
-  CALENDAR.slice(0, old.day).forEach((_, day) => (next = playYouthRound(next, day)))
+  const past = new Set(old.calendar.filter((e) => e.type === 'league' && e.date < old.date).map((e) => e.date))
+  for (const date of past) next = playYouthRound(next, date)
   const count = Object.keys(staffOf(next)).length
   next = notify(next, 'staff', `למועדון יש צוות מקצועי: ${count} מתוך ${ROLE_IDS.length} תפקידים מאוישים. אפשר לגייס עוד בלשונית "קבוצה".`)
   return notify(next, 'youth', `נפתחה מחלקת נוער מלאה: ${next.youth.u18.length} שחקנים ב-עד 18 ו-${next.youth.u16.length} ב-עד 16. המועמדים מהגרסה הקודמת נמצאים ב-עד 18.`)
@@ -222,7 +224,7 @@ const STARTING = { starter: 82, bench: 70, out: 62, injured: 45 }
 // כושר המשחק לא נמדד עד עכשיו, ולכן הוא מוערך מהתפקיד בסגל. בפתיחת עונה כולם באותה נקודה.
 function withSharpness(career) {
   const players = Object.fromEntries(Object.entries(career.players).map(([id, p]) => [id, { ...p, sharpness: OPENING_SHARPNESS }]))
-  if (career.day === 0) return players
+  if (career.date === career.calendar[0].date) return players
   for (const club of Object.values(career.clubs)) {
     const squad = squadOf({ players }, club.id)
     const { starters, bench } = club.id === career.clubId ? career.lineup : autoLineup(squad)
@@ -253,14 +255,13 @@ function toV6(old) {
 
 // ---------- v6 לגרסה 7: חוזים, שחקנים חופשיים ושלושה מדי תרגול ----------
 
-const GRACE_WEEKS = 2 // קריירה שהומרה אחרי פתיחת בוסמן: כמה סופי שבוע אף קבוצה לא פונה לשחקנים שלך
+const GRACE_DAYS = 21 // קריירה שהומרה אחרי פתיחת בוסמן: כמה זמן אף קבוצה לא פונה לשחקנים שלך
 
 // שדה שכבר קיים לא משתנה: שמירות שנוצרו בזמן הפיתוח של 1.4 כבר מכילות את מדי התרגול ואת מונה ההודעות
 function toV7(old) {
   // מי שגדל בנוער ומשחק בלי שכר נשאר בלי חוזה, ולכל השאר נקבעת יתרה לפי הגיל
   const senior = (p) => (p.salary === 0 ? { ...p, contract: 0 } : withStartContract(old.seed, p))
   const young = ({ signed, ...p }) => ({ ...p, contract: signed ? AUTO_YEARS : 0 })
-  const week = CALENDAR[Math.min(old.day, SEASON_DAYS - 1)].week
   const next = {
     unread: 0,
     ...old,
@@ -269,15 +270,29 @@ function toV7(old) {
     youth: { ...old.youth, u18: old.youth.u18.map(young), u16: old.youth.u16.map(young) },
     freeAgents: openingPool(old.seed, old.clubs),
     training: { ...NEW_DRILLS, ...old.training },
-    market: { ...emptyMarket(), ...old.market, approachFrom: Math.max(BOSMAN_WEEK, week + GRACE_WEEKS) },
+    market: { ...emptyMarket(), ...old.market, approachFrom: isBosmanOpen(old) ? addDays(old.date, GRACE_DAYS) : bosmanDate(old.calendar) },
   }
   return contractNotice(notify(next, 'contract', 'לכל שחקן יש עכשיו חוזה ל-1 עד 4 עונות, והשכר בו קבוע. אפשר לחדש חוזה מכרטיס השחקן, ולהחתים שחקנים חופשיים במסך ההעברות.'))
+}
+
+// ---------- v7 לגרסה 8: לוח תאריכים, עונה של 38 שבועות ופלייאוף ----------
+
+// התאריכים והסכומים השבועיים כבר הומרו ב-toDates, לפני כל שאר השלבים: הם כתובים אותו דבר בכל הגרסאות הישנות
+function toV8(old) {
+  const next = { ...old, version: 8, finance: { ...old.finance, wageCap: Math.max(old.finance.wageCap, committedWages(old)) } }
+  const text = isSeasonOver(next)
+    ? 'מהעונה הבאה: עונה מלאה מספטמבר עד סוף מאי, עם פגרת חורף, ופלייאוף שקובע את האלופה.'
+    : 'העונה נמשכת עכשיו עד סוף מאי, עם פגרת חורף, ופלייאוף שקובע את האלופה. מה ששוחק נשמר, והמשחקים הבאים קיבלו תאריכים חדשים.'
+  const told = notify(notify(next, 'season', 'עונה היא 38 שבועות במקום 18, ולכן השכר השבועי ירד באותו יחס. הסך לעונה לא השתנה.'), 'season', text)
+  // אם המיקום החדש הוא בתוך חלון העברות, העסקאות הממתינות מתבצעות עכשיו
+  return executeTransfers(told)
 }
 
 // מחזירה קריירה חדשה בגרסה הנוכחית בלי לשנות את המקור. אותה שמירה נותנת תמיד אותה תוצאה.
 // הקלט עוד לא נבדק: קובץ פגום עלול לזרוק שגיאה כאן, או להיפסל אחר כך ב-validateCareer.
 export function migrateCareer(old) {
-  const steps = [toV5, toV6, toV7]
-  const first = old.version <= 3 ? toV4(old) : old
+  const steps = [toV5, toV6, toV7, toV8]
+  const dated = toDates(old)
+  const first = old.version <= 3 ? toV4(dated) : dated
   return steps.slice(first.version - 4).reduce((career, step) => step(career), first)
 }

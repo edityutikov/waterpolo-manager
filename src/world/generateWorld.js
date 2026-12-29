@@ -2,6 +2,7 @@ import { CLUBS } from '../data/clubs.js'
 import { DEFAULT_TACTICS } from '../data/tactics.js'
 import { LEAGUES } from '../data/leagues.js'
 import { DEFAULT_SESSIONS, NEW_DRILLS, defaultUnits } from '../data/training.js'
+import { bosmanDate, buildCalendar } from './calendar.js'
 import { openingCupFixtures } from './cups.js'
 import { EURO_ENTRY, pay, payroll, seasonBudgets } from './finance.js'
 import { openingPool } from './freeAgents.js'
@@ -15,16 +16,19 @@ import { contractNotice } from './contracts.js'
 import { emptyMarket } from './transfers.js'
 import { createYouth } from './youth.js'
 
-export const SAVE_VERSION = 7
+export const SAVE_VERSION = 8
 export const FIRST_YEAR = 2026
 
 // פתיחת עונה: לוח ליגות, הגרלות גביעים, יומן כספים, תקציבים ומועמדים חדשים לצוות. נדרש career.seeds.
 export function openSeason(career) {
   const seed = hashSeed(career.seed, career.year)
+  const calendar = buildCalendar(career.year)
   let next = {
     ...career,
-    day: 0,
-    fixtures: LEAGUES.flatMap((l) => createSchedule(l.id, leagueClubIds(career, l.id), seed)),
+    calendar,
+    date: calendar[0].date,
+    market: { ...career.market, approachFrom: bosmanDate(calendar) },
+    fixtures: LEAGUES.flatMap((l) => createSchedule(l.id, leagueClubIds(career, l.id), seed, calendar)),
     finance: { opening: career.clubs[career.clubId].budget, ledger: [], transferBudget: 0, wageCap: 0 },
   }
   next.fixtures = [...next.fixtures, ...openingCupFixtures(next)]
@@ -52,12 +56,15 @@ export function createCareer({ seed, managerName, clubId, customClub }) {
   const seeds = Object.fromEntries(
     LEAGUES.map((l) => [l.id, leagueClubIds({ clubs }, l.id).sort((a, b) => clubs[b].prestige - clubs[a].prestige || a.localeCompare(b))]),
   )
+  const calendar = buildCalendar(FIRST_YEAR)
   const career = {
     version: SAVE_VERSION,
     seed,
     managerName,
     clubId,
     year: FIRST_YEAR,
+    calendar,
+    date: calendar[0].date,
     clubs,
     players,
     seeds,

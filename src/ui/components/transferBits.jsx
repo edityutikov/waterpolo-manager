@@ -43,18 +43,17 @@ export function ForeignCount() {
 }
 
 function statusText(career) {
-  const status = windowStatus(career.day)
+  const status = windowStatus(career)
   if (status.open) {
-    if (status.weekends > 1) return `חלון ההעברות פתוח: נשארו ${status.weekends} סופי שבוע`
-    return status.weekends === 1 ? 'חלון ההעברות פתוח: סוף שבוע אחרון' : 'חלון ההעברות פתוח: נסגר אחרי המועד הזה'
+    return status.weeks > 1 ? `חלון ההעברות פתוח: נשארו ${status.weeks} שבועות` : 'חלון ההעברות פתוח: שבוע אחרון'
   }
-  if (status.opensDay === null) return 'חלון ההעברות סגור: ייפתח בתחילת העונה הבאה'
-  return `חלון ההעברות סגור: ייפתח ב-${formatDay(career.year, status.opensDay)}`
+  if (status.opens === null) return 'חלון ההעברות סגור: ייפתח בתחילת העונה הבאה'
+  return `חלון ההעברות סגור: ייפתח ב-${formatDay(status.opens)}`
 }
 
 export function WindowStatus({ className = '' }) {
   const { career } = useGame()
-  const { open } = windowStatus(career.day)
+  const { open } = windowStatus(career)
   return (
     <span className={`inline-flex min-w-0 items-center gap-1.5 ${className}`}>
       <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full ${open ? 'bg-kelp' : 'bg-rope'}`} />

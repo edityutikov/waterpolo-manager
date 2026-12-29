@@ -1,6 +1,7 @@
 import { NAME_POOLS } from '../data/namePools.js'
 import { MAX_LEFTIES, NATURAL, createPhysique } from '../data/physique.js'
 import { WEIGHTS, attrsOf, overallOf } from '../data/positions.js'
+import { WEEK_SHARE } from './calendar.js'
 import { OPENING_SHARPNESS } from './condition.js'
 import { clamp, createRng, hashSeed } from './rng.js'
 import { foreignCap, isForeign } from './squads.js'
@@ -29,12 +30,15 @@ export const levelOf = (prestige) => 39 + prestige * 0.43
 
 export const emptySeason = () => ({ apps: 0, goals: 0, assists: 0, saves: 0, exclusions: 0 })
 
+// שכר שבועי לשחקן בדירוג 50
+export const WAGE_BASE = 450 * WEEK_SHARE
+
 // שווי בשוק ושכר שבועי
 export function priceOf({ overall, potential, age }) {
   const ageFactor = age < 24 ? 1.35 : age < 29 ? 1.15 : age < 32 ? 0.8 : 0.45
   return {
     value: roundTo(Math.pow(overall / 50, 7) * 12000 * ageFactor * (1 + (potential - overall) / 40), 500),
-    salary: roundTo(Math.pow(overall / 50, 4) * 450, 10),
+    salary: roundTo(Math.pow(overall / 50, 4) * WAGE_BASE, 10),
   }
 }
 

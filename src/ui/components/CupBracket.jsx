@@ -1,4 +1,4 @@
-import { dayOfStage } from '../../world/calendar.js'
+import { dateOfStage } from '../../world/calendar.js'
 import { roundName } from '../../world/cups.js'
 import { formatDay } from '../format.js'
 import ClubBadge from './ClubBadge.jsx'
@@ -36,7 +36,7 @@ export default function CupBracket({ career, comp, leagueId = null, stages, onCl
           <section key={stage} className="flex flex-col">
             <h2 className="mb-1.5 text-sm leading-tight font-bold">
               {roundName(comp, stage)}
-              <span className="num block text-xs font-normal text-mist">{formatDay(career.year, dayOfStage(comp, stage))}</span>
+              <span className="num block text-xs font-normal text-mist">{formatDay(dateOfStage(career.calendar, comp, stage))}</span>
             </h2>
             {fixtures.length ? (
               <ul className="flex flex-1 flex-col justify-around gap-1.5">

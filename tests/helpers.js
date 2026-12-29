@@ -3,6 +3,7 @@ import { isKnockout } from '../src/world/cups.js'
 import { gameReducer } from '../src/state/gameReducer.js'
 import { parseImport } from '../src/state/saves.js'
 import { createCareer } from '../src/world/generateWorld.js'
+import { dateOfStage } from '../src/world/calendar.js'
 import { quickSim } from '../src/world/quickSim.js'
 import { isSeasonOver } from '../src/world/seasonEnd.js'
 import { squadOf, userFixture } from '../src/world/squads.js'
@@ -29,29 +30,41 @@ export const withStaff = (c, levels = {}) => ({
     ),
   },
 })
+// תאריך של אירוע בלוח: at(c, 'league', 4) = סוף השבוע החמישי של הליגה
+export const at = (c, type, stage = 0) => dateOfStage(c.calendar, type, stage)
+// העולם החדש ביום המשחק הראשון, בלי לשחק את טרום-העונה
+export const kickoff = (c) => ({ ...c, date: c.fixtures.filter((f) => [f.home, f.away].includes(c.clubId)).map((f) => f.date).sort()[0] })
+// ההודעות שנוספו בין שני מצבים
+export const fresh = (after, before) => {
+  const known = after.inbox.indexOf(before.inbox[0])
+  return known < 0 ? after.inbox : after.inbox.slice(0, known)
+}
 export const mine = (c) => squadOf(c, c.clubId)
 export const valid = (c) => parseImport(JSON.stringify({ career: c }))
 // השחקן הטוב ביותר שאפשר להגיש עליו הצעה
 export const target = (c, filters) => searchPlayers(c, { onlyInterested: true, ...filters }).find((p) => !offerBlock(c, p))
 
-// משחק המשתמש מדומה, כדי לקדם את הלוח מהר
+const seedOf = (career) => 5 + career.calendar.findIndex((e) => e.date === career.date)
+
+// משחק המשתמש מדומה, כדי לקדם את הלוח מהר. בלי משחק: שבוע שלם.
 export function playDay(career) {
   const f = userFixture(career)
-  const result = f && quickSim(squadOf(career, f.home), squadOf(career, f.away), 5 + career.day, { knockout: isKnockout(f), neutral: Boolean(f.neutral) })
-  return gameReducer({ slot: 1, career }, { type: 'FINISH_DAY', day: career.day, result }).career
+  const result = f && quickSim(squadOf(career, f.home), squadOf(career, f.away), seedOf(career), { knockout: isKnockout(f), neutral: Boolean(f.neutral) })
+  return gameReducer({ slot: 1, career }, { type: 'FINISH_DAY', date: career.date, result }).career
 }
 
-export function playUntil(career, day) {
+export function playUntil(career, date) {
   let c = career
-  while (c.day < day) c = playDay(c)
+  while (c.date < date) c = playDay(c)
   return c
 }
 
 export function playSeason(career, onDay) {
   let c = career
   while (!isSeasonOver(c)) {
+    const before = c
     c = playDay(c)
-    onDay?.(c)
+    onDay?.(c, before)
   }
   return c
 }

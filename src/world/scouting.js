@@ -22,7 +22,7 @@ const byOverall = (a, b) => b.overall - a.overall || a.id.localeCompare(b.id)
 export function clubResults(career, clubId) {
   return career.fixtures
     .filter((f) => f.result && (f.home === clubId || f.away === clubId))
-    .sort((a, b) => b.day - a.day)
+    .sort((a, b) => b.date.localeCompare(a.date))
     .map((f) => {
       const isHome = f.home === clubId
       const { home, away, shootout } = f.result
@@ -31,7 +31,7 @@ export function clubResults(career, clubId) {
         id: f.id,
         comp: f.comp,
         round: f.round,
-        day: f.day,
+        date: f.date,
         rivalId: isHome ? f.away : f.home,
         venue: f.neutral ? 'neutral' : isHome ? 'home' : 'away',
         goalsFor: isHome ? home : away,

@@ -5,7 +5,7 @@ import { reentrySpot } from '../src/engine/movement.js'
 import { DIST, POOL } from '../src/engine/rules.js'
 import { COLORS, CONES, FLOATS, GOAL_LINE, floatColor, reentryBox } from '../src/render/markings.js'
 import { createProjection } from '../src/render/projection.js'
-import { make } from './helpers.js'
+import { make, kickoff } from './helpers.js'
 
 const { white, red, yellow } = COLORS
 
@@ -50,7 +50,7 @@ test('אזור ההרחקה: מאחורי קו השער, בפינה הקרובה
 })
 
 test('מורחק: שוחה לפינה מאחורי קו השער בלי לעבור בשער, ממתין שם, וחוזר למגרש משם', () => {
-  const m = createUserMatch(make())
+  const m = createUserMatch(kickoff(make()))
   const state = new Map()
   let waited = 0
   let returned = 0
