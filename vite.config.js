@@ -3,6 +3,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { PORTRAIT_CACHE } from './src/art/portraits.js'
 
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 
@@ -17,7 +18,11 @@ export default defineConfig({
       registerType: 'prompt', // גרסה חדשה נכנסת רק באישור המשתמש
       manifest: false, // קובץ סטטי: public/manifest.webmanifest
       injectRegister: false, // נרשם מתוך UpdateToast
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'], cleanupOutdatedCaches: true },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'], // בלי webp: הפורטרטים לא מכבידים על ההתקנה
+        cleanupOutdatedCaches: true,
+        runtimeCaching: [{ urlPattern: /\/portraits\/\w+\.webp$/, handler: 'CacheFirst', options: { cacheName: PORTRAIT_CACHE, cacheableResponse: { statuses: [200] } } }],
+      },
     }),
   ],
 })

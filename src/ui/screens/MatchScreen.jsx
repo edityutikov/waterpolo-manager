@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { portraitOf } from '../../art/portraits.js'
 import { createUserMatch } from '../../engine/createMatch.js'
 import { useGame } from '../../state/useGame.js'
 import { COMP_NAMES, roundName } from '../../world/cups.js'
@@ -24,13 +25,25 @@ function playoffNote(career, fixture, result) {
   return status ? `${round}, ${gameName(fixture)}: ${status}` : `${COMP_NAMES.playoff}, ${round}`
 }
 
+// השחקן והפורטרט של כל מי שבטופס, לפי המצב לפני המשחק. נשאר קבוע גם אחרי שהקריירה התקדמה.
+function facesOf(career, engine) {
+  const youth = Object.fromEntries(career.youth.u18.map((p) => [p.id, p]))
+  const ids = engine.snapshot().teams.flatMap((t) => [...t.pool.map((x) => x.player.id), ...t.bench.map((p) => p.id)])
+  return Object.fromEntries(
+    ids.map((id) => {
+      const player = career.players[id] ?? youth[id]
+      return [id, { player, portrait: portraitOf(career, player) }]
+    }),
+  )
+}
+
 // hold: המכשיר במצב אנכי, המשחק מחכה. game: משחק של אירוע הכנה, ובלעדיו המשחק הרשמי של המועד.
 export default function MatchScreen({ hold, game = null, onExit }) {
   const { career, dispatch } = useGame()
   const [start] = useState(career) // המצב לפני המשחק. אחרי הסיום הקריירה כבר במועד הבא.
   const [fixture] = useState(() => game ?? userFixture(career))
-  const [faces] = useState(() => ({ ...start.players, ...Object.fromEntries(start.youth.u18.map((p) => [p.id, p])) })) // גיל ולאום לפורטרטים
   const [engine] = useState(() => createUserMatch(career, game))
+  const [faces] = useState(() => facesOf(start, engine))
   const [result, setResult] = useState(null)
 
   const finish = () => {

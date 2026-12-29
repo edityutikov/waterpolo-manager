@@ -181,7 +181,7 @@ function ScoutRow({ player: p, club, slot, isKey, isScorer, selected, onClick })
   return (
     <li className="border-t border-line first:border-t-0">
       <button type="button" aria-pressed={selected} onClick={onClick} className={`flex min-h-13 w-full items-center gap-2 px-2 py-1 text-start active:bg-raised ${selected ? 'bg-raised' : ''}`}>
-        <PlayerAvatar player={p} colors={club.colors} size={38} />
+        <PlayerAvatar player={p} selected={selected} size={48} />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5">
             <Flag nation={p.nationality} />

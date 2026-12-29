@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Raw portrait sheets (cut by scripts/cutPortraits.mjs)
+portraits_raw/

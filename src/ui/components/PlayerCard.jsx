@@ -2,7 +2,7 @@ import { HAND_LABELS, POSITION_LABELS, attrGroups, attrLabel } from '../../data/
 import { LEAGUE_BY_ID } from '../../data/leagues.js'
 import { bodyOf } from '../../data/physique.js'
 import { useGame } from '../../state/useGame.js'
-import { FREE_COLORS, average, formatMoney } from '../format.js'
+import { average, formatMoney } from '../format.js'
 import { INJURIES, returnText } from '../../world/injuries.js'
 import { seasonLabel } from '../../world/calendar.js'
 import { isLastSeason, isUnsigned } from '../../world/players.js'
@@ -33,9 +33,9 @@ export default function PlayerCard({ player: p, club, youth = false, children })
   return (
     <article className="rounded-2xl bg-surface p-3">
       <header className="flex items-center gap-3">
-        <PlayerAvatar player={p} colors={career.clubs[p.clubId]?.colors ?? FREE_COLORS} size={72} />
+        <PlayerAvatar player={p} size={88} />
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-lg leading-tight font-black">{p.name}</h2>
+          <h2 className="text-lg leading-tight font-black">{p.name}</h2>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-mist">
             <Flag nation={p.nationality} />
             {LEAGUE_BY_ID[p.nationality].country}, גיל {p.age}

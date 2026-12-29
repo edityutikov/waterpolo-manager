@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { capOf } from '../src/art/avatar.js'
 import { CLUBS } from '../src/data/clubs.js'
 import { TRAINING_FOCUSES, attrGroups, attrLabel } from '../src/data/labels.js'
 import { LEAGUES, LEAGUE_BY_ID } from '../src/data/leagues.js'
@@ -191,18 +190,4 @@ test('דגלים: כיוון וסדר הצבעים הנכונים לכל מדי�
   assert.deepEqual(colors('hun'), ['#cd2a3e', '#ffffff', '#436f4d'])
   assert.deepEqual(colors('ita'), ['#00924a', '#ffffff', '#ce2b37'])
   assert.equal(colors('gre').length, 9)
-})
-
-test('כובעים: לבן לשדה, אדום לשוער, כחול לחוץ, ומספר קריא בכל צבעי המועדונים', () => {
-  const white = capOf({ position: 'CF', side: 'home' }).fill
-  const red = capOf({ position: 'GK', side: 'home' }).fill
-  const blue = capOf({ position: 'CF', side: 'away' }).fill
-  assert.equal(new Set([white, red, blue]).size, 3)
-  assert.equal(capOf({ position: 'GK', side: 'away' }).fill, red)
-  const dark = (hex) => [1, 3, 5].reduce((s, i, k) => s + parseInt(hex.slice(i, i + 2), 16) * [0.3, 0.59, 0.11][k], 0) < 150
-  for (const { colors } of CLUBS) {
-    assert.equal(capOf({ position: 'LW', colors }).fill, white)
-    assert.equal(capOf({ position: 'GK', colors }).fill, red)
-    assert.ok(dark(capOf({ position: 'LW', colors }).text), colors.join())
-  }
 })

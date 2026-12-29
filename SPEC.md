@@ -207,7 +207,14 @@ Phase 3 is implemented. This section overrides the earlier ones where they diffe
 
 ### Crests and portraits
 - `src/art/crest.js`: shield, pattern and charge come from the club's place in the list, so all 64 combinations differ. Stars follow the fixed opening prestige and do not change between seasons. The crests are original and do not copy real logos.
-- `src/art/avatar.js`: the face depends on the player id and nationality. Age only adds grey hair, lines and a beard. Portrait caps use club colors; caps in the pool stay white, blue and red.
+- **Files:** 224 portraits, 192x192 WebP, in `public/portraits/` (about 1.3 MB, limit 1.5 MB): `young_00..63`, `prime_00..79`, `vet_00..47`, `gk_00..31`. `scripts/cutPortraits.mjs` cuts them from the 4x4 sheets in `portraits_raw/` (not in Git). It keeps 78% of each cell (head, cap and chin), so the cap is large enough for a number. It needs `npm install --no-save sharp`.
+- **Assignment:** `src/art/portraits.js`. Goalkeepers use `gk` (up to 25 prefer `00..15`, from 26 prefer `16..31`). Field players use `young` up to 21, `prime` at 22-29 and `vet` from 30. The order of preference comes from the player id. Nothing is saved, so old saves work and `SAVE_VERSION` does not change.
+- **Youth:** up to 16, the hand-picked young faces in `BOYS` come first. A player who already has one keeps it as his first choice at 17.
+- **No duplicates in a club:** the seniors, under 18 and under 16 are assigned together. The pools are larger than any legal club. A player of another club (or a free agent) with a portrait that is already in my club is mirrored; the number is not.
+- **Known limits:** the face changes when a player moves to another age group (21 to 22, 29 to 30, goalkeepers 25 to 26), and may change when somebody joins or leaves the club. Nationality is not considered.
+- **`PlayerAvatar`:** the image, a live cap number at 14% of its height (at least 10 px), and a ring. A silhouette with a cap is behind the image until it loads or if it fails. In a live match the portraits are fixed at the start.
+- **Ring:** `ringOf` in `src/art/avatar.js`, first match wins: selected gold, injured or excluded red, doubtful orange, away team blue, goalkeeper aqua, others silver. In the squad pool the stamina ring stays around it.
+- **Offline:** the portraits are not in the precache, so the first load stays light. The service worker keeps them in a `CacheFirst` runtime cache (`PORTRAIT_CACHE`), and `src/pwa/warmPortraits.js` downloads the missing ones in the background after the first screen, unless data saver is on. Change the number in the cache name when images are replaced.
 
 ### Sound
 - `src/audio/sound.js` synthesizes everything with Web Audio, with no files. `matchSounds.js` maps engine events and effects to sounds. The engine was not changed.
@@ -270,8 +277,8 @@ This section overrides the earlier ones where they differ.
 - One `+ קריירה חדשה` button and one `ייבוא` button use the first free slot. With 3 saves both are hidden and a short message asks to delete one.
 
 ### Caps, flags and squad list
-- **Management screens:** field players wear a white cap with a thin stripe and a number in the club color (dark navy when the contrast with white is below 4.5:1). Goalkeepers wear red.
-- **Live match and its summary:** home white, away blue, goalkeepers of both sides red, in the pool and in the portraits (`capOf` in `src/art/avatar.js`).
+- **Portraits:** field players always wear a white cap with a navy number, goalkeepers a red cap with a white number.
+- **Live match and its summary:** in the pool, home white, away blue, goalkeepers of both sides red. In the portraits the away team has a blue ring instead of a blue cap.
 - **Squad tab:** three groups: starting seven, bench, outside the match sheet. The numbers in the titles follow the injuries. Foreign players, the flag and the strong hand are marked in the pool too.
 - **Flags:** `Flag.jsx` draws SVG flags from `leagues.js`, so right-to-left text cannot mirror them. A flag is shown next to every player in the squad, market, youth and training lists and on the player card. The live substitution panel has no flags because of its width.
 

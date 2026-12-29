@@ -44,7 +44,6 @@ export default function SquadScreen({ tabs, onEvent }) {
   const guests = new Set(guestsOf(career).map((p) => p.id))
   const players = Object.fromEntries(squad.map((p) => [p.id, p]))
   const club = career.clubs[career.clubId]
-  const { colors } = club
   const { lineup } = career
   const registered = new Set(lineupIds(lineup))
   const empty = emptySlots(lineup)
@@ -144,9 +143,10 @@ export default function SquadScreen({ tabs, onEvent }) {
       }
     >
       <Columns className="grid-cols-[1.15fr_1fr]">
-        {/* כל המידות של השחקנים ב-em, והגופן נגזר מגובה הבריכה: במסך נמוך הם קטנים ולא נחתכים */}
+        {/* כל המידות של השחקנים ב-em, והגופן נגזר מגובה הבריכה: במסך נמוך הם קטנים ולא נחתכים.
+            --ring: קוטר הפורטרט עם הטבעת. גדל מגובה מסך 360 ומעלה, כשיש מקום */}
         <div className="mb-3 min-h-0 [container-type:size]">
-          <div className="relative h-full max-h-[34rem] overflow-hidden rounded-2xl text-[min(1rem,6cqh)] bg-linear-to-b from-[#0f86ad] to-[#1fa6c8] ring-3 ring-[#c9d9de] ring-inset">
+          <div className="relative h-full max-h-[34rem] overflow-hidden rounded-2xl text-[min(1rem,6cqh)] [--ring:max(3.25em,min(19.5cqh,3.6em))] bg-linear-to-b from-[#0f86ad] to-[#1fa6c8] ring-3 ring-[#c9d9de] ring-inset">
             {SIDES.map((at, i) => (
               <div key={i} aria-hidden="true">
                 <div className="absolute inset-y-0 border-s-2 border-dashed border-rope opacity-80" style={{ left: percent(at(DIST.two)) }} />
@@ -173,7 +173,7 @@ export default function SquadScreen({ tabs, onEvent }) {
                 className="absolute flex w-[5.5em] -translate-x-1/2 -translate-y-1/2 flex-col items-center"
                 style={{ left: `${SPOTS[slot][0]}%`, top: `${SPOTS[slot][1]}%` }}
               >
-                <span className={`grid size-[3.25em] place-items-center rounded-full border-2 border-dashed ${slot === target ? 'border-buoy bg-deep/70 text-buoy ring-4 ring-buoy/50' : 'border-foam/80 bg-deep/45'}`}>
+                <span className={`grid size-(--ring) place-items-center rounded-full border-2 border-dashed ${slot === target ? 'border-buoy bg-deep/70 text-buoy ring-4 ring-buoy/50' : 'border-foam/80 bg-deep/45'}`}>
                   <Plus size={22} aria-hidden="true" />
                 </span>
                 <span className="mt-0.5 rounded-md bg-deep/85 px-1.5 py-0.5 text-[0.75em] leading-tight font-semibold">{POSITION_LABELS[slot]}</span>
@@ -187,26 +187,26 @@ export default function SquadScreen({ tabs, onEvent }) {
                   type="button"
                   aria-pressed={selected === p.id}
                   onClick={() => tap(p.id)}
-                  className={`absolute flex w-[5.5em] -translate-x-1/2 -translate-y-1/2 flex-col items-center ${dimmed(p.id) ? 'opacity-50' : ''}`}
+                  className={`absolute flex w-[6em] -translate-x-1/2 -translate-y-1/2 flex-col items-center ${dimmed(p.id) ? 'opacity-50' : ''}`}
                   style={{ left: `${SPOTS[slot][0]}%`, top: `${SPOTS[slot][1]}%` }}
                 >
                   <span
-                    className={`relative grid size-[3.25em] place-items-center rounded-full ${selected === p.id ? 'ring-4 ring-buoy' : ''}`}
+                    className={`relative grid size-(--ring) place-items-center rounded-full ${selected === p.id ? 'ring-4 ring-buoy' : ''}`}
                     style={{ background: `conic-gradient(${ring(p.stamina)} ${p.stamina}%, #0a3247 0)` }}
                   >
-                    <PlayerAvatar player={p} colors={colors} size="2.875em" />
-                    {pendingDeal(career, p.id) && <span className="absolute -start-3 top-0 rounded bg-rope px-1 text-[0.75em] font-bold text-deep">עוזב</span>}
-                    {p.injury && <span className="absolute -end-5 top-0 rounded bg-doubt px-1 text-[0.75em] font-bold text-deep">בספק</span>}
-                    {isForeign(p, club) && <span className="absolute -end-3 top-0 rounded bg-deep px-1 text-[0.75em] font-bold text-aqua">זר</span>}
+                    <PlayerAvatar player={p} selected={selected === p.id} size="calc(var(--ring) * 0.892)" />
+                    {pendingDeal(career, p.id) && <span className="absolute -start-[1.2em] top-0 rounded-full bg-rope px-[0.4em] text-[0.6875em] leading-[1.35] font-bold text-deep">עוזב</span>}
+                    {p.injury && <span className="absolute -end-[1.6em] top-0 rounded-full bg-doubt px-[0.4em] text-[0.6875em] leading-[1.35] font-bold text-deep">בספק</span>}
+                    {isForeign(p, club) && <span className="absolute -end-[0.9em] top-[42%] rounded-full border border-aqua/70 bg-deep px-[0.4em] text-[0.6875em] leading-[1.35] font-bold text-aqua">זר</span>}
                   </span>
-                  <span className="relative -mt-[0.375em] max-w-full rounded-md bg-deep/85 px-1.5 py-0.5 text-center text-[0.75em] leading-tight">
+                  <span className={`relative -mt-[0.5em] max-w-full rounded-[0.8em] border bg-linear-to-b from-raised/95 to-deep/95 px-[0.6em] py-[0.15em] text-center text-[0.75em] leading-tight shadow-[0_2px_5px_rgb(2_10_16/0.5)] ${selected === p.id ? 'border-buoy' : 'border-foam/25'}`}>
                     <span className="flex items-center justify-center gap-1">
                       <Flag nation={p.nationality} className="w-[1.33em]" />
                       <span className="truncate font-semibold">{p.name.split(' ').slice(1).join(' ')}</span>
                     </span>
                     <span className="num flex items-center justify-center gap-1">
                       <span className={`whitespace-nowrap ${positionFit(p.position, slot) < 1 ? 'text-buoy' : 'text-mist'}`}>{POSITION_LABELS[slot]}</span>
-                      <b>{p.overall}</b>
+                      <b className="text-[1.15em] leading-none text-buoy">{p.overall}</b>
                     </span>
                   </span>
                 </button>
@@ -250,7 +250,6 @@ export default function SquadScreen({ tabs, onEvent }) {
                           player={players[id]}
                           role={roleOf?.(id)}
                           guest={guests.has(id)}
-                          colors={colors}
                           selected={selected === id}
                           dimmed={dimmed(id)}
                           onClick={() => tap(id)}
@@ -282,7 +281,7 @@ function SeniorCard({ career, player, onReturn }) {
   )
 }
 
-function SquadRow({ player: p, role, guest, colors, selected, dimmed, onClick }) {
+function SquadRow({ player: p, role, guest, selected, dimmed, onClick }) {
   const form = average(p.ratings)
   return (
     <li>
@@ -292,7 +291,9 @@ function SquadRow({ player: p, role, guest, colors, selected, dimmed, onClick })
         onClick={onClick}
         className={`flex min-h-12 w-full items-center gap-2.5 rounded-xl px-2 py-1 text-start ${selected ? 'bg-raised ring-2 ring-buoy' : 'bg-surface'} ${dimmed ? 'opacity-50' : ''}`}
       >
-        <PlayerAvatar player={p} colors={colors} size={40} />
+        <span className="-my-[3px]">
+          <PlayerAvatar player={p} selected={selected} size={46} />
+        </span>
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5">
             <Flag nation={p.nationality} />

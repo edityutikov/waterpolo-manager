@@ -9,11 +9,11 @@ import FoulDots from './FoulDots.jsx'
 import { Rating } from './StatsPanel.jsx'
 
 // הדירוג הכללי הוא מספר לבן ליד התפקיד, וציון המשחק הוא התגית הצבעונית
-function SubRow({ player: p, margin, face, side, note, selected, dimmed, disabled, onClick, children }) {
+function SubRow({ player: p, margin, face, side, note, selected, out, dimmed, disabled, onClick, children }) {
   return (
     <li className={`flex items-center rounded-lg ${selected ? 'bg-raised ring-2 ring-buoy' : 'bg-raised/60'} ${disabled ? 'opacity-45' : dimmed ? 'opacity-65' : ''}`}>
       <button type="button" disabled={disabled} aria-pressed={selected} onClick={onClick} className="flex min-h-11 min-w-0 flex-1 items-center gap-1 px-1 text-start">
-        <PlayerAvatar player={{ ...face, number: p.number }} side={side} size={30} />
+        <PlayerAvatar player={{ ...face.player, number: p.number }} portrait={face.portrait} side={side} selected={selected} out={out} size={34} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[0.8125rem] leading-tight font-bold">{p.name}</span>
           <span className="block truncate text-xs leading-tight text-mist">
@@ -82,6 +82,7 @@ export default function SubsPanel({ team, margin, side, faces, onSub, onCancel, 
               face={faces[p.id]}
               side={side}
               selected={picked === p.id}
+              out={p.out || x.state === 'excluded'}
               dimmed={spare && !canReplace(x, spare)}
               onClick={() => (spare && canReplace(x, spare) ? swap(p.id, spare.id) : toggle(p.id))}
               note={
@@ -122,6 +123,7 @@ export default function SubsPanel({ team, margin, side, faces, onSub, onCancel, 
               face={faces[p.id]}
               side={side}
               selected={picked === p.id}
+              out={p.out}
               disabled={p.out}
               dimmed={water && !canReplace(water, p)}
               onClick={() => (water && canReplace(water, p) ? swap(water.player.id, p.id) : toggle(p.id))}

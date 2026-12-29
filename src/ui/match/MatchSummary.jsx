@@ -54,7 +54,7 @@ export default function MatchSummary({ engine, faces, result, userTeam, note, on
               מצטיין המשחק
             </h2>
             <span className="mt-1.5">
-              <PlayerAvatar player={{ ...faces[best.player.id], number: best.player.number }} side={best.side === 0 ? 'home' : 'away'} size={64} />
+              <PlayerAvatar player={{ ...faces[best.player.id].player, number: best.player.number, injury: null }} portrait={faces[best.player.id].portrait} side={best.side === 0 ? 'home' : 'away'} size={68} />
             </span>
             <p className="mt-1 leading-tight font-black">{best.player.name}</p>
             <p className="text-xs text-mist">

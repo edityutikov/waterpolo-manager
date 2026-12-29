@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { avatarOf } from '../src/art/avatar.js'
 import { crestOf, initialsOf, inkOn } from '../src/art/crest.js'
 import { soundsFor } from '../src/audio/matchSounds.js'
 import { CLUBS } from '../src/data/clubs.js'
@@ -53,20 +52,6 @@ test('ראשי תיבות: מילות מועדון מושמטות, לועזית 
   assert.equal(initialsOf('  "" '), '?')
   assert.equal(inkOn('#ffffff'), '#071723')
   assert.equal(inkOn('#111827'), '#ffffff')
-})
-
-test('פורטרטים: קבועים לשחקן, מגוונים, ומזדקנים בלי להחליף פנים', () => {
-  const players = Object.values(make().players)
-  const faces = players.map((p) => avatarOf(p))
-  assert.deepEqual(avatarOf(players[0]), faces[0])
-  assert.ok(new Set(faces.map((f) => JSON.stringify(f))).size > players.length * 0.99)
-  for (const p of players.slice(0, 50)) {
-    const young = avatarOf({ ...p, age: 18 })
-    const old = avatarOf({ ...p, age: 38 })
-    for (const k of ['skin', 'hair', 'eyes', 'width', 'jaw', 'nose']) assert.equal(young[k], old[k])
-    assert.equal(young.grey, 0)
-    assert.equal(old.lines, 2)
-  }
 })
 
 test('צלילי המשחק: משרוקית, צופר, תשואות והתזה', () => {
