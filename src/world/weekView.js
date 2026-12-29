@@ -53,9 +53,16 @@ export function weekView(career, week) {
     others: events.filter((e) => ['league', 'cup', 'euro', 'playoff'].includes(e.type) && !games.some((f) => f.date === e.date) && !maybe.includes(e)),
     window: isWindowOpen(at),
     bosman: isBosmanOpen(at),
+    prep: career.prep.find((e) => e.week === week),
     now: events.some((e) => e.date === career.date),
     past: events.at(-1).date < career.date,
   }
+}
+
+// שבוע שבו אין לקבוצה משחק רשמי, וגם לא ייתכן שיהיה לה
+export function isIdle(career, clubId, week) {
+  const { games, maybe } = weekView({ ...career, clubId }, week)
+  return games.length === 0 && maybe.length === 0
 }
 
 export const seasonWeeks = (career) => Array.from({ length: SEASON_WEEKS }, (_, week) => weekView(career, week))

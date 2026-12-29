@@ -14,7 +14,6 @@ import FixtureList from '../components/FixtureList.jsx'
 import GroupTable from '../components/GroupTable.jsx'
 import LeagueChips from '../components/LeagueChips.jsx'
 import PlayoffBracket from '../components/PlayoffBracket.jsx'
-import SeasonCalendar, { CalendarKey } from '../components/SeasonCalendar.jsx'
 import StandingsTable from '../components/StandingsTable.jsx'
 import { formatDay } from '../format.js'
 
@@ -22,7 +21,6 @@ const COMPS = [
   { id: 'league', name: 'ליגות' },
   { id: 'cup', name: 'גביעי מדינה' },
   { id: 'euro', name: 'ליגת האלופות' },
-  { id: 'calendar', name: 'לוח עונה' },
 ]
 const VIEWS = [
   { id: 'table', name: 'טבלה' },
@@ -31,17 +29,16 @@ const VIEWS = [
   { id: 'scorers', name: 'כובשים' },
 ]
 
-// start: באיזה מפעל לפתוח
-export default function CompetitionsScreen({ start = 'league', onClub }) {
+export default function CompetitionsScreen({ onClub }) {
   const { career } = useGame()
-  const [comp, setComp] = useState(start)
+  const [comp, setComp] = useState('league')
   const [leagueId, setLeagueId] = useState(career.clubs[career.clubId].leagueId)
 
   return (
     <Page title="תחרויות">
-      <Columns className={comp === 'calendar' ? 'grid-cols-[8.5rem_1fr]' : 'grid-cols-[13.5rem_1fr]'}>
+      <Columns className="grid-cols-[13.5rem_1fr]">
         <Column className="space-y-2">
-          <div role="group" aria-label="מפעל" className={`grid gap-1.5 ${comp === 'calendar' ? '' : 'grid-cols-2'}`}>
+          <div role="group" aria-label="מפעל" className="grid grid-cols-2 gap-1.5">
             {COMPS.map((c) => (
               <button
                 key={c.id}
@@ -55,7 +52,6 @@ export default function CompetitionsScreen({ start = 'league', onClub }) {
             ))}
           </div>
           {(comp === 'league' || comp === 'cup') && <LeagueChips value={leagueId} onChange={setLeagueId} />}
-          {comp === 'calendar' && <CalendarKey career={career} />}
           {comp === 'euro' && <p className="text-sm text-mist">16 קבוצות: האלופה והפיינליסטית מכל ליגה. שתיים עולות מכל בית לרבע הגמר, ומשם לפיינל-פור.</p>}
         </Column>
         <div className="flex min-h-0 min-w-0 flex-col gap-2">
@@ -66,11 +62,6 @@ export default function CompetitionsScreen({ start = 'league', onClub }) {
             </Column>
           )}
           {comp === 'euro' && <EuroView career={career} onClub={onClub} />}
-          {comp === 'calendar' && (
-            <Column className="flex-1">
-              <SeasonCalendar career={career} />
-            </Column>
-          )}
         </div>
       </Columns>
     </Page>

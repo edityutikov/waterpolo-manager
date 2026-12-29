@@ -90,6 +90,9 @@ export function windowStatus(career) {
   return { open: false, opens: next === undefined ? null : weekEvents(career, next)[0].date }
 }
 
+// לאיזו פגרה השבוע שייך: 'preseason', 'winter', או null באמצע העונה
+export const breakOf = (career, week) => weekEvents(career, week).find((e) => OPEN.has(e.type))?.type ?? null
+
 // חוק בוסמן: מפתיחת פגרת החורף אפשר לחתום קדם-חוזה עם שחקן בעונתו האחרונה
 export const bosmanDate = (calendar) => dateOfStage(calendar, 'winter', 0)
 export const isBosmanOpen = (career) => career.date >= bosmanDate(career.calendar)

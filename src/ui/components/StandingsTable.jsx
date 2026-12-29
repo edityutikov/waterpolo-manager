@@ -11,6 +11,7 @@ export default function StandingsTable({ rows, clubs, userClubId, showForm = fal
         <tr>
           <th scope="col" className="w-6 py-1.5 font-semibold">#</th>
           <th scope="col" className="py-1.5 ps-1 text-start font-semibold">קבוצה</th>
+          {showForm && <th scope="col" className="px-1 py-1.5 font-semibold">אחרונים</th>}
           {(compact ? ['מש׳', 'הפרש', 'נק׳'] : ['מש׳', 'נ', 'ת', 'ה', 'הפרש', 'נק׳']).map((h) => (
             <th key={h} scope="col" className="px-1 py-1.5 font-semibold">{h}</th>
           ))}
@@ -27,9 +28,13 @@ export default function StandingsTable({ rows, clubs, userClubId, showForm = fal
                 <ClubLink club={club} onClub={onClub} className="flex min-h-7 w-full items-center gap-2">
                   <ClubBadge club={club} size={22} />
                   <span className="min-w-0 flex-1 truncate">{club.short}</span>
-                  {showForm && r.form.length > 0 && <FormDots form={r.form} />}
                 </ClubLink>
               </td>
+              {showForm && (
+                <td className="w-px px-1 text-center whitespace-nowrap">
+                  <FormDots form={r.form} small />
+                </td>
+              )}
               <td className={cell}>{r.played}</td>
               {!compact && (
                 <>

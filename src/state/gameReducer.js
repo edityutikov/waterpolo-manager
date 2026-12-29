@@ -6,7 +6,8 @@ import { setWageCap } from '../world/finance.js'
 import { readInbox } from '../world/inbox.js'
 import { clearStarters, placePlayer, swapPlayers } from '../world/lineup.js'
 import { startNextSeason } from '../world/seasonEnd.js'
-import { squadOf } from '../world/squads.js'
+import { bookCamp, bookFriendly, bookTournament, cancelPrep, playPrepGame, startPrep, toggleGuest } from '../world/prep.js'
+import { rosterOf } from '../world/squads.js'
 import { answerOffer, makeOffer, toggleListed } from '../world/transfers.js'
 import { extendStaff, fireStaff, hireStaff } from '../world/staff.js'
 import { graduates, promoteYouth, releaseGraduates, returnToYouth, toggleWatch } from '../world/youth.js'
@@ -17,13 +18,13 @@ export const initialState = { slot: null, career: null, stop: null }
 function careerReducer(career, action) {
   switch (action.type) {
     case 'SWAP_PLAYERS': {
-      const lineup = swapPlayers(career.lineup, action.a, action.b, squadOf(career, career.clubId))
+      const lineup = swapPlayers(career.lineup, action.a, action.b, rosterOf(career))
       return lineup ? { ...career, lineup } : career
     }
     case 'CLEAR_LINEUP':
       return { ...career, lineup: clearStarters(career.lineup) }
     case 'PLACE_PLAYER': {
-      const lineup = SLOTS.includes(action.slot) && placePlayer(career.lineup, action.slot, action.playerId, squadOf(career, career.clubId))
+      const lineup = SLOTS.includes(action.slot) && placePlayer(career.lineup, action.slot, action.playerId, rosterOf(career))
       return lineup ? { ...career, lineup } : career
     }
     case 'SET_TACTICS':
@@ -43,6 +44,21 @@ function careerReducer(career, action) {
     case 'FINISH_DAY':
       // date מונע סגירה כפולה של אותו מועד. result חסר כשאין למשתמש משחק, ואז זה שבוע שלם קדימה.
       return action.date === career.date ? advance(career, action.result) : career
+    case 'BOOK_FRIENDLY':
+      return bookFriendly(career, action.week, action.rivalId)
+    case 'BOOK_CAMP':
+      return bookCamp(career, action.week, action.level, action.focus, action.drills)
+    case 'BOOK_TOURNAMENT':
+      return bookTournament(career, action.week, action.format, action.clubs)
+    case 'CANCEL_PREP':
+      return cancelPrep(career, action.week)
+    case 'START_PREP':
+      return startPrep(career)
+    case 'TOGGLE_GUEST':
+      return toggleGuest(career, action.playerId)
+    case 'PLAY_PREP_GAME':
+      // בלי result: סימולציה מהירה
+      return playPrepGame(career, action.gameId, action.result)
     case 'NEXT_SEASON':
       // קודם צריך להחליט על כל מי שמסיים את הנוער
       return action.year === career.year && !graduates(career).length ? startNextSeason(career) : career

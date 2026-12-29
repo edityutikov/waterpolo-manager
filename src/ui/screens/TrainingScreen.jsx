@@ -9,20 +9,11 @@ import { Card, Column, Columns, Meter, Page, SectionTitle } from '../components/
 import PlayerRow from '../components/PlayerRow.jsx'
 import PlayerCard from '../components/PlayerCard.jsx'
 import Sheet from '../components/Sheet.jsx'
+import { DRILL_NAMES } from '../weekKinds.js'
 
 const UnitButton = ({ label, ...props }) => (
   <button type="button" aria-label={label} className="grid size-11 shrink-0 place-items-center rounded-lg bg-deep text-aqua disabled:text-mist disabled:opacity-40" {...props} />
 )
-
-const DRILL_NAMES = [
-  ['attack', 'התקפה'],
-  ['defense', 'הגנה'],
-  ['powerplay', 'אחד יותר'],
-  ['mandown', 'אחד פחות'],
-  ['center', 'משחק סנטר (2 מ׳)'],
-  ['zonal', 'אזורית'],
-  ['cohesion', 'טקטיקה'],
-]
 
 const LOAD_TONE = { light: 'bg-kelp', normal: 'bg-aqua', intense: 'bg-buoy', extreme: 'bg-rope' }
 const SESSIONS = Array.from({ length: MAX_SESSIONS - MIN_SESSIONS + 1 }, (_, i) => MIN_SESSIONS + i)

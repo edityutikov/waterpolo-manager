@@ -13,16 +13,20 @@ export const roleName = (id) => STAFF_ROLES.find((r) => r.id === id).name
 export const MAX_LEVEL = 5
 export const MAX_CONTRACT = 3 // עונות
 
+const CAMP = [0.85, 1.05, 1.1, 1.15, 1.2, 1.25] // תפוקת מחנה אימונים
 export const EFFECTS = {
   assistant: {
     progress: [0.9, 1.04, 1.08, 1.12, 1.16, 1.2], // אימוני שדה ותרגול קבוצתי
     composure: [0, 0.4, 0.8, 1.2, 1.6, 2], // נקודות קור רוח במשחק החי
+    camp: CAMP, // תרגול ומורל
   },
   keepers: { progress: [0.5, 1, 1.15, 1.3, 1.5, 1.7] },
   physio: {
     risk: [1.2, 0.92, 0.84, 0.76, 0.68, 0.6],
     recovery: [0.9, 1.02, 1.04, 1.06, 1.08, 1.1],
     healing: [1, 0.98, 0.96, 0.94, 0.92, 0.9],
+    camp: CAMP, // ימי פציעה שמתקצרים
+    campDrain: [1.1, 0.95, 0.9, 0.85, 0.8, 0.75], // ירידת הרעננות במחנה כושר
   },
   doctor: {
     healing: [1.25, 0.95, 0.88, 0.8, 0.72, 0.65],
@@ -37,6 +41,7 @@ export const EFFECTS = {
   fitness: {
     progress: [0.9, 1.04, 1.08, 1.12, 1.16, 1.2], // מהירות, סיבולת וכוח
     drain: [1, 0.99, 0.98, 0.97, 0.96, 0.95],
+    camp: CAMP, // כושר משחק ויכולות פיזיות
   },
   analyst: {
     insights: [0, 2, 3, 4, 4, 4],

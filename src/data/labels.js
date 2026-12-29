@@ -96,4 +96,7 @@ export const LEDGER_LABELS = {
   buy: 'רכישת שחקנים',
   bonus: 'מענקי חתימה',
   release: 'פיצויי התרת חוזה',
+  friendly: 'משחקי אימון',
+  camp: 'מחנות אימונים',
+  tournament: 'טורנירי ידידות',
 }

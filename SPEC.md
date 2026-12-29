@@ -194,7 +194,7 @@ Phase 3 is implemented. This section overrides the earlier ones where they diffe
 
 ### Landscape UI
 - **Landscape only.** Designed for 844x390 to 932x430, checked down to a height of 330 (phone browser with an address bar) and on a 1440x900 desktop.
-- **Navigation:** `SideNav` on the right with 6 tabs (finances is now a tab), the mute button, and a full-screen toggle where the browser supports it (not on iPhone). The start screen has both buttons too. History opens from the home screen.
+- **Navigation:** `SideNav` on the right with 7 tabs (finances is now a tab; `לו"ז` was added in section 19), the mute button, and a full-screen toggle where the browser supports it (not on iPhone). The start screen has both buttons too. History opens from the home screen.
 - **Management screens:** `Page` + `Columns` + `Column` in `bits.jsx`. Every column scrolls on its own. The player card and the negotiation sit in the second column instead of a pop-up.
 - **Portrait:** `RotateOverlay` covers everything, open dialogs included, and holds the live match.
 
@@ -379,7 +379,7 @@ With fewer than 2 insights, lines comparing attack, defense and goalkeeper with 
 This section overrides the earlier ones where they differ.
 
 ### Saved place
-- `wpm-last` in `localStorage` holds the save slot, the screen and the club whose report is open. All six tabs, the history screen and the club report are restored (`resumeLast` in `saves.js`).
+- `wpm-last` in `localStorage` holds the save slot, the screen and the club whose report is open. All tabs, the history screen and the club report are restored (`resumeLast` in `saves.js`).
 - On start the career opens on that screen, without the start screen. Closing during a live match returns to the home screen, because a match is not saved in the middle.
 - Only the exit button on the home screen clears it. When the save is missing or cannot be read, the start screen opens.
 - **Start screen:** the mute and full-screen buttons are in the normal flow under the text, so they cannot overlap it at any height.
@@ -644,7 +644,7 @@ This section overrides the earlier ones where they differ. It is round A of two 
 
 ### Screens
 - Home: a strip of the next weeks with date, type, rival, and a green dot for an open window. The match buttons are above the strength bars, so they are visible at 844x330.
-- `תחרויות` has a `לוח עונה` view: all 38 weeks by month, results of past weeks, dashed cells for weeks without a match of mine.
+- The season calendar (first a view in `תחרויות`, now the `לו"ז` tab, section 19): all 38 weeks by month, results of past weeks, dashed cells for weeks without a match of mine.
 
 ### Calibration
 - `WEEK_SHARE = 18 / 38` scales weekly amounts so that the season total stays as in 1.4.0: wages, staff, training risk, youth progress, drills, offers. `1` of weekly wage cap equals 38 of transfer budget.
@@ -669,3 +669,69 @@ This section overrides the earlier ones where they differ. It is round A of two 
 - Results, tables, squads, contracts, pending transfers, offers, talks and cash are kept. Weekly salaries and the wage cap are multiplied by 18/38, so the cost of a season does not change. Inbox and ledger dates keep their order.
 - A save in mid-season continues to playoffs. A save at the end of its season gets none retroactively, and its next season uses the new calendar.
 - When `SAVE_VERSION` changes again, `migrate.js` must also convert version 8.
+
+## 19. Preparation Events and Version 1.5.0 - Status and Decisions (built 2026-12-29, on `side-branch`)
+
+Round B. It completes section 18, and its note about the version no longer applies: the version is 1.5.0. `SAVE_VERSION` stays 8.
+
+### Model (`src/data/prep.js`, `src/world/prep.js`)
+- `career.prep` is a list of `{ id, week, type: 'friendly' | 'camp' | 'tournament', cost, started, done, note, games, guests, official }`, one per week. A camp adds `camp`, a tournament adds `tournament`. The list is emptied at a new season.
+- An event can be booked in the current or any later week with no official match of mine and none that is still possible (cup, Europe, playoffs). Camp and tournament: only in `preseason` or `winter` weeks, once each per break. Payment is on booking, with a full refund when it is cancelled before the first match or before the camp starts.
+- Friendly results live only in the event. They never reach `fixtures`, tables, scorers, player statistics, history or titles.
+- `advance` and `המשך לאירוע הבא` stop at a week whose event is not finished.
+- **Lineup:** `official` keeps the official lineup from the start of the event. On finish or cancellation the guests are removed at once and the official lineup returns, with injured players replaced.
+- **Guests:** up to 4 U18 players per event, not in a match against my own U18 side.
+
+### Matches
+- W is the weekly sponsor of my club. Cost: local club free, stronger local 0.3W, European 1W, own U18 free.
+
+| | Sharpness gap closed | Freshness loss | Injury risk (simulated) | Drills |
+| --- | --- | --- | --- | --- |
+| Official | 0.35 | 1 | 0.006 | |
+| Friendly | 0.28 | 0.65 | 0.002 | 1 |
+| Against own U18 | 0.2 | 0.5 | 0.0015 | 0.7 |
+| Tournament | 0.2 | 0.65 | 0.0015 | 0.5 |
+
+- A win gives 1 morale. AI clubs do not start events, and a rival gets the same body effects as my players.
+
+### Camp (`src/world/camp.js`)
+
+| Level | Cost | Matches | Fitness: sharpness, physical weeks, freshness | Drills (2 chosen) | Bonding: morale, injury days |
+| --- | --- | --- | --- | --- | --- |
+| Local | 1W | 0 | +6, 1, -15 | +6 | +4, -2 |
+| Abroad | 3W | 1 | +9, 1.5, -20 | +10 | +6, -3 |
+| Elite | 6W | 2 | +12, 2, -25 | +14 | +8, -4 |
+
+- Staff multiply the result by 0.85 to 1.25: fitness coach (fitness), assistant (drills, morale), physio (injuries). The physio also changes the freshness drop by 1.1 to 0.75.
+- The freshness drop is applied after the recovery of the camp week, so it is felt at the start of the next week and recovers during it. The booking sheet warns when an official match follows.
+
+### Tournament (`src/world/tournament.js`)
+- Final four (2 matches), group of 4 (3) and group of 5 (4). Rest between rounds is 6 to 10 freshness. Knockout draws go to penalties.
+- Eight candidates, 4 local and 4 European. Appearance fee: 0.45 of the guest's weekly sponsor, 1.5 times that when its prestige is more than 12 above mine, and it refuses above 30. Organizing: 0.35W a day. Ticket income depends on the prestige of the field. The forecast is shown before approval.
+- Winner 6 morale, runner-up 3, and an inbox message. No title.
+
+### Screens
+- `PrepSheet`: one booking window for the three types, opened from a free week in the strip or in `לו"ז`, or from the buttons on the home screen and in `לו"ז`.
+- `PrepScreen`: one screen for the three types, with the next match, rounds, table, condition and guests.
+- `ScheduleScreen`, the `לו"ז` main tab between `קבוצה` and `תחרויות`: the season calendar moved here, and `תחרויות` keeps only the leagues, cups and Champions League. Every week that can be booked shows a `+ הכנה` chip and a yellow dashed frame, in the home strip too.
+  - Side column: `קבע אירוע הכנה` opens `PrepSheet` on the nearest free week (`nextFreeWeek`), then the camp and tournament state of the current or next break (`breakStatus`), the booked events, and the key.
+  - A booked event of this week opens `PrepScreen`, and leaving it returns to `לו"ז`. A later one opens its details. The X cancels at once with a full refund, only while `canCancel` allows it.
+  - The home strip ends with a `לו"ז` button. `wpm-last` accepts `schedule`.
+- `SideNav`: 18px icons and lower button rows, so 7 tabs, mute, full screen and the version fit in 330px without scrolling.
+- Full league table: smaller form squares, so club names are never cut at 844px.
+
+### Calibration
+- **Measured** over 4 seasons with 4 clubs, passive coach against a coach who fills every free week (elite fitness camp, group of 4, European friendlies):
+
+| | Passive | Every event |
+| --- | --- | --- |
+| Sharpness of the squad at the league opening | 60-66 | 73-85 |
+| Freshness at the league opening | 100 | 94-100 |
+| Rating gain at 16-21 in a season | 1.7-3.5 | 1.7-3.8 |
+| Injuries of the club in a season | 1-6 | 0-8 |
+| Cost of the events in a season | 0 | `isr-9` 91-166K, `isr-1` 185-232K, `hun-7` 435-508K, `hun-1` 497-701K |
+
+- League positions stayed within 1 to 3 places of the passive coach. The physical weeks of the camp were lowered from 1, 2, 3 to 1, 1.5, 2, because the largest gain of one attribute reached 9.5. `tests/balancePrep.test.js` guards the ranges.
+
+### Saves
+- A version 8 save from before this round opens with `prep: []`. Versions 2 to 7 are converted to the same default. `validPrep` in `src/state/saves.js` checks events, guests and results.

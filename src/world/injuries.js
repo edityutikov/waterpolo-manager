@@ -120,17 +120,17 @@ export function hurtableIds(career, clubId) {
 }
 
 // פציעות המגע מהמשחק החי. ids = מי שיצא פצוע.
-export const contactInjuries = (career, ids) =>
+export const contactInjuries = (career, ids, key = 'contact') =>
   inflict(
     career,
     ids.map((id) => career.players[id]).filter((p) => p && isFit(p)),
-    createRng(hashSeed(career.seed, career.year, career.date, 'contact')),
+    createRng(hashSeed(career.seed, career.year, career.date, key)),
     { contact: true },
   )
 
 // מי ששיחק בספק עלול להחמיר את הפציעה
-export function aggravate(career, played) {
-  const rng = createRng(hashSeed(career.seed, career.year, career.date, 'aggravate'))
+export function aggravate(career, played, key = 'aggravate') {
+  const rng = createRng(hashSeed(career.seed, career.year, career.date, key))
   let next = career
   for (const p of Object.values(career.players)) {
     if (!p.injury || !played.has(p.id) || !rng.chance(effect(career, 'doctor', 'aggravate', p.clubId))) continue

@@ -11,7 +11,9 @@ import HistoryScreen from './ui/screens/HistoryScreen.jsx'
 import HomeScreen from './ui/screens/HomeScreen.jsx'
 import MarketScreen from './ui/screens/MarketScreen.jsx'
 import MatchScreen from './ui/screens/MatchScreen.jsx'
+import PrepScreen from './ui/screens/PrepScreen.jsx'
 import NewCareerScreen from './ui/screens/NewCareerScreen.jsx'
+import ScheduleScreen from './ui/screens/ScheduleScreen.jsx'
 import StartScreen from './ui/screens/StartScreen.jsx'
 import TeamScreen from './ui/screens/TeamScreen.jsx'
 import TrainingScreen from './ui/screens/TrainingScreen.jsx'
@@ -26,8 +28,8 @@ export default function App() {
   const [view, setView] = useState(resumed?.view ?? 'seniors') // תת-הלשונית במסך הקבוצה
   const [reportId, setReportId] = useState(resumed?.reportId ?? null) // המועדון שהדוח שלו פתוח מעל הלשונית
   const [offerId, setOfferId] = useState(null) // השחקן שהשוק נפתח עליו מתוך דוח
-  const [comp, setComp] = useState(undefined) // באיזה מפעל לפתוח את מסך התחרויות
-  const [inMatch, setInMatch] = useState(false)
+  const [prepFrom, setPrepFrom] = useState('home') // מאיזו לשונית נכנסו לאירוע ההכנה, ולאן חוזרים ממנו
+  const [inMatch, setInMatch] = useState(null) // { game }: משחק חי. game הוא משחק של אירוע הכנה, או null במשחק רשמי
   const portrait = usePortrait()
   const open = Boolean(career)
 
@@ -36,7 +38,7 @@ export default function App() {
 
   // משחק חי לא נשמר באמצע, ולכן סגירה בתוכו מחזירה למסך הבית
   useEffect(() => {
-    if (open) savePlace(inMatch ? { slot, tab: 'home' } : { slot, tab, view, reportId })
+    if (open) savePlace(inMatch ? { slot, tab: inMatch.game ? 'prep' : 'home' } : { slot, tab, view, reportId })
   }, [open, slot, tab, view, reportId, inMatch])
 
   let screen
@@ -52,15 +54,15 @@ export default function App() {
       />
     )
   } else if (inMatch) {
-    screen = <MatchScreen hold={portrait} onExit={() => setInMatch(false)} />
+    screen = <MatchScreen hold={portrait} game={inMatch.game} onExit={() => setInMatch(null)} />
   } else {
     // playerId: לשוק. teamView: לאיזו תת-לשונית במסך הקבוצה, ובלעדיו נשארים באחרונה
-    const go = (next, { playerId = null, teamView, comp: start } = {}) => {
+    const go = (next, { playerId = null, teamView } = {}) => {
       setNewSlot(null)
       setReportId(null)
       setOfferId(playerId)
       if (teamView) setView(teamView)
-      setComp(start)
+      if (next === 'prep' && tab !== 'team') setPrepFrom(tab === 'schedule' ? 'schedule' : 'home')
       setTab(next)
     }
     const leave = () => {
@@ -69,14 +71,16 @@ export default function App() {
     }
     screen = (
       <div className="flex min-h-0 flex-1">
-        <SideNav tab={tab === 'history' ? 'home' : tab} onChange={(id) => go(id)} offers={career.market.offers.length} />
+        <SideNav tab={tab === 'prep' ? prepFrom : tab === 'history' ? 'home' : tab} onChange={(id) => go(id)} offers={career.market.offers.length} />
         <main key={tab} className="min-h-0 min-w-0 flex-1 pt-[max(0.25rem,env(safe-area-inset-top))] pr-3 pb-[env(safe-area-inset-bottom)] pl-[max(0.75rem,env(safe-area-inset-left))]">
           {reportId && <ClubReport key={reportId} clubId={reportId} onBack={() => setReportId(null)} onOffer={(id) => go('market', { playerId: id })} />}
           {/* המסך שמתחת לדוח נשאר טעון, כדי שחזרה תשמור על הליגה והתצוגה שנבחרו */}
           <div className={reportId ? 'hidden' : 'contents'}>
-            {tab === 'home' && <HomeScreen onPlay={() => setInMatch(true)} onGo={go} onClub={setReportId} onLeave={leave} />}
-            {tab === 'team' && <TeamScreen view={view} onView={setView} />}
-            {tab === 'competitions' && <CompetitionsScreen start={comp} onClub={setReportId} />}
+            {tab === 'home' && <HomeScreen onPlay={() => setInMatch({ game: null })} onGo={go} onClub={setReportId} onLeave={leave} />}
+            {tab === 'team' && <TeamScreen view={view} onView={setView} onEvent={() => go('prep')} />}
+            {tab === 'prep' && <PrepScreen onPlay={(game) => setInMatch({ game })} onSquad={() => go('team', { teamView: 'seniors' })} onBack={() => go(prepFrom)} />}
+            {tab === 'schedule' && <ScheduleScreen onEvent={() => go('prep')} />}
+            {tab === 'competitions' && <CompetitionsScreen onClub={setReportId} />}
             {tab === 'training' && <TrainingScreen />}
             {tab === 'market' && <MarketScreen playerId={offerId} />}
             {tab === 'finance' && <FinanceScreen />}
@@ -95,7 +99,7 @@ export default function App() {
         </p>
       )}
       {screen}
-      <UpdateToast hidden={inMatch} />
+      <UpdateToast hidden={Boolean(inMatch)} />
       {portrait && <RotateOverlay />}
     </div>
   )

@@ -76,10 +76,11 @@ export function Segmented({ options, value, onChange, label, compact = false }) 
 
 const FORM = { W: ['נ', 'bg-kelp text-deep', 'ניצחון'], D: ['ת', 'bg-mist text-deep', 'תיקו'], L: ['ה', 'bg-rope text-deep', 'הפסד'] }
 
-export const FormDots = ({ form }) => (
-  <span className="inline-flex gap-1">
+// small: בטבלה המלאה, כדי ששם הקבוצה יישאר קריא גם ברוחב טלפון
+export const FormDots = ({ form, small = false }) => (
+  <span className={`inline-flex ${small ? 'gap-0.5' : 'gap-1'}`}>
     {form.slice(-5).map((r, i) => (
-      <span key={i} title={FORM[r][2]} className={`grid size-5 place-items-center rounded-md text-xs font-bold ${FORM[r][1]}`}>
+      <span key={i} title={FORM[r][2]} className={`grid place-items-center font-bold ${small ? 'size-4 rounded text-[0.6875rem]' : 'size-5 rounded-md text-xs'} ${FORM[r][1]}`}>
         {FORM[r][0]}
       </span>
     ))}

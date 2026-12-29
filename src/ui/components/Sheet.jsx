@@ -1,8 +1,8 @@
 import { X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 
-// חלון קופץ במרכז המסך, על בסיס <dialog>
-export default function Sheet({ title, onClose, children }) {
+// חלון קופץ במרכז המסך, על בסיס <dialog>. wide: לטפסים עם כמה עמודות.
+export default function Sheet({ title, onClose, wide = false, children }) {
   const ref = useRef(null)
   useEffect(() => {
     const el = ref.current
@@ -13,7 +13,7 @@ export default function Sheet({ title, onClose, children }) {
     <dialog
       ref={ref}
       aria-label={title}
-      className="sheet"
+      className={`sheet ${wide ? 'wide' : ''}`}
       onCancel={(e) => {
         e.preventDefault()
         onClose()

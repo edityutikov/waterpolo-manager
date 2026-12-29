@@ -1,15 +1,22 @@
 import { advanceDay } from './advanceDay.js'
 import { isSeasonOver, weekOf } from './calendar.js'
-import { squadOf, userFixture } from './squads.js'
+import { prepNow, squadOf, userFixture } from './squads.js'
 
 // ההתקדמות בלוח, ביחידות של שבוע. כאן בלבד נקבע לאן קופצים.
 
 const isMine = (career, f) => f.home === career.clubId || f.away === career.clubId
 const playsLater = (career) => career.fixtures.some((f) => isMine(career, f) && f.date > career.date && weekOf(career, f.date) === weekOf(career))
 
+// אירוע הכנה של השבוע הזה שעוד לא נגמר. הוא מחכה למאמן כמו משחק.
+export const waitingPrep = (career) => {
+  const event = prepNow(career)
+  return event && !event.done ? event : undefined
+}
+
 // סוגר את התאריך הנוכחי (עם תוצאת המשחק שלי, אם היה), ואת שאר השבוע. עוצר במשחק הבא שלי או בתחילת השבוע הבא.
 // תאריכים שבהם רק אחרים משחקים, לפני משחק שלי באותו שבוע, נסגרים בדרך.
 export function advance(career, result) {
+  if (!result && waitingPrep(career)) return career
   const week = weekOf(career)
   let next = advanceDay(career, result)
   if (next === career) return career
@@ -22,6 +29,7 @@ export function advance(career, result) {
 export const STOPS = {
   end: 'העונה הסתיימה',
   match: 'הגיע המשחק הבא שלך',
+  prep: 'הגיע אירוע ההכנה שקבעת',
   injury: 'שחקן שלך נפצע',
   offer: 'התקבלה הצעת רכש',
   approach: 'קבוצה אחרת פנתה לשחקן שלך',
@@ -37,6 +45,7 @@ function newMessages(before, after) {
 export function stopReason(before, after) {
   if (isSeasonOver(after)) return 'end'
   if (userFixture(after)) return 'match'
+  if (waitingPrep(after)) return 'prep'
   const has = (list, key, x) => list.some((y) => y[key] === x[key])
   if (after.market.offers.some((o) => !has(before.market.offers, 'id', o))) return 'offer'
   if (after.market.approaches.some((a) => !has(before.market.approaches, 'playerId', a))) return 'approach'

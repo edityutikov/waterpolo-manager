@@ -6,10 +6,11 @@ import { DIST, POOL } from '../../engine/rules.js'
 import { GOAL_LINE } from '../../render/markings.js'
 import { useGame } from '../../state/useGame.js'
 import { emptySlots, lineupIds, placePlayer, slotScore, swapPlayers } from '../../world/lineup.js'
-import { isDoubtful, isForeign, squadOf } from '../../world/squads.js'
+import { guestsOf, isDoubtful, isForeign, prepNow, rosterOf } from '../../world/squads.js'
 import { isUnsigned } from '../../world/players.js'
 import { ContractActions } from '../components/ContractCard.jsx'
 import { pendingDeal } from '../../world/transfers.js'
+import { PREP_NAMES } from '../../data/prep.js'
 import { LAYER_NAMES, isYouthAge, layerFor, returnBlock } from '../../world/youth.js'
 import { Button, Column, Columns, Empty, Page, SectionTitle, Segmented, Condition, ConditionKey } from '../components/bits.jsx'
 import Flag from '../components/Flag.jsx'
@@ -17,7 +18,7 @@ import { HandText, InjuryTag } from '../components/playerTags.jsx'
 import PlayerAvatar from '../components/PlayerAvatar.jsx'
 import PlayerCard from '../components/PlayerCard.jsx'
 import TacticsPicker from '../components/TacticsPicker.jsx'
-import { ContractTag, ForeignCount, ForeignTag, MoveTag } from '../components/transferBits.jsx'
+import { ContractTag, ForeignCount, ForeignTag, MoveTag, Tag } from '../components/transferBits.jsx'
 import { average } from '../format.js'
 
 // מיקום באחוזים על הבריכה לרוחב: תוקפים שמאלה, השער שלנו מימין. אותה כיווניות כמו במשחק החי.
@@ -30,13 +31,18 @@ const SIDES = [(d) => d, (d) => POOL.L - d]
 const hint = (p) => (isDoubtful(p) ? 'בספק, עלול להחמיר' : p.injury ? 'פצוע, לא יכול להיכנס לטופס' : 'לחץ על שחקן אחר להחלפה')
 const ring = (v) => (v > 60 ? '#5be08f' : v > 35 ? '#ffd23f' : '#ff6b63')
 
-export default function SquadScreen({ tabs }) {
+export default function SquadScreen({ tabs, onEvent }) {
   const { career, dispatch } = useGame()
   const [view, setView] = useState('squad')
   const [selected, setSelected] = useState(null)
   const [shownId, setShownId] = useState(null)
   const [openSlot, setOpenSlot] = useState(null) // המשבצת הריקה שהלחיצה הבאה על שחקן ממלאת
-  const squad = squadOf(career, career.clubId)
+  // בזמן אירוע הכנה משבצים גם את האורחים מהנוער, וההרכב הרשמי מחכה בצד
+  const event = prepNow(career)
+  const active = event?.started && !event.done
+  const squad = rosterOf(career)
+  const guests = new Set(guestsOf(career).map((p) => p.id))
+  const players = Object.fromEntries(squad.map((p) => [p.id, p]))
   const club = career.clubs[career.clubId]
   const { colors } = club
   const { lineup } = career
@@ -51,7 +57,7 @@ export default function SquadScreen({ tabs }) {
   // כל הסגל בשלוש קבוצות: מי שבמים, מי שעל הספסל, ומי שלא רשום (כולל פצועים)
   const squadGroups = [
     { title: `הרכב פותח (${SLOTS.length - empty.length}${empty.length ? ` מתוך ${SLOTS.length}` : ''})`, ids: SLOTS.map((s) => lineup.starters[s]).filter(Boolean), roleOf: (id) => POSITION_LABELS[SLOTS.find((s) => lineup.starters[s] === id)] },
-    { title: `ספסל (${lineup.bench.length})`, ids: lineup.bench, roleOf: (id) => career.players[id].position === 'GK' && 'שוער מחליף' },
+    { title: `ספסל (${lineup.bench.length})`, ids: lineup.bench, roleOf: (id) => players[id].position === 'GK' && 'שוער מחליף' },
     { title: `מחוץ לטופס (${squad.length - registered.size})`, ids: squad.filter((p) => !registered.has(p.id)).sort((a, b) => b.overall - a.overall).map((p) => p.id) },
   ]
   const groups = target
@@ -103,7 +109,7 @@ export default function SquadScreen({ tabs }) {
               </span>
             ) : selected ? (
               <span className="inline-block max-w-full truncate rounded-lg bg-raised px-2.5 py-1.5">
-                נבחר: <b className="text-buoy">{career.players[selected].name}</b> — {hint(career.players[selected])}
+                נבחר: <b className="text-buoy">{players[selected].name}</b> — {hint(players[selected])}
               </span>
             ) : empty.length > 0 ? (
               <span className="font-semibold text-rope">{empty.length === 1 ? 'חסרה עמדה אחת' : `חסרות ${empty.length} עמדות`}. לחץ על משבצת ריקה</span>
@@ -111,6 +117,11 @@ export default function SquadScreen({ tabs }) {
               'לחץ על שחקן ואז על מחליף'
             )}
           </p>
+          {active && (
+            <Button variant="primary" className="shrink-0 px-3 text-sm" onClick={onEvent}>
+              ל{PREP_NAMES[event.type]}
+            </Button>
+          )}
           {selected && (
             <Button className="shrink-0 px-3 text-sm" onClick={() => setView('card')}>
               <Info size={18} aria-hidden="true" />
@@ -169,7 +180,7 @@ export default function SquadScreen({ tabs }) {
               </button>
             ))}
             {SLOTS.filter((slot) => lineup.starters[slot]).map((slot) => {
-              const p = career.players[lineup.starters[slot]]
+              const p = players[lineup.starters[slot]]
               return (
                 <button
                   key={slot}
@@ -225,7 +236,7 @@ export default function SquadScreen({ tabs }) {
           </p>
           <Column key={view === 'card' ? shownId : view} className="flex-1">
             {view === 'tactics' && <TacticsPicker tactics={career.tactics} onChange={(patch) => dispatch({ type: 'SET_TACTICS', patch })} />}
-            {view === 'card' && (shownId && career.players[shownId] ? <SeniorCard career={career} player={career.players[shownId]} onReturn={sendDown} /> : <Empty>לחץ על שחקן בבריכה או ברשימה כדי לראות את הכרטיס שלו</Empty>)}
+            {view === 'card' && (shownId && players[shownId] ? guests.has(shownId) ? <PlayerCard player={players[shownId]} /> : <SeniorCard career={career} player={players[shownId]} onReturn={sendDown} /> : <Empty>לחץ על שחקן בבריכה או ברשימה כדי לראות את הכרטיס שלו</Empty>)}
             {view === 'squad' &&
               groups
                 .filter((g) => g.ids.length > 0)
@@ -236,8 +247,9 @@ export default function SquadScreen({ tabs }) {
                       {ids.map((id) => (
                         <SquadRow
                           key={id}
-                          player={career.players[id]}
+                          player={players[id]}
                           role={roleOf?.(id)}
+                          guest={guests.has(id)}
                           colors={colors}
                           selected={selected === id}
                           dimmed={dimmed(id)}
@@ -270,7 +282,7 @@ function SeniorCard({ career, player, onReturn }) {
   )
 }
 
-function SquadRow({ player: p, role, colors, selected, dimmed, onClick }) {
+function SquadRow({ player: p, role, guest, colors, selected, dimmed, onClick }) {
   const form = average(p.ratings)
   return (
     <li>
@@ -290,7 +302,7 @@ function SquadRow({ player: p, role, colors, selected, dimmed, onClick }) {
             <MoveTag playerId={p.id} />
           </span>
           <span className="flex min-w-0 items-center gap-1.5">
-            <ContractTag player={p} small />
+            {guest ? <Tag tone="bg-buoy text-deep px-1! text-[0.6875rem]!">אורח</Tag> : <ContractTag player={p} small />}
             <span className="num block truncate text-xs text-mist">
               {role || POSITION_LABELS[p.position]}, גיל {p.age}
               {p.hand === 'left' && <>, <HandText hand={p.hand} /></>}

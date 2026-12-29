@@ -1,4 +1,5 @@
 import { LEAGUE_WEEKS, eventsOn, isSeasonOver, isWeekEnd, nextDate, restDays, weekOf } from './calendar.js'
+import { campFatigue } from './camp.js'
 import { playSharpness, restSharpness } from './condition.js'
 import { contractWeek } from './contracts.js'
 import { isKnockout, settleCups } from './cups.js'
@@ -132,7 +133,9 @@ export function advanceDay(career, userResult) {
   next = settleHomeGame(next, mine)
   next = eventsOn(career).reduce(settleEvent, next)
   if (isWeekEnd(career)) next = settleWeek(next)
-  next = healDays(rest(next), career)
+  next = rest(next)
+  if (isWeekEnd(career)) next = campFatigue(next, career) // אחרי ההתאוששות, ולכן היא מורגשת בשבוע הבא
+  next = healDays(next, career)
   next = loadWarning(next)
   const date = nextDate(career)
   if (isSeasonOver({ ...next, date })) next = closeSeason(next)

@@ -5,7 +5,7 @@ import { winnerOf } from './cups.js'
 import { returnText } from './injuries.js'
 import { weakestShooters } from '../engine/coachAI.js'
 import { autoLineup, fullLineup, teamStrength } from './lineup.js'
-import { isFit, leagueClubIds, squadOf } from './squads.js'
+import { isFit, leagueClubIds, rosterOf, squadOf } from './squads.js'
 import { effect } from './staff.js'
 import { computeStandings } from './standings.js'
 
@@ -123,7 +123,7 @@ export function clubReport(career, clubId) {
   const squad = squadOf(career, clubId)
   // אותה בחירה שהמחשב עושה לפני משחק, ולכן זה ההרכב שיעלה למים
   const lineup = isMine ? career.lineup : autoLineup(squad)
-  const byId = new Map(squad.map((p) => [p.id, p]))
+  const byId = new Map((isMine ? rosterOf(career) : squad).map((p) => [p.id, p]))
   const starters = SLOTS.filter((slot) => lineup.starters[slot]).map((slot) => ({ slot, player: byId.get(lineup.starters[slot]) }))
   const starting = new Set(Object.values(lineup.starters))
 
@@ -139,7 +139,7 @@ export function clubReport(career, clubId) {
   // בלי אנליסט הדוח בסיסי, בלי תובנות
   const limit = effect(career, 'analyst', 'insights', career.clubId)
   const insights = () => {
-    const mySquad = squadOf(career, career.clubId)
+    const mySquad = rosterOf(career)
     return coachInsights(career, squad, profile(mySquad, fullLineup(career.lineup, mySquad)), profile(squad, lineup), scorer, limit)
   }
   return {

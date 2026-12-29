@@ -75,6 +75,13 @@ export function trainPlayer(p, shares, rng, progress = 1, boost = () => 1) {
 const DRILL_FADE = 1.2 * WEEK_SHARE
 const drill = (level, units, progress) => clamp(level + Math.min(6, (1.5 * units * (100 - level)) / 50) * WEEK_SHARE * progress - DRILL_FADE, 50, 100)
 
+// קפיצה חד-פעמית במדי תרגול (משחקי הכנה ומחנה). ב-50 היא מלאה, וככל שהמד גבוה היא קטנה.
+export function raiseDrills(training, gains) {
+  const next = { ...training }
+  for (const [key, gain] of Object.entries(gains)) next[key] = clamp(next[key] + (gain * (100 - next[key])) / 50, 0, 100)
+  return next
+}
+
 // נושא שמעלה גם מד תרגול קבוצתי
 export const DRILLS = { powerplay: 'powerplay', mandown: 'mandown', zonal: 'zonal', cohesion: 'tactics', attack: 'attack', defense: 'defense', center: 'center' }
 

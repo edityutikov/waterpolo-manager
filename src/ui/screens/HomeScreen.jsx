@@ -1,16 +1,18 @@
-import { ChevronLeft, Landmark, LogOut, Mail, Medal } from 'lucide-react'
+import { ChevronLeft, Landmark, LogOut, Mail, Medal, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { LEAGUE_BY_ID } from '../../data/leagues.js'
 import { useGame } from '../../state/useGame.js'
-import { STOPS } from '../../world/advance.js'
-import { TYPE_NAMES, seasonLabel, weekOf } from '../../world/calendar.js'
+import { STOPS, waitingPrep } from '../../world/advance.js'
+import { PREP_NAMES } from '../../data/prep.js'
+import { TYPE_NAMES, breakOf, seasonLabel, weekOf } from '../../world/calendar.js'
 import { COMP_NAMES, cupRun, roundName } from '../../world/cups.js'
 import { expiring } from '../../world/contracts.js'
 import { autoLineup, emptySlots, fullLineup, teamStrength } from '../../world/lineup.js'
 import { PLAYOFF_TEAMS, clubSeries, gameName, seriesOfFixture, seriesStatus } from '../../world/playoffs.js'
 import { isSeasonOver } from '../../world/seasonEnd.js'
-import { leagueClubIds, squadOf, userFixture } from '../../world/squads.js'
+import { leagueClubIds, prepNow, squadOf, userFixture } from '../../world/squads.js'
 import { computeStandings } from '../../world/standings.js'
+import { canCancel, prepTitle, sideClub, weekBlock } from '../../world/prep.js'
 import { eventName, weekView } from '../../world/weekView.js'
 import { graduates } from '../../world/youth.js'
 import { Button, Card, Column, Columns, FormDots, SectionTitle, StaminaBar } from '../components/bits.jsx'
@@ -18,6 +20,7 @@ import ClubBadge from '../components/ClubBadge.jsx'
 import ClubLink from '../components/ClubLink.jsx'
 import FixtureList from '../components/FixtureList.jsx'
 import PendingList from '../components/PendingList.jsx'
+import PrepSheet from '../components/PrepSheet.jsx'
 import Sheet from '../components/Sheet.jsx'
 import StandingsTable from '../components/StandingsTable.jsx'
 import WeekStrip from '../components/WeekStrip.jsx'
@@ -43,6 +46,8 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
   const next = userFixture(career)
   const start = Math.min(Math.max(0, position - 1), table.length - 3)
   const offers = career.market.offers.length
+  const prep = waitingPrep(career)
+  const [week, setWeek] = useState(null) // השבוע שחלון ההכנה פתוח עליו
 
   return (
     <div className="mx-auto flex h-full max-w-6xl flex-col gap-1.5">
@@ -67,15 +72,26 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
           <LogOut size={22} />
         </button>
       </header>
-      {over ? <div className="lane-rope shrink-0" /> : <WeekStrip career={career} onOpen={() => onGo('competitions', { comp: 'calendar' })} />}
+      {over ? <div className="lane-rope shrink-0" /> : <WeekStrip career={career} onOpen={() => onGo('schedule')} onPick={setWeek} />}
       <Columns>
         <Column>
           {over ? (
             <SeasonSummary career={career} onNext={() => dispatch({ type: 'NEXT_SEASON', year })} onYouth={() => onGo('team', { teamView: 'youth' })} onSquad={() => onGo('team', { teamView: 'seniors' })} />
           ) : next ? (
             <NextMatch career={career} fixture={next} table={table} onPlay={onPlay} onSquad={() => onGo('team', { teamView: 'seniors' })} onClub={onClub} />
+          ) : prep ? (
+            <PrepWeek
+              career={career}
+              event={prep}
+              stop={stop}
+              onEnter={() => {
+                dispatch({ type: 'START_PREP' })
+                onGo('prep')
+              }}
+              onDetails={() => setWeek(prep.week)}
+            />
           ) : (
-            <IdleWeek career={career} stop={stop} onWeek={() => dispatch({ type: 'FINISH_DAY', date })} onEvent={() => dispatch({ type: 'NEXT_EVENT', date })} />
+            <IdleWeek career={career} stop={stop} onPrep={() => setWeek(weekOf(career))} onReport={() => onGo('prep')} onWeek={() => dispatch({ type: 'FINISH_DAY', date })} onEvent={() => dispatch({ type: 'NEXT_EVENT', date })} />
           )}
 
           {offers > 0 && (
@@ -144,6 +160,7 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
           <LastResults career={career} leagueId={league.id} onClub={onClub} />
         </Column>
       </Columns>
+      {week !== null && <PrepSheet week={week} onClose={() => setWeek(null)} />}
     </div>
   )
 }
@@ -233,20 +250,23 @@ function idleReason(career, view) {
 }
 
 // שבוע שבו הקבוצה של המשתמש לא משחקת. stop = למה נעצר הדילוג לאירוע הבא.
-function IdleWeek({ career, stop, onWeek, onEvent }) {
+function IdleWeek({ career, stop, onPrep, onReport, onWeek, onEvent }) {
+  const done = prepNow(career)
+  const bookable = !weekBlock(career, weekOf(career))
   const view = useMemo(() => weekView(career, weekOf(career)), [career])
   const { clubId, clubs } = career
   const next = career.fixtures.filter((f) => f.date > career.date && [f.home, f.away].includes(clubId)).sort((a, b) => a.date.localeCompare(b.date))[0]
   return (
     <Card>
       <EventLine career={career}>{view.others.length ? view.others.map(eventName).join(' + ') : weekName(view.kind)}</EventLine>
-      {stop && (
-        <p role="status" className="mt-1.5 rounded-xl bg-doubt px-3 py-1.5 text-sm font-semibold text-deep">
-          עצרנו כאן: {STOPS[stop]}.
-        </p>
-      )}
+      <StopNote stop={stop} />
       <h2 className="mt-1.5 text-lg font-black">{view.kind === 'free' ? 'שבוע פנוי' : TYPE_NAMES[view.kind]}</h2>
-      {!stop && <p className="mt-1 text-sm text-mist">{idleReason(career, view)}</p>}
+      {!stop && !done && !bookable && <p className="mt-1 text-sm text-mist">{idleReason(career, view)}</p>}
+      {done && (
+        <button type="button" onClick={onReport} className="mt-1 block min-h-9 w-full truncate rounded-lg bg-deep px-2.5 py-1 text-start text-sm">
+          <b>{PREP_NAMES[done.type]}:</b> {done.note}
+        </button>
+      )}
       {next && (
         <p className="num mt-1 text-sm">
           המשחק הבא שלך: <b>{clubs[next.home === clubId ? next.away : next.home].short}</b>, {COMP_NAMES[next.comp]}, {formatDay(next.date)}
@@ -259,6 +279,42 @@ function IdleWeek({ career, stop, onWeek, onEvent }) {
         <Button className="flex-1 px-2 whitespace-nowrap" onClick={onEvent}>
           המשך לאירוע הבא
         </Button>
+      </div>
+      {bookable && (
+        <Button className="mt-2 w-full bg-deep text-sm" onClick={onPrep}>
+          <Plus size={16} aria-hidden="true" className="text-buoy" />
+          {breakOf(career, weekOf(career)) ? 'משחק אימון, מחנה או טורניר' : 'קביעת משחק אימון'}
+        </Button>
+      )}
+    </Card>
+  )
+}
+
+const StopNote = ({ stop }) =>
+  stop && (
+    <p role="status" className="mt-1.5 rounded-xl bg-doubt px-3 py-1.5 text-sm font-semibold text-deep">
+      עצרנו כאן: {STOPS[stop]}.
+    </p>
+  )
+
+// אירוע הכנה שמחכה השבוע, לפני שהתחיל או באמצע
+function PrepWeek({ career, event, stop, onEnter, onDetails }) {
+  const rivals = event.type === 'tournament' ? event.tournament.clubs : event.games.map((g) => g.away)
+  return (
+    <Card>
+      <EventLine career={career}>{PREP_NAMES[event.type]}</EventLine>
+      <StopNote stop={stop} />
+      <h2 className="mt-1.5 text-lg leading-tight font-black">{prepTitle(career, event)}</h2>
+      {event.type !== 'friendly' && rivals.length > 0 && <p className="mt-1 text-sm text-mist">{rivals.map((id) => sideClub(career, id).short).join(', ')}</p>}
+      <div className="mt-2.5 flex gap-2">
+        <Button variant="primary" className="flex-1 px-2 whitespace-nowrap" onClick={onEnter}>
+          {event.started ? 'המשך האירוע' : event.type === 'camp' ? 'יציאה למחנה' : event.type === 'tournament' ? 'לטורניר' : 'למשחק האימון'}
+        </Button>
+        {canCancel(event) && (
+          <Button className="px-3 whitespace-nowrap" onClick={onDetails}>
+            פרטים וביטול
+          </Button>
+        )}
       </div>
     </Card>
   )

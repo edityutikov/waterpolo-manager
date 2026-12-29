@@ -279,7 +279,7 @@ function toV7(old) {
 
 // התאריכים והסכומים השבועיים כבר הומרו ב-toDates, לפני כל שאר השלבים: הם כתובים אותו דבר בכל הגרסאות הישנות
 function toV8(old) {
-  const next = { ...old, version: 8, finance: { ...old.finance, wageCap: Math.max(old.finance.wageCap, committedWages(old)) } }
+  const next = { ...old, version: 8, prep: [], finance: { ...old.finance, wageCap: Math.max(old.finance.wageCap, committedWages(old)) } }
   const text = isSeasonOver(next)
     ? 'מהעונה הבאה: עונה מלאה מספטמבר עד סוף מאי, עם פגרת חורף, ופלייאוף שקובע את האלופה.'
     : 'העונה נמשכת עכשיו עד סוף מאי, עם פגרת חורף, ופלייאוף שקובע את האלופה. מה ששוחק נשמר, והמשחקים הבאים קיבלו תאריכים חדשים.'

@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { createUserMatch } from '../../engine/createMatch.js'
 import { useGame } from '../../state/useGame.js'
 import { COMP_NAMES, roundName } from '../../world/cups.js'
+import { PREP_NAMES } from '../../data/prep.js'
 import { gameName, seriesOfFixture, seriesStatus } from '../../world/playoffs.js'
-import { userFixture } from '../../world/squads.js'
+import { prepNow, userFixture } from '../../world/squads.js'
 import { Button } from '../components/bits.jsx'
 import Sheet from '../components/Sheet.jsx'
 import CoachPanel, { SetPlayPicker } from '../match/CoachPanel.jsx'
@@ -23,26 +24,27 @@ function playoffNote(career, fixture, result) {
   return status ? `${round}, ${gameName(fixture)}: ${status}` : `${COMP_NAMES.playoff}, ${round}`
 }
 
-// hold: המכשיר במצב אנכי, המשחק מחכה
-export default function MatchScreen({ hold, onExit }) {
+// hold: המכשיר במצב אנכי, המשחק מחכה. game: משחק של אירוע הכנה, ובלעדיו המשחק הרשמי של המועד.
+export default function MatchScreen({ hold, game = null, onExit }) {
   const { career, dispatch } = useGame()
   const [start] = useState(career) // המצב לפני המשחק. אחרי הסיום הקריירה כבר במועד הבא.
-  const [fixture] = useState(() => userFixture(career))
-  const faces = start.players // גיל ולאום לפורטרטים
-  const [engine] = useState(() => createUserMatch(career))
+  const [fixture] = useState(() => game ?? userFixture(career))
+  const [faces] = useState(() => ({ ...start.players, ...Object.fromEntries(start.youth.u18.map((p) => [p.id, p])) })) // גיל ולאום לפורטרטים
+  const [engine] = useState(() => createUserMatch(career, game))
   const [result, setResult] = useState(null)
 
   const finish = () => {
     const final = engine.result()
     setResult(final)
     // נשמר מיד בסיום, גם אם סוגרים את הדפדפן במסך הסיכום
-    dispatch({ type: 'FINISH_DAY', date: start.date, result: final })
+    dispatch(game ? { type: 'PLAY_PREP_GAME', gameId: game.id, result: final } : { type: 'FINISH_DAY', date: start.date, result: final })
   }
+  const prepNote = game && [PREP_NAMES[prepNow(start).type], game.name].filter(Boolean).join(', ')
 
   return result ? (
-    <MatchSummary engine={engine} faces={faces} result={result} userTeam={engine.userTeam} note={playoffNote(start, fixture, result)} onDone={onExit} />
+    <MatchSummary engine={engine} faces={faces} result={result} userTeam={engine.userTeam} note={prepNote ?? playoffNote(start, fixture, result)} onDone={onExit} />
   ) : (
-    <LiveMatch engine={engine} faces={faces} hold={hold} note={playoffNote(start, fixture)} onFinish={finish} onExit={onExit} />
+    <LiveMatch engine={engine} faces={faces} hold={hold} note={prepNote ?? playoffNote(start, fixture)} onFinish={finish} onExit={onExit} />
   )
 }
 

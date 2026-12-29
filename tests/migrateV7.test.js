@@ -11,6 +11,7 @@ import { SEASON_WEEKS, addDays, buildCalendar, dateOfStage, endDate, isSeasonOve
 import { cupWinner } from '../src/world/cups.js'
 import { committedWages, payroll } from '../src/world/finance.js'
 import { champion, leagueTable } from '../src/world/playoffs.js'
+import { bookFriendly, weekBlock } from '../src/world/prep.js'
 import { startNextSeason } from '../src/world/seasonEnd.js'
 import { mine, playSeason, valid } from './helpers.js'
 
@@ -112,4 +113,16 @@ test('שמירת v7 פגומה נדחית', () => {
     fn(c)
     assert.throws(() => parseImport(JSON.stringify({ career: c })), /אינו שמירה תקינה/, `${fn}`)
   }
+})
+
+test('אירועי ההכנה: ריקים אחרי המרה מ-v7, וגם בשמירת v8 שנוצרה לפניהם, ואפשר לקבוע מיד', () => {
+  for (const c of [now.mid, now.late, parseImport(read('v7-end'))]) assert.deepEqual(c.prep, [])
+  const { prep, ...early } = now.mid
+  assert.deepEqual(prep, [])
+  const loaded = parseImport(JSON.stringify({ career: early }))
+  assert.deepEqual(loaded, now.mid)
+  const week = Array.from({ length: SEASON_WEEKS }, (_, i) => i).find((w) => !weekBlock(loaded, w))
+  const booked = bookFriendly(loaded, week, 'u18')
+  assert.equal(booked.prep.length, 1)
+  assert.deepEqual(valid(booked), booked)
 })

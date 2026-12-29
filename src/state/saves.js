@@ -5,7 +5,7 @@ import { TACTIC_SIDES, TACTIC_SPOTS, validChoice } from '../data/tactics.js'
 import { LEAGUES } from '../data/leagues.js'
 import { SLOTS, attrsOf } from '../data/positions.js'
 import { MAX_CONTRACT, MAX_LEVEL, ROLE_IDS } from '../data/staff.js'
-import { SEASON_WEEKS, TYPE_NAMES, dateOfStage, isSeasonOver } from '../world/calendar.js'
+import { SEASON_WEEKS, TYPE_NAMES, dateOfStage, isSeasonOver, weekOf } from '../world/calendar.js'
 import { CUP_FINAL, EURO_FINAL, cupStageSize, isKnockout } from '../world/cups.js'
 import { SAVE_VERSION } from '../world/generateWorld.js'
 import { PLAYOFF_TEAMS, leagueTable, playoffSlot, seriesLength, seriesOf } from '../world/playoffs.js'
@@ -14,7 +14,9 @@ import { INJURIES, MAX_DAYS } from '../world/injuries.js'
 import { MAX_YEARS } from '../world/players.js'
 import { canField, isLegalLineup } from '../world/lineup.js'
 import { leagueRounds } from '../world/schedule.js'
-import { SQUAD_MAX, futureSquads, isLegalSquad, leagueClubIds, squadOf } from '../world/squads.js'
+import { CAMP_DRILLS, FORMATS, MAX_GUESTS, YOUTH_SIDE } from '../data/prep.js'
+import { validCamp } from '../world/camp.js'
+import { SQUAD_MAX, futureSquads, isLegalSquad, leagueClubIds, rosterOf, squadOf } from '../world/squads.js'
 import { DRILLS } from '../world/training.js'
 import { LAYERS, LAYER_MAX, LAYER_MIN, MARKS } from '../world/youth.js'
 import { canMigrate, migrateCareer } from './migrate.js'
@@ -124,6 +126,32 @@ function validCompetitions(c) {
     for (let s = 0; s <= CUP_FINAL; s++) if (count('cup', s, l.id) !== (drawn('cup', s, first) ? cupStageSize(n, s) : 0)) return false
   }
   return validPlayoffs(c) && [8, 8, 8, 4, 2, 1].every((size, s) => s > EURO_FINAL || count('euro', s) === (drawn('euro', s, 2) ? size : 0))
+}
+
+// אירוע הכנה: משחקים בין קבוצות קיימות, ואורחים והרכב שמור רק בזמן שהוא מתקיים, בשבוע הנוכחי
+function validPrep(e, c) {
+  if (!isObject(e) || !isInt(e.week, 0, SEASON_WEEKS - 1) || e.id !== `prep-${e.week}` || !isInt(e.cost, 0, 1e8)) return false
+  if (typeof e.started !== 'boolean' || typeof e.done !== 'boolean' || typeof e.note !== 'string' || e.note.length > 160) return false
+  const now = weekOf(c)
+  if ((e.week < now && !e.done) || (e.week > now && e.started) || (e.done && !e.started)) return false
+  const club = (id) => Object.hasOwn(c.clubs, id)
+  const sides = (g) => club(g.home) && (club(g.away) || (e.type === 'friendly' && g.away === YOUTH_SIDE)) && g.home !== g.away
+  const played = (g) => {
+    const r = g.result
+    if (r === null) return !e.done
+    if (!isObject(r) || !isPair([r.home, r.away], 200) || !isList(r.quarters, 4, (q) => isPair(q, 200)) || r.quarters.length !== 4) return false
+    return g.knockout && r.home === r.away ? isPair(r.shootout, 100) && r.shootout[0] !== r.shootout[1] : r.shootout === null
+  }
+  if (!isList(e.games, 10, (g) => isObject(g) && isText(g.id, 40) && isInt(g.round, 0, 4) && typeof g.knockout === 'boolean' && (g.name === undefined || isText(g.name, 20)) && sides(g) && played(g))) return false
+  if (new Set(e.games.map((g) => g.id)).size !== e.games.length || (!e.started && e.games.some((g) => g.result))) return false
+  const active = e.started && !e.done
+  if (!isList(e.guests, active ? MAX_GUESTS : 0, (id) => typeof id === 'string') || new Set(e.guests).size !== e.guests.length) return false
+  if (active ? !(isObject(e.official) && isObject(e.official.starters) && isList(e.official.bench, 8, (id) => isText(id, 40))) : e.official !== null) return false
+  if (e.type === 'friendly') return e.games.length === 1
+  if (e.type === 'camp') return isObject(e.camp) && isList(e.camp.drills, CAMP_DRILLS, (d) => isText(d, 20)) && validCamp(e.camp.level, e.camp.focus, e.camp.drills) && isText(e.camp.place, 40) && isInt(e.camp.drain, 0, 60) && e.games.length <= 2
+  const t = e.tournament
+  const format = isObject(t) && FORMATS.find((f) => f.id === t.format)
+  return e.type === 'tournament' && Boolean(format) && isInt(t.income, 0, 1e8) && isList(t.clubs, 4, club) && t.clubs.length === format.teams - 1 && e.games.length >= 2
 }
 
 function validHistory(h, clubs) {
@@ -239,7 +267,8 @@ export function validateCareer(c) {
     check(isList(c.seeds[l.id], ids.length, (id) => ids.includes(id)) && new Set(c.seeds[l.id]).size === ids.length)
   }
   check(isList(c.fixtures, 1000, (f) => validFixture(f, c)) && validCompetitions(c))
-  check(isLegalLineup(c.lineup, squadOf(c, c.clubId)))
+  check(isList(c.prep, SEASON_WEEKS, (e) => validPrep(e, c)) && new Set(c.prep.map((e) => e.week)).size === c.prep.length)
+  check(isLegalLineup(c.lineup, rosterOf(c)))
   const { attack, defense, intensity, side, spot } = c.tactics
   check(validChoice(attack, idsOf(ATTACK_TACTICS)) && validChoice(defense, idsOf(DEFENSE_TACTICS)) && has(INTENSITIES, intensity))
   check(TACTIC_SIDES.includes(side) && TACTIC_SPOTS.includes(spot))
@@ -262,7 +291,8 @@ const isNewer = (version) => Number.isInteger(version) && version > SAVE_VERSION
 // המקור לא משתנה. הוא מוחלף רק בשמירה הבאה, אחרי שהקריירה נפתחה.
 function readCareer(career) {
   if (isNewer(career?.version)) throw new Error('השמירה נוצרה בגרסה חדשה יותר של המשחק. צריך לעדכן את המשחק כדי לפתוח אותה')
-  if (!canMigrate(career?.version)) return validateCareer(career)
+  // prep נוסף בתוך גרסת שמירה 8. שמירה שאין בה אותו מתחילה בלי אירועי הכנה.
+  if (!canMigrate(career?.version)) return validateCareer(isObject(career) ? { prep: [], ...career } : career)
   let next
   try {
     next = migrateCareer(career)
@@ -279,7 +309,7 @@ export function loadCareer(slot, storage = localStorage) {
 
 // המיקום האחרון באפליקציה: משבצת, מסך, תת-לשונית ב"קבוצה", והמועדון שהדוח שלו פתוח. נמחק רק ביציאה יזומה לתפריט.
 const PLACE_KEY = 'wpm-last'
-export const SCREENS = ['home', 'team', 'competitions', 'training', 'market', 'finance', 'history']
+export const SCREENS = ['home', 'prep', 'team', 'schedule', 'competitions', 'training', 'market', 'finance', 'history']
 export const TEAM_VIEWS = ['seniors', 'youth', 'staff']
 
 export function savePlace({ slot, tab, view = 'seniors', reportId = null }, storage = localStorage) {

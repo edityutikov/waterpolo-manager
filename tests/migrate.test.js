@@ -231,7 +231,7 @@ test('v5: כל השאר נשמר בדיוק, וכושר המשחק נקבע לפ
   assert.ok(b.unread === 4 || b.unread === 5) // רק הודעות המעבר חדשות
   assert.deepEqual(oldMarket(b.market), a.market)
   for (const key of Object.keys(a)) if (!changed.includes(key)) assert.deepEqual(b[key], a[key], key)
-  assert.deepEqual(Object.keys(b).sort(), [...Object.keys(a), 'unread', 'freeAgents'].sort())
+  assert.deepEqual(Object.keys(b).sort(), [...Object.keys(a), 'unread', 'freeAgents', 'prep'].sort())
   keptInbox(a, b)
   assert.match(inbox[b.unread - 1].text, /14 היחידות/)
 
@@ -262,7 +262,7 @@ test('v6: הכול נשמר, ונוספים חוזים לפי גיל, מאגר �
   assert.deepEqual([a.version, b.version], [6, 8])
   const changed = ['version', 'players', 'training', 'youth', 'inbox', 'market']
   for (const key of Object.keys(a)) if (!changed.includes(key)) assert.deepEqual(b[key], a[key], key)
-  assert.deepEqual(Object.keys(b).sort(), [...Object.keys(a), 'unread', 'freeAgents'].sort())
+  assert.deepEqual(Object.keys(b).sort(), [...Object.keys(a), 'unread', 'freeAgents', 'prep'].sort())
   assert.deepEqual(b.training, { ...a.training, ...NEW_DRILLS })
   assert.equal(Object.keys(b.freeAgents).length, 24)
   assert.ok(a.market.pending.length > 0)

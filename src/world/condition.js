@@ -29,7 +29,9 @@ const INJURED = { fade: 5, min: 20 }
 
 const round = (v) => Math.round(v * 10) / 10
 
-export const playSharpness = (sharpness, seconds) => round(sharpness + (100 - sharpness) * GAIN * Math.min(1, seconds / 60 / FULL_GAME))
+// gain: משחקי הכנה סוגרים חלק קטן יותר מהפער (GAME_KINDS)
+export const gameShare = (seconds) => Math.min(1, seconds / 60 / FULL_GAME)
+export const playSharpness = (sharpness, seconds, gain = GAIN) => round(sharpness + (100 - sharpness) * gain * gameShare(seconds))
 
 // ימים בין מועדים. floor = לאן אימונים לבדם מביאים.
 export function restSharpness({ sharpness, injury }, days, floor) {

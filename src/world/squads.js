@@ -1,4 +1,5 @@
 import { LEAGUE_BY_ID } from '../data/leagues.js'
+import { weekOf } from './calendar.js'
 
 export const SQUAD_SIZE = 17 // סגל בייצור העולם, וקבוצות המחשב נשארות בו
 export const SQUAD_MAX = 20
@@ -16,6 +17,16 @@ export const canPlay = (p) => isFit(p) || isDoubtful(p)
 export const hasEnoughFit = (fit) => fit.length >= MIN_FIT && fit.some((p) => p.position === 'GK')
 
 export const squadOf = (career, clubId) => Object.values(career.players).filter((p) => p.clubId === clubId)
+
+// אירוע ההכנה של השבוע הנוכחי, אם נקבע (prep.js)
+export const prepNow = (career) => career.prep.find((e) => e.week === weekOf(career))
+// האורחים מ-עד 18, רק מרגע שהאירוע התחיל ועד שהוא נגמר. הם נשארים ברשימת הנוער.
+export function guestsOf(career) {
+  const event = prepNow(career)
+  return event?.started && !event.done ? career.youth.u18.filter((p) => event.guests.includes(p.id)) : []
+}
+// מי שאפשר לשבץ עכשיו: הסגל, ובזמן אירוע הכנה גם האורחים
+export const rosterOf = (career) => [...squadOf(career, career.clubId), ...guestsOf(career)]
 
 // העברות ממתינות לחלון הבא. קדם-חוזה (free) מתבצע רק בפתיחת העונה הבאה, ולכן לא נספר בסגל של העונה.
 const movesOf = (career) => new Map((career.market?.pending ?? []).filter((d) => !d.free).map((d) => [d.playerId, d.to]))

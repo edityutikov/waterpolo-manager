@@ -868,6 +868,7 @@ export class MatchEngine {
       players,
       teamStats: [totals(h), totals(a)],
       hurt: [...this.hurt],
+      tactics: this.teams.map(({ tactics: { attack, defense } }) => ({ attack: [...attack], defense: [...defense] })),
     }
   }
 }

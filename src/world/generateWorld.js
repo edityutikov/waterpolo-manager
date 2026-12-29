@@ -27,6 +27,7 @@ export function openSeason(career) {
     ...career,
     calendar,
     date: calendar[0].date,
+    prep: [],
     market: { ...career.market, approachFrom: bosmanDate(calendar) },
     fixtures: LEAGUES.flatMap((l) => createSchedule(l.id, leagueClubIds(career, l.id), seed, calendar)),
     finance: { opening: career.clubs[career.clubId].budget, ledger: [], transferBudget: 0, wageCap: 0 },
