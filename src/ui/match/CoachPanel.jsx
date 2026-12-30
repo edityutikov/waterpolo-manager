@@ -13,6 +13,23 @@ const TABS = [
 ]
 const SPEEDS = [1, 2, 4]
 
+// שליפת השוער, או החזרה שלו. מופיע רק כשמותר לשלוף, או כשהוא כבר בחוץ.
+export function PullButton({ pull, onPull, className = '' }) {
+  if (!pull.can && !pull.on) return null
+  return (
+    <button type="button" aria-pressed={pull.on} onClick={() => onPull(!pull.on)} className={`min-h-11 shrink-0 rounded-xl px-3 text-sm leading-tight font-bold text-deep ${pull.on ? 'bg-aqua' : 'bg-rope'} ${className}`}>
+      {pull.on ? 'החזר שוער' : 'הוצא שוער (7 על 6)'}
+    </button>
+  )
+}
+
+const Toggle = ({ label, on, text, onClick }) => (
+  <button type="button" aria-pressed={on} onClick={onClick} className="mt-1.5 flex min-h-10 w-full items-center justify-between gap-2 rounded-lg bg-deep px-2 text-xs font-semibold">
+    <span className="text-mist">{label}</span>
+    <span className={on ? 'text-buoy' : ''}>{text}</span>
+  </button>
+)
+
 // פאנל קבוע לצד הבריכה. פסק הזמן ושליטת המשחק גלויים תמיד, ורק האמצע מתחלף.
 export default function CoachPanel({ snap, engine, userTeam, faces, refresh, tab, onTab, speed, onSpeed, paused, onPause, onLeave, autoPenalty, onAutoPenalty }) {
   const team = snap.teams[userTeam]
@@ -33,11 +50,10 @@ export default function CoachPanel({ snap, engine, userTeam, faces, refresh, tab
       <div key={tab} className="scroll-thin -mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-0.5">
         {tab === 'tactics' ? (
           <>
-            <TacticsPicker compact tactics={team.tactics} onChange={(patch) => act(() => engine.setTactics(userTeam, patch))} />
-            <button type="button" aria-pressed={autoPenalty} onClick={() => onAutoPenalty(!autoPenalty)} className="mt-1.5 flex min-h-10 w-full items-center justify-between gap-2 rounded-lg bg-deep px-2 text-xs font-semibold">
-              <span className="text-mist">הזורק בפנדל</span>
-              <span className={autoPenalty ? 'text-buoy' : ''}>{autoPenalty ? 'תמיד אוטומטי' : 'אני בוחר'}</span>
-            </button>
+            <PullButton pull={team.pull} onPull={(on) => act(() => engine.setPull(userTeam, on))} className="mb-1.5 w-full" />
+            <TacticsPicker compact tactics={team.tactics} rival={snap.teams[1 - userTeam].tactics} onChange={(patch) => act(() => engine.setTactics(userTeam, patch))} />
+            <Toggle label="הזורק בפנדל" on={autoPenalty} text={autoPenalty ? 'תמיד אוטומטי' : 'אני בוחר'} onClick={() => onAutoPenalty(!autoPenalty)} />
+            {snap.tip.level > 0 && <Toggle label="המלצות העוזר" on={!snap.tip.muted} text={snap.tip.muted ? 'מושתקות' : 'פעילות'} onClick={() => act(() => engine.muteTips(!snap.tip.muted))} />}
           </>
         ) : tab === 'talk' ? (
           <TalkPanel team={team} closed={Boolean(snap.shootout)} margin={margin} onTalk={(id, playerId) => act(() => engine.talk(userTeam, id, playerId))} />

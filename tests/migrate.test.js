@@ -57,7 +57,7 @@ const oldMarket = ({ contracts, approaches, approachFrom, ...market }) => {
 const keptInbox = (a, b) => assert.deepEqual(b.inbox.slice(b.unread), a.inbox.slice(0, b.inbox.length - b.unread))
 
 // v6: הטקטיקה הקודמת נשארת כטקטיקה יחידה, וכל היחידות עוברות למיקוד הקודם
-const sameTactics = ({ tactics: a }, { tactics: b }) => assert.deepEqual(b, { attack: [a.attack], defense: [a.defense], intensity: a.intensity, side: 'right', spot: 'CB' })
+const sameTactics = ({ tactics: a }, { tactics: b }) => assert.deepEqual(b, { attack: [a.attack], defense: [a.defense], intensity: a.intensity, side: 'right', spot: 'CB', manUp: '4-2', manDown: 'zone' })
 const sameTraining = ({ training: { focus, ...a } }, { training: b }) => assert.deepEqual(b, { ...a, units: { ...noUnits(), [focus]: a.sessions * 2 }, zonal: 50, ...NEW_DRILLS })
 
 for (const v of ['v2', 'v3']) {
@@ -270,7 +270,8 @@ test('v5: בפתיחת עונה כולם מתחילים מאותו כושר מש
 test('v6: הכול נשמר, ונוספים חוזים לפי גיל, מאגר חופשיים ושלושה מדי תרגול', () => {
   const [a, b] = [dated.v6, before9(now.v6)]
   assert.equal(a.version, 6)
-  const changed = ['version', 'players', 'training', 'youth', 'inbox', 'market']
+  const changed = ['version', 'tactics', 'players', 'training', 'youth', 'inbox', 'market']
+  assert.deepEqual(b.tactics, { ...a.tactics, manUp: '4-2', manDown: 'zone' })
   for (const key of Object.keys(a)) if (!changed.includes(key)) assert.deepEqual(b[key], a[key], key)
   assert.deepEqual(Object.keys(b).sort(), [...Object.keys(a), 'unread', 'freeAgents', 'prep'].sort())
   assert.deepEqual(b.training, { ...a.training, ...NEW_DRILLS })

@@ -38,7 +38,7 @@ test('סטטיסטיקה: 15 שחקנים בכל קבוצה, והמספרים ש
       assert.equal(t.roster.length, 15)
       assert.equal(sum(t.roster, 'goals'), t.score)
       assert.deepEqual([t.stats.goals, t.stats.saves], [t.score, sum(t.roster, 'saves')])
-      assert.equal(sum(t.roster, 'conceded'), rival.score)
+      assert.equal(sum(t.roster, 'conceded') + rival.stats.emptyGoals, rival.score) // שער לרשת ריקה לא נזקף לשוער
       assert.equal(sum(t.roster, 'drawn'), rival.stats.fouls)
       assert.ok(sum(rival.roster, 'steals') <= t.stats.turnovers)
       assert.ok(t.stats.saves + rival.score + t.stats.blocks <= rival.stats.shots + rival.stats.penalties)

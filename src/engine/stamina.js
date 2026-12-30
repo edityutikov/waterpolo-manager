@@ -1,13 +1,14 @@
 import { BODY_EFFECT, massOf } from '../data/physique.js'
 import { positionFit } from '../data/positions.js'
 import { PHYSICAL, freshFactor, sharpFactor, tiringFactor } from '../world/condition.js'
-import { COUNTER, INTENSITY } from './rules.js'
+import { COUNTER, INTENSITY, MAN_DOWN, PULL } from './rules.js'
 
+// לשוער ששלפו לשדה אין תכונות של שחקן שדה, ולכן הן נגזרות מההוצאה שלו.
 // יכולת אפקטיבית כרגע: תכונה × התאמה לעמדה × מורל × מצב מנטלי, ולפי סוג התכונה גם × רעננות או × כושר משחק
 export function eff(agent, attr) {
   const p = agent.p
   return (
-    p.attrs[attr] * positionFit(p.position, agent.slot) * (PHYSICAL.has(attr) ? freshFactor(p.stamina) : sharpFactor(p.sharpness)) * (1 + (p.morale - 65) / 900) * p.mind.form
+    (p.attrs[attr] ?? p.attrs.outlet * PULL.field) * positionFit(p.position, agent.slot) * (PHYSICAL.has(attr) ? freshFactor(p.stamina) : sharpFactor(p.sharpness)) * (1 + (p.morale - 65) / 900) * p.mind.form
   )
 }
 
@@ -19,9 +20,10 @@ export const maxSpeed = ({ p }) =>
 export function drainAgent(m, agent, speedRatio, dt) {
   const team = m.teams[agent.team]
   const defending = m.possession !== agent.team
-  let rate = agent.slot === 'GK' ? 0.006 : 0.012 + 0.075 * speedRatio * speedRatio
+  let rate = agent.slot === 'GK' && !team.exposed ? 0.006 : 0.012 + 0.075 * speedRatio * speedRatio
   rate *= INTENSITY[team.tactics.intensity].drain
   rate *= defending ? team.def.drain : team.att.drain
+  if (team.pressing) rate *= MAN_DOWN.press.drain
   rate *= 1 + agent.p.mind.drain
   rate *= team.drain // מאמן הכושר והשחייה
   rate *= tiringFactor(agent.p.sharpness)

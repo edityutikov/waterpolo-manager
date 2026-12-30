@@ -807,3 +807,68 @@ This section overrides the earlier ones where they differ. `SAVE_VERSION` is 9 a
 - `toV9` in `migrate.js`: the faces that were shown before the update are locked as they are, traits come from the age, every club gets a captain, and my choice stays open until the end of my next official match.
 - `tests/fixtures/save-v8*.json.gz` were made with the 1.5.0 code: mid-season, end of season, and in the middle of a tournament.
 - When `SAVE_VERSION` changes again, `migrate.js` must also convert version 9.
+
+## 21. Man-up Formations, Pulled Goalkeeper and Live Tips - Status and Decisions (built 2026-12-30, on `side-branch`, round A of two towards v1.7.0, no version bump)
+
+### Man-up and man-down formations (`MAN_UP` and `MAN_DOWN` in `src/engine/rules.js`, positions in `src/engine/movement.js`)
+- `tactics.manUp`: `4-2` (default) puts four players near 2 m and two on the arc. `3-3` puts three and three.
+- `tactics.manDown`: `zone` (default, `אזורית`) is compact in front of the goal. `press` (`לחץ`) keeps one player low and four high, and one goes out to the ball.
+- Zone is strong against `4-2`, press is strong against `3-3`. The multipliers in `MAN_UP` correct the shot quality on top of what the positions already do. Press also brings more lost passes and steals, fewer blocks, and 15% more fatigue for the defenders.
+- With fewer than five field defenders (4 on 6) the defence is always compact.
+- Goals in a power play, both teams with the same pair, 120 matches for each pair (+-0.9%):
+
+| | `zone` | `press` |
+| --- | --- | --- |
+| `4-2` | 35.3% | 42.5% |
+| `3-3` | 44.7% | 37.7% |
+
+- The club default is chosen in `קבוצה -> בוגרים -> טקטיקה`. The segment `6 על 5` in the live `טקטיקה` tab changes only this match, at once, and shows what the rival plays now.
+- The drills `אחד יותר` and `אחד פחות` keep their full effect in all four pairs. `quickSim` ignores the formations.
+- **Rival coach** (`pickManUp`, `answerManUp` in `coachAI.js`): chooses by his squad, without extra random draws. He answers my formation after two power plays, once a quarter at most, separately for attack and defence.
+
+### Pulled goalkeeper, 7 on 6 (`src/engine/pullKeeper.js`, constants `PULL` and `EMPTY`)
+- Allowed in the fourth quarter, from 2:00 to the end, when trailing by 1 to 3. Returning him is always allowed. Not in the shootout.
+- The button `הוצא שוער (7 על 6)` / `החזר שוער` is above the tactics in the live tab and in the timeout dialog.
+- When his team attacks, the goalkeeper swims to the arc and counts as an extra player from the half line. His field ability is 80% of his outlet skill, and shots in this formation are at 78% quality because it is rarely trained.
+- **With exclusions:** 7 on 5 when the rival is short. When my player is out he fills the empty place on the arc, 6 on 6. It is never counted as an `אחד יותר` try, only a real exclusion is.
+- **After a timeout** he restarts from the half line as usual and goes on straight to the arc, also when the pull was chosen inside the dialog.
+- **Empty net** (`exposed`): until he is back within 4.5 m of the goal the rival shoots from far, his goalkeeper included, and has more counters. A goal into an empty net counts in `stats.emptyGoals` and not in the goalkeeper's `conceded`. After a miss only the defending team collects the ball.
+- **Automatic cancel** with a line in the ticker: a tie, a lead, or a gap of 4. A penalty against puts him back in the goal.
+- **Rival coach:** pulls when trailing by 1 or 2, from 1:00 in cup, playoff and Europe and from 0:45 in other matches.
+- Chance to finish level or better, without and with the pull: 2:00 at -1 30.3% and 31.7%, 2:00 at -2 6.2% and 7.6%, 1:00 at -1 22.5% and 25.8%, 1:00 at -2 2.2% and 3.8%, 0:45 at -1 18.0% and 25.6%. It pays late and is close to even early.
+
+### Live tips from the assistant coach (`src/engine/tips.js`, `src/ui/match/TipBar.jsx`)
+
+| Assistant level | Tips | Gap (match time) | Most in a match |
+| --- | --- | --- | --- |
+| none | none | | 0 |
+| 1-2 | my tired player, my player with 2 fouls | 5:00 | 2 |
+| 3 | all | 3:00 | 4 |
+| 4-5 | all | 2:30 | 5 |
+
+- All the types: pull the goalkeeper, a rival run of goals, goals against in 5 on 6, goals from far, goals from the centre, a rival with 2 fouls, and the two basic ones.
+- The bar takes the place of the ticker line under the pool, one line with one button (`יישם`, `פסק זמן`, `הרגע`, `לחילופים` or `לשיחה`) and `X`. It never covers the water.
+- It stays for 60 match seconds and at least 11 real seconds, also in x2 and x4. It closes earlier when it is applied or closed, when play stops for a dialog, or when it is no longer true.
+- A tip never repeats in the same match. One place is kept for the goalkeeper tip, and near the last minute when trailing by 1 or 2 no other smart tip is shown.
+- `המלצות העוזר` in the live `טקטיקה` tab mutes them for this match only.
+
+### Screens
+- In the live panel each segment has a second line: how many tactics are active, the intensity, or the formation. The line `פעיל` above the choices names the active tactics.
+- Checked at 844x330, 844x360 and 844x390: the panel scrolls between the tabs and the timeout button, the timeout dialog fits without scrolling, and the tip bar is not cut.
+
+### Calibration
+- `hun-4` against `hun-5`, 490 matches with the old engine and the new one, per team unless noted:
+
+| | 1.6.0 | Now | Target |
+| --- | --- | --- | --- |
+| Goals | 11.64 | 11.92 | 11.3-12.0 |
+| Exclusions | 7.69 | 8.06 | 7.8-8.2 |
+| Penalties in a match | 1.13 | 1.26 | 1.2-1.3 |
+| Steals | 7.47 | 7.77 | 7.7-8.2 |
+| Power play goals | 40.6% | 40.4% | |
+
+- In a mix of four leagues (560 matches) goals moved from 11.88 to 12.21. A pull happens in 0.4-0.5 of the matches and an empty-net goal in 0.2.
+- Manual tools: `node tests/calibrateManUp.js 4-2 zone` and `node tests/calibratePull.js 60 -1`.
+
+### Saves
+- `SAVE_VERSION` stays 9. `withNewFields` in `saves.js` adds `4-2` and `zone` to every save without them, and an unknown value is rejected. The next save version comes in round B.

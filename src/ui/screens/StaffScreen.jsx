@@ -14,8 +14,10 @@ const percent = (v) => `\u2066${v >= 1 ? '+' : '-'}${Math.round(Math.abs(v - 1) 
 function effectText(role, level) {
   const at = (key) => EFFECTS[role][key][level]
   switch (role) {
-    case 'assistant':
-      return `אימוני שדה ותרגול ${percent(at('progress'))}${level ? `, קור רוח במשחק \u2066+${at('composure')}\u2069` : ''}`
+    case 'assistant': {
+      const tips = ['בלי המלצות חיות במשחק', 'המלצות חיות בסיסיות במשחק', 'המלצות חיות בסיסיות במשחק'][level] ?? 'המלצות טקטיות חיות במשחק'
+      return `אימוני שדה ותרגול ${percent(at('progress'))}${level ? `, קור רוח במשחק \u2066+${at('composure')}\u2069` : ''}, ${tips}`
+    }
     case 'keepers':
       return level === 1 ? 'שוערים מתפתחים בקצב רגיל' : `התפתחות השוערים ${percent(at('progress'))}`
     case 'physio':

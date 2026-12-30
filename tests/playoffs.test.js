@@ -101,7 +101,7 @@ test('אין תיקו: בסימולציה ובמשחק חי, תיקו אחרי 4
   }
   assert.ok(shootouts > 0)
 
-  // משחק חי שמסתיים בתיקו: משווים את התוצאה ברגע האחרון
+  // משחק חי שמסתיים בתיקו: משווים את התוצאה בשניות האחרונות (זריקה יכולה להיות באוויר עד הצפירה)
   const base = spring('mne-1')
   assert.equal(userFixture(base).comp, 'playoff')
   const m = createUserMatch(base)
@@ -111,7 +111,7 @@ test('אין תיקו: בסימולציה ובמשחק חי, תיקו אחרי 4
       seen.add(m.awaiting)
       m.resume()
     }
-    if (m.quarter === 4 && m.clock > 0 && m.clock < 1 && m.ball.mode !== 'shot') {
+    if (m.quarter === 4 && m.clock > 0 && m.clock < 5 && m.ball.mode !== 'shot') {
       for (const t of m.teams) Object.assign(t, { score: 8, quarters: [2, 2, 2, 2] })
     }
     m.step()

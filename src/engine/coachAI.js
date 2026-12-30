@@ -1,5 +1,7 @@
 import { TACTIC_SPOTS, tacticsClash } from '../data/tactics.js'
 import { manAdvantage } from './movement.js'
+import { aiPull } from './pullKeeper.js'
+import { BEST_MAN_DOWN, BEST_MAN_UP } from './rules.js'
 
 const SHOOT = ({ attrs }) => attrs.power + attrs.technique
 
@@ -11,7 +13,7 @@ export function weakestShooters(at) {
 }
 
 // מוסיף טקטיקה לרשימה: מחליף את מי שסותר, ומשאיר לכל היותר שתיים
-const withTactic = (list, id) => (list.includes(id) ? list : [id, ...list.filter((x) => !tacticsClash(x, id))].slice(0, 2))
+export const withTactic = (list, id) => (list.includes(id) ? list : [id, ...list.filter((x) => !tacticsClash(x, id))].slice(0, 2))
 
 // התגובה של ההגנה למה שהיריבה עושה בהתקפה
 export function answerAttack(base, attack) {
@@ -29,6 +31,26 @@ export function answerDefense(base, defense) {
   if (defense.includes('zone') || defense.includes('spot')) return withTactic(base, 'outside')
   if (defense.includes('double') || defense.includes('wings')) return withTactic(base, 'wide')
   return base
+}
+
+// כמה יתרונות מספריים ברצף שיחקה כל קבוצה מול אותו מערך. נספר בכל הרחקה.
+export function watchManUp(m, attackers) {
+  const team = m.teams[attackers]
+  const rival = m.teams[1 - attackers]
+  const note = (t, key, id) => (t.watch[key] = { ...t.watch[key], id, n: t.watch[key].id === id ? t.watch[key].n + 1 : 1 })
+  note(team, 'manUp', rival.tactics.manDown)
+  note(rival, 'manDown', team.tactics.manUp)
+}
+
+// המאמן מגיב רק אחרי שני יתרונות מול אותו מערך, ולכל היותר פעם ברבע לכל צד
+const PATIENCE = 2
+function answerManUp(m, team) {
+  for (const [key, best] of [['manUp', BEST_MAN_UP], ['manDown', BEST_MAN_DOWN]]) {
+    const seen = team.watch[key]
+    if (seen.n < PATIENCE || seen.quarter === m.quarter || best[seen.id] === team.tactics[key]) continue
+    seen.quarter = m.quarter
+    m.setTactics(team.idx, { [key]: best[seen.id] })
+  }
 }
 
 // מאמן היריב: חילופים לפי רעננות, שינוי טקטיקה לפי התוצאה, ופסקי זמן
@@ -61,6 +83,8 @@ export function runCoachAI(m, team) {
   }
   const inWater = Object.fromEntries(m.agents.filter((a) => a.team === opp.idx).map((a) => [a.slot, a.p]))
   m.setTactics(team.idx, { ...plan, ...weakestShooters(inWater) })
+  answerManUp(m, team)
+  aiPull(m, team)
 
   const powerPlay = m.possession === team.idx && manAdvantage(m, team.idx) > 0
   if (team.timeouts > 0 && powerPlay && ((m.quarter === 4 && Math.abs(diff) <= 2) || (m.quarter === 2 && m.clock < 90))) {
@@ -70,6 +94,21 @@ export function runCoachAI(m, team) {
 }
 
 const DEFENSES = { press: 6, zone: 4, wings: 3, side: 3, spot: 3, retreat: 2, double: 1 }
+
+// מערכי היתרון והחיסרון המספרי לפי הסגל, בלי מזל: זורקים מהקשת מול סיום מקרוב, מהירות ושמירה מול חסימה
+const OFFSET = { up: 1, down: -0.2 } // מאזן את הבחירה: כ-45% מהקבוצות בכל מערך שאינו ברירת המחדל
+export function pickManUp(players) {
+  const best = (pos, n, f) => {
+    const list = players.filter((p) => pos.includes(p.position)).map(f).sort((a, b) => b - a).slice(0, n)
+    return list.reduce((s, v) => s + v, 0) / list.length
+  }
+  const arc = best(['LD', 'RD', 'CB'], 3, ({ attrs: a }) => a.power * 0.55 + a.technique * 0.45)
+  const close = best(['CF', 'LW', 'RW'], 3, ({ attrs: a }) => a.technique * 0.6 + a.power * 0.25 + a.strength * 0.15)
+  const FIELD = ['CF', 'CB', 'LW', 'RW', 'LD', 'RD']
+  const hunt = best(FIELD, 8, ({ attrs: a }) => a.speed * 0.4 + a.marking * 0.6)
+  const wall = best(FIELD, 8, ({ attrs: a }) => a.blocking) * 0.7 + best(['GK'], 1, ({ attrs: a }) => a.angles) * 0.3
+  return { manUp: arc - close > OFFSET.up ? '3-3' : '4-2', manDown: hunt - wall > OFFSET.down ? 'press' : 'zone' }
+}
 
 // טקטיקת בסיס ליריב לפי הסגל: סנטר חזק ← משחק לסנטר, זורקים ← מרחוק, מהירים ← מתפרצות, ועוד. לפעמים שתיים.
 export function pickBaseTactics(players, rng) {
@@ -96,5 +135,5 @@ export function pickBaseTactics(players, rng) {
   const shape = rng.weighted(Object.keys(DEFENSES), (id) => DEFENSES[id])
   const extras = ['retreat', 'double'].filter((id) => id !== shape && !tacticsClash(shape, id))
   const defense = extras.length && rng.chance(0.35) ? [shape, rng.pick(extras)] : [shape]
-  return { attack, defense, intensity: 'balanced', side: 'right', spot: 'CB' }
+  return { attack, defense, intensity: 'balanced', side: 'right', spot: 'CB', ...pickManUp(players) }
 }

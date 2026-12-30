@@ -5,7 +5,10 @@ import { LEFT_SIDE, RIGHT_SIDE } from './hands.js'
 export const MAX_TACTICS = 2
 export const TACTIC_SIDES = ['right', 'left']
 export const TACTIC_SPOTS = ['LW', 'LD', 'CB', 'RD', 'RW']
-export const DEFAULT_TACTICS = { attack: ['normal'], defense: ['press'], intensity: 'balanced', side: 'right', spot: 'CB' }
+// manUp: המערך ב-6 על 5. manDown: המערך ב-5 על 6.
+export const MAN_UP_IDS = ['4-2', '3-3']
+export const MAN_DOWN_IDS = ['zone', 'press']
+export const DEFAULT_TACTICS = { attack: ['normal'], defense: ['press'], intensity: 'balanced', side: 'right', spot: 'CB', manUp: '4-2', manDown: 'zone' }
 
 const SHAPES = new Set(['press', 'zone', 'wings', 'side', 'spot']) // מערכי עמידה: רק אחד בכל פעם
 export const ZONES = new Set(['zone', 'wings', 'side', 'spot'])

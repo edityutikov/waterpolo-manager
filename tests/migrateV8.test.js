@@ -24,9 +24,10 @@ for (const k of Object.keys(old)) {
   test(`${k}: רק נוסף, שום דבר לא השתנה, וההמרה דטרמיניסטית`, () => {
     const [a, b] = [old[k], now[k]]
     assert.deepEqual([a.version, b.version], [8, 9])
-    const changed = ['version', 'players', 'youth', 'freeAgents', 'inbox', 'unread']
+    const changed = ['version', 'tactics', 'players', 'youth', 'freeAgents', 'inbox', 'unread']
     for (const key of Object.keys(a)) if (!changed.includes(key)) assert.deepEqual(b[key], a[key], key)
     assert.deepEqual(Object.keys(b).filter((key) => !(key in a)).sort(), ['captainOpen', 'captains'])
+    assert.deepEqual(b.tactics, { ...a.tactics, manUp: '4-2', manDown: 'zone' })
     assert.deepEqual(everyone(b).map(plain), everyone(a))
     assert.deepEqual(b.inbox.slice(1), a.inbox.slice(0, b.inbox.length - 1))
     assert.deepEqual(parseImport(text[k]), b)

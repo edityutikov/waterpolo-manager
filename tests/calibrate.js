@@ -1,5 +1,5 @@
 // כלי כיול ידני. כל תרחיש רץ בנפרד, ואפשר להריץ כמה במקביל:
-// node tests/calibrate.js equal|weak|gap|topgap|midgap|attack:center|attack:center+wide|defense:zone+retreat|intensity:calm
+// node tests/calibrate.js equal|weak|gap|topgap|midgap|attack:center|attack:center+wide|defense:zone+retreat|intensity:calm|manUp:3-3|manDown:press
 // GAMES=30 מקצר את תרחישי הטקטיקה ל-60 משחקים. הכושר הוא של אמצע עונה: פותחים 82 וספסל 66.
 // משווה את המנוע המלא לסימולציה המהירה לפי פער בין הקבוצות.
 import { pickBaseTactics } from '../src/engine/coachAI.js'
@@ -68,7 +68,7 @@ function batch(label, pairs, n, homeTactics) {
 
 const pair = [['esp-3', 'esp-4'], ['esp-4', 'esp-3']]
 // הקבוצה הראשונה עם הטקטיקה הנבדקת, מול יריבה שווה עם ברירת המחדל
-const variant = (key, value) => batch(`${key} ${value}`, pair, Number(process.env.GAMES ?? 60), { ...DEFAULT_TACTICS, [key]: key === 'intensity' ? value : value.split('+') })
+const variant = (key, value) => batch(`${key} ${value}`, pair, Number(process.env.GAMES ?? 60), { ...DEFAULT_TACTICS, [key]: Array.isArray(DEFAULT_TACTICS[key]) ? value.split('+') : value })
 const SCENARIOS = {
   equal: () => batch('equal (hun 4-5)', [['hun-4', 'hun-5'], ['hun-5', 'hun-4']], 40),
   weak: () => batch('equal weak (isr 3-4)', [['isr-3', 'isr-4'], ['isr-4', 'isr-3']], 40),

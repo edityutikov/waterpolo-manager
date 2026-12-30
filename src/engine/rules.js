@@ -145,6 +145,24 @@ export function matchup(attack, defense) {
   return sum
 }
 
+// יתרון מספרי: איכות הזריקה כשמערך התקפה פוגש מערך הגנה, מעבר למה שהמיקומים במים כבר עושים.
+export const MAN_UP = {
+  '4-2': { zone: 0.93, press: 1.05 },
+  '3-3': { zone: 1.115, press: 1.01 },
+}
+// הגנה ב-5 על 6. ב-4 על 6 תמיד מכווצים. fail: מסירות כושלות של ההתקפה. drain: עייפות המגינים בזמן החיסרון.
+export const MAN_DOWN = {
+  zone: { fail: 1, steal: 1, block: 1, drain: 1 },
+  press: { fail: 1.6, steal: 1.8, block: 0.85, drain: 1.15 },
+}
+// שליפת שוער. window: שניות לסיום. gap: הפיגור המרבי. away: מרחק מהשער שממנו הוא נחשב ריק. field: יכולת השוער כשחקן שדה, מתוך ההוצאה. shot: איכות הזריקה, כי המערך הזה פחות מתורגל.
+export const PULL = { window: 120, gap: 3, ai: { gap: 2, big: 60, normal: 45 }, away: 4.5, sprint: 1.3, field: 0.8, shot: 0.78 }
+// זריקה לשער ריק. shoot: הסיכוי שממנו זורקים. counter: מתפרצות מול שער ריק.
+export const EMPTY = { base: 0.96, perMeter: 0.024, skill: 0.006, shoot: { field: 0.45, late: 0.3, keeper: 0.34 }, counter: 1.5 }
+
+export const BEST_MAN_UP = { zone: '3-3', press: '4-2' }
+export const BEST_MAN_DOWN = { '4-2': 'zone', '3-3': 'press' }
+
 // תרגול "התקפה", "הגנה" ו"משחק סנטר" ב-6 על 6: כמה כל אחד משנה ברמה 100 לעומת 50.
 // הסנטר נמדד מול תרגול הסנטר של היריבה, ולכן הוא עוזר גם לעצור את הסנטר שלה.
 export const NO_DRILLS = { attack: 50, defense: 50, center: 50 }

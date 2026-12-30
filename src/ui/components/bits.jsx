@@ -56,6 +56,7 @@ export function Condition({ player, className = '' }) {
 export const ConditionKey = ({ className = '' }) => <span className={`text-xs text-mist ${className}`}>ר = רעננות, כ = כושר משחק</span>
 
 // בחירה אחת מתוך כמה אפשרויות
+// note: שורה קטנה שנייה בכפתור, עם המצב הנוכחי של האפשרות
 export function Segmented({ options, value, onChange, label, compact = false }) {
   return (
     <div role="group" aria-label={label} className={`flex shrink-0 gap-1 rounded-xl bg-deep ${compact ? 'p-0.5' : 'p-1'}`}>
@@ -65,9 +66,10 @@ export function Segmented({ options, value, onChange, label, compact = false }) 
           type="button"
           aria-pressed={value === o.id}
           onClick={() => onChange(o.id)}
-          className={`min-h-10 flex-1 rounded-lg ${compact ? 'px-1' : 'px-2'} text-sm font-semibold whitespace-nowrap ${value === o.id ? 'bg-raised text-buoy' : 'text-mist'}`}
+          className={`min-h-10 flex-1 rounded-lg ${compact ? 'px-1' : 'px-2'} ${o.note ? 'text-xs leading-tight' : 'text-sm'} font-semibold whitespace-nowrap ${value === o.id ? 'bg-raised text-buoy' : 'text-mist'}`}
         >
           {o.name}
+          {o.note && <span className="num block font-normal">{o.note}</span>}
         </button>
       ))}
     </div>

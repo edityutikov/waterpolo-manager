@@ -6,7 +6,7 @@ import { gameSeed, hurtShare, sideClub, sideSquad } from '../world/prep.js'
 import { createRng } from '../world/rng.js'
 import { hurtableIds } from '../world/injuries.js'
 import { squadOf, userFixture } from '../world/squads.js'
-import { effect } from '../world/staff.js'
+import { effect, levelIn } from '../world/staff.js'
 import { pickBaseTactics } from './coachAI.js'
 import { MatchEngine } from './matchEngine.js'
 
@@ -36,7 +36,7 @@ export function createUserMatch(career, game = null) {
       drain: effect(career, 'fitness', 'drain', clubId),
       hurtable: hurtable(clubId),
       captainId: captainOf(career, clubId),
-      ...(mine && { powerplay: career.training.powerplay, mandown: career.training.mandown, cohesion: career.training.cohesion, zonal: career.training.zonal, drills: drillsOf(career) }),
+      ...(mine && { assistant: levelIn(career, 'assistant'), powerplay: career.training.powerplay, mandown: career.training.mandown, cohesion: career.training.cohesion, zonal: career.training.zonal, drills: drillsOf(career) }),
     }
   }
   return new MatchEngine({
@@ -44,6 +44,7 @@ export function createUserMatch(career, game = null) {
     away: side(fixture.away),
     seed,
     userTeam: fixture.home === career.clubId ? 0 : 1,
+    big: !game && fixture.comp !== 'league', // גביע, אירופה ופלייאוף
     knockout: game ? game.knockout : isKnockout(fixture),
   })
 }

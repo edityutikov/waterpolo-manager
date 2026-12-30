@@ -1,20 +1,22 @@
 import { SLOTS, positionFit } from '../data/positions.js'
 import { TALKS } from '../data/talks.js'
-import { ZONES, droppedSlots } from '../data/tactics.js'
+import { DEFAULT_TACTICS, ZONES, droppedSlots } from '../data/tactics.js'
 import { freshFactor, injuryFactor, sharpFactor } from '../world/condition.js'
 import { clamp, createRng } from '../world/rng.js'
-import { runCoachAI } from './coachAI.js'
+import { runCoachAI, watchManUp } from './coachAI.js'
 import { describe } from './commentary.js'
 import { DOUBT_FORM } from '../world/squads.js'
 import { HAND } from '../data/hands.js'
 import { bodyOf } from '../data/physique.js'
 import { decide, goalChance, isFouledOut, passSuccess, shotOutcome } from './decisions.js'
-import { hyp, isActive, manAdvantage, moveAgents, nearestOpponent, placeRestart, startLinePosition, toWorld, updateTargets } from './movement.js'
+import { fieldAdvantage, hyp, isActive, keeperUp, manAdvantage, moveAgents, nearestOpponent, placeRestart, startLinePosition, toWorld, updateTargets } from './movement.js'
 import { bestOrder, enterShooters, legalOrder, orderSize, penaltyChance, penaltyTakers, saveLevel, shootoutKeepers, shootoutPool, shotLevel } from './penalties.js'
+import { canPull, emptyChance, emptyOutcome, sendHome, settlePull, tryEmptyNet, updateExposed } from './pullKeeper.js'
 import { ATTACK, CONTACT, DEAD_TIME, DEFENSE, DIST, DROP, DT, NO_DRILLS, POOL, RULES, SHOOTING, TURNOVERS, blend, matchup, shootoutDecided } from './rules.js'
 import { lobEdge, passing, quickRelease } from './skills.js'
 import { BENCH_RECOVERY, maxSpeed, recover } from './stamina.js'
 import { NEUTRAL_MIND, TALK, aiTalk, deliverTalk, moodOf, refreshMind } from './talks.js'
+import { applyTip, createTips, tipView, updateTips } from './tips.js'
 import { counterTargets, decideCounter, openCounter } from './transition.js'
 
 // תכונות המשחק: מי ששובץ בספק חלש יותר, ועוזר המאמן מוסיף קור רוח
@@ -34,12 +36,14 @@ const newStats = () => ({ goals: 0, shots: 0, assists: 0, drawn: 0, steals: 0, b
 /**
  * מנוע המשחק. לא מכיר React, DOM או Canvas.
  * phase: swimoff | live | whistle | goal | penalty | timeout | break | shootout | finished
+ * big: משחק גביע, אירופה או פלייאוף. מאמן המחשב מהמר בו מוקדם יותר.
  * knockout: תיקו בתום 4 רבעים מוכרע בפנדלים
  * awaiting: 'break' | 'timeout' | 'penalty' | 'shootout' | null - המתנה להחלטת המאמן (רק כשיש userTeam)
  * autoPenalty: בחירת הזורק בפנדל של המשתמש אוטומטית, בלי לעצור
  */
 export class MatchEngine {
-  constructor({ home, away, seed, userTeam = null, knockout = false }) {
+  constructor({ home, away, seed, userTeam = null, knockout = false, big = false }) {
+    this.big = big
     this.knockout = knockout
     this.shootout = null
     this.rng = createRng(seed)
@@ -58,6 +62,8 @@ export class MatchEngine {
     this.possession = null
     this.awaiting = null
     this.events = []
+    this.goals = [] // יומן השערים, להמלצות העוזר: { team, slot, far, kind, at }
+    this.tips = createTips(userTeam === null ? 0 : [home, away][userTeam].assistant)
     this.fx = []
     this.lastPasser = null
     this.penalty = null
@@ -65,7 +71,7 @@ export class MatchEngine {
     this.sprinters = []
     this.coachTimer = 0
     this.driveTimer = 0
-    this.ball = { x: 10, y: 12.5, px: 10, py: 12.5, z: 0, vx: 0, vy: 0, mode: 'dead', holder: null, flight: null, decisionT: 0, protectedUntil: 0 }
+    this.ball = { x: 10, y: 12.5, px: 10, py: 12.5, z: 0, vx: 0, vy: 0, mode: 'dead', holder: null, flight: null, decisionT: 0, protectedUntil: 0, only: null }
 
     this.teams = [home, away].map((t, idx) => ({
       idx,
@@ -73,12 +79,15 @@ export class MatchEngine {
       dir: idx === 0 ? -1 : 1, // -1: תוקפת למעלה (y=0)
       score: 0,
       quarters: [0, 0, 0, 0],
-      tactics: { ...t.tactics },
+      tactics: { ...DEFAULT_TACTICS, ...t.tactics },
       baseTactics: { ...t.tactics },
       timeouts: RULES.TIMEOUTS,
       timeoutPending: false,
+      pull: false, // המאמן שלף את השוער
+      exposed: false, // השוער רחוק והשער ריק
       setPlay: null,
       nextSetPlay: null,
+      watch: { manUp: { id: null, n: 0, quarter: 0 }, manDown: { id: null, n: 0, quarter: 0 } }, // מה מאמן המחשב ראה, ומתי הגיב
       pendingSubs: [],
       captainId: t.captainId ?? null,
       lead: 0, // המנהיגות של הקפטן כשהוא במים, 0-1
@@ -94,7 +103,7 @@ export class MatchEngine {
       hurtable: t.hurtable ?? new Set(), // ריק: בלי פציעות מגע (כיול ובדיקות)
       isAI: idx !== userTeam,
       lockTactics: t.lockTactics ?? false, // לכיול: המאמן האוטומטי לא משנה טקטיקה
-      stats: { shots: 0, powerPlays: 0, powerGoals: 0, steals: 0, counters: 0, counterGoals: 0, penalties: 0, penaltyGoals: 0 },
+      stats: { shots: 0, powerPlays: 0, powerGoals: 0, steals: 0, counters: 0, counterGoals: 0, penalties: 0, penaltyGoals: 0, emptyGoals: 0 },
       roster: t.players.map((p) => ({
         id: p.id,
         name: p.name,
@@ -159,6 +168,7 @@ export class MatchEngine {
     updateTargets(this)
     counterTargets(this)
     moveAgents(this, DT)
+    updateExposed(this)
     this.updateRoster()
     this.updateBall()
   }
@@ -168,7 +178,10 @@ export class MatchEngine {
     this.clock -= tick
     const second = Math.floor(this.gameTime)
     this.gameTime += tick
-    if (Math.floor(this.gameTime) > second) refreshMind(this, 1)
+    if (Math.floor(this.gameTime) > second) {
+      refreshMind(this, 1)
+      if (this.tips.level) updateTips(this)
+    }
     for (const a of this.agents) if (isActive(a)) a.p.stats.seconds += tick
     const inShot = this.ball.mode === 'shot'
     if (this.clock <= 0 && !inShot) return this.endQuarter()
@@ -179,7 +192,7 @@ export class MatchEngine {
     for (const team of this.teams) {
       for (const p of team.roster) if (!inWater.has(p)) recover(p, BENCH_RECOVERY * DT)
       if (team.setPlay?.type === 'powerplay') {
-        const on = manAdvantage(this, team.idx) > 0
+        const on = fieldAdvantage(this, team.idx) > 0
         if (on) team.setPlay.active = true
         else if (team.setPlay.active) team.setPlay = null
       }
@@ -250,7 +263,7 @@ export class MatchEngine {
     this.shotClock = RULES.SHOT_CLOCK
     this.possession = null
     this.phase = 'swimoff'
-    Object.assign(this.ball, { x: 10, y: POOL.L / 2, px: 10, py: POOL.L / 2, z: 0, mode: 'dead', holder: null, lostBy: null })
+    Object.assign(this.ball, { x: 10, y: POOL.L / 2, px: 10, py: POOL.L / 2, z: 0, mode: 'dead', holder: null, lostBy: null, only: null })
     this.sprinters = this.teams.map((team) =>
       this.agents
         .filter((a) => a.team === team.idx && a.slot !== 'GK' && isActive(a))
@@ -260,6 +273,7 @@ export class MatchEngine {
   }
 
   endQuarter() {
+    this.tips.current = null
     this.counter = null
     const last = this.quarter >= RULES.QUARTERS
     if (last && this.knockout && this.teams[0].score === this.teams[1].score) return this.startShootout()
@@ -290,6 +304,8 @@ export class MatchEngine {
   // ---------- פנדלים להכרעה ----------
 
   startShootout() {
+    this.tips.current = null
+    for (const team of this.teams) team.pull = false
     this.ball.mode = 'dead'
     this.ball.holder = null
     this.possession = null
@@ -368,6 +384,7 @@ export class MatchEngine {
       b.decisionT -= DT
       if (b.decisionT > 0) return
       if (this.restart) return this.restartPass(h)
+      if (tryEmptyNet(this, h)) return
       if (this.counter?.team === h.team) decideCounter(this, h)
       else decide(this, h)
     } else if (b.mode === 'pass' || b.mode === 'shot') {
@@ -391,6 +408,7 @@ export class MatchEngine {
       let best = null
       let dist = 0.85
       for (const a of this.agents) {
+        if (b.only === 1 - a.team) continue
         const d = hyp(a.x - b.x, a.y - b.y)
         if (isActive(a) && d < dist) {
           dist = d
@@ -410,6 +428,7 @@ export class MatchEngine {
     b.flight = null
     b.reboundTeam = null
     b.cause = null
+    b.only = null
     if (b.lostBy && b.lostBy.team !== agent.team) b.lostBy.p.stats.turnovers++
     b.lostBy = null
     b.mustPass = false
@@ -445,7 +464,7 @@ export class MatchEngine {
   // lostBy: המוסר של מסירה שלא הגיעה. אם היריב יגיע אליה ראשון, זה איבוד שלו.
   setLoose(x, y, vx, vy, reboundTeam = null, cause = null, lostBy = null) {
     this.counter = null
-    Object.assign(this.ball, { lostBy, cause, mode: 'loose', holder: null, flight: null, x, y, vx, vy, z: 0, reboundTeam })
+    Object.assign(this.ball, { lostBy, cause, only: null, mode: 'loose', holder: null, flight: null, x, y, vx, vy, z: 0, reboundTeam })
   }
 
   fly(mode, from, flight) {
@@ -492,9 +511,10 @@ export class MatchEngine {
     const goalY = team.dir < 0 ? 0 : POOL.L
     const keeper = this.agents.find((a) => a.team !== shooter.team && a.slot === 'GK')
     const blocker = nearestOpponent(this, shooter).agent
-    const lob = !isPenalty && !counter && rng.chance(SHOOTING.lobRate)
+    const empty = !isPenalty && this.teams[keeper.team].exposed
+    const lob = !empty && !isPenalty && !counter && rng.chance(SHOOTING.lobRate)
     const chance = lob ? clamp(q * Math.exp(lobEdge(shooter, keeper) * SHOOTING.lob), 0.02, 0.88) : q
-    const outcome = shotOutcome(this, shooter, chance, { isPenalty, lob })
+    const outcome = empty ? emptyOutcome(this, shooter, Math.max(q, emptyChance(this, shooter))) : shotOutcome(this, shooter, chance, { isPenalty, lob })
     const sign = rng.chance(0.5) ? 1 : -1
     const to = {
       goal: { x: 10 + sign * rng.range(0.35, 1.3), y: goalY + team.dir * 0.6 },
@@ -511,12 +531,13 @@ export class MatchEngine {
     team.stats.shots++
     this.addFx('splash', shooter.x, shooter.y, 0.6)
     this.fly('shot', shooter, {
-      to, outcome, keeper, blocker, isPenalty, lob, direct, counter,
+      to, outcome, keeper, blocker, isPenalty, lob, direct, counter, empty,
       far: Math.abs(shooter.y - goalY) > DIST.six,
-      powerPlay: !isPenalty && manAdvantage(this, shooter.team) > 0,
+      powerPlay: !isPenalty && fieldAdvantage(this, shooter.team) > 0,
+      seven: !isPenalty && keeperUp(this, shooter.team),
       assist: isPenalty ? null : this.lastPasser,
       duration: lob ? 0.7 + dist / 7 : 0.25 + dist / 13,
-      height: lob ? 2.4 : 0.5,
+      height: lob ? 2.4 : empty && dist > 9 ? 1.6 : 0.5,
     })
   }
 
@@ -535,6 +556,11 @@ export class MatchEngine {
       if (outcome === 'save') this.gain(keeper, { cause: 'save' })
       else if (outcome === 'rebound') this.setLoose(b.x, keeper.y + back * 0.9, ...scatter(), by.team)
       else this.giveCorner(by.team, b.x)
+    } else if (outcome === 'miss' && f.empty) {
+      // אין שוער שיאסוף: כדור שער, והמגן הקרוב שוחה אליו
+      this.say('emptyMiss', { player: by.p, team: by.team })
+      this.setLoose(b.x, clamp(b.y, 0.6, POOL.L - 0.6), 0, 0)
+      this.ball.only = def
     } else if (outcome === 'miss') {
       this.say('miss', { player: by.p, team: by.team })
       this.gain(keeper)
@@ -565,16 +591,19 @@ export class MatchEngine {
     team.score++
     team.quarters[this.quarter - 1]++
     f.by.p.stats.goals++
-    f.keeper.p.stats.conceded++
+    if (f.empty) team.stats.emptyGoals++ // לא נזקף לשוער שלא היה בשער
+    else f.keeper.p.stats.conceded++
     if (f.isPenalty) team.stats.penaltyGoals++
     const assist = f.assist && f.assist !== f.by ? f.assist : null
     if (assist) assist.p.stats.assists++
     if (f.powerPlay) team.stats.powerGoals++
     if (f.counter) team.stats.counterGoals++
-    const type = f.isPenalty ? 'goalPenalty' : f.counter ? 'goalCounter' : f.powerPlay ? 'goalPower' : f.far ? 'goalFar' : assist ? 'goalAssist' : 'goal'
+    this.goals.push({ team: team.idx, slot: f.by.slot, far: f.far, kind: f.isPenalty ? 'penalty' : f.empty ? 'empty' : f.counter ? 'counter' : f.powerPlay ? 'power' : 'open', at: this.gameTime })
+    const type = f.isPenalty ? 'goalPenalty' : f.empty ? 'goalEmpty' : f.counter ? 'goalCounter' : f.powerPlay ? 'goalPower' : f.seven ? 'goalSeven' : f.far ? 'goalFar' : assist ? 'goalAssist' : 'goal'
     this.say(type, { player: f.by.p, other: assist?.p, team: team.idx })
     this.addFx('goal', this.ball.x, this.ball.y, 1.6, team.idx)
     f.by.p.morale = Math.min(100, f.by.p.morale + 2)
+    settlePull(this)
 
     for (const a of this.agents) if (a.state === 'excluded') a.timer = 0 // שער מחזיר את המורחק
     this.ball.mode = 'dead'
@@ -622,6 +651,7 @@ export class MatchEngine {
     victim.p.stats.drawn++
     const team = this.teams[def.team]
     this.teams[victim.team].stats.powerPlays++
+    watchManUp(this, victim.team)
     def.state = 'excluded'
     def.timer = RULES.EXCLUSION_SECONDS
     this.say('exclusion', { player: def.p, team: def.team, count: def.p.fouls })
@@ -704,8 +734,38 @@ export class MatchEngine {
       this.phase = 'shootout'
       this.timer = Infinity // עד שהכדור נוחת
     } else this.phase = 'live'
+    sendHome(this, this.teams[keeper.team])
     this.startShot(shooter, q, { isPenalty: true })
     this.penalty = null
+  }
+
+  // ---------- שליפת שוער ----------
+
+  // ביטול אפשרי תמיד. false = אי אפשר לשלוף עכשיו.
+  setPull(teamIdx, on) {
+    const team = this.teams[teamIdx]
+    if (team.pull === on || (on && !canPull(this, team))) return false
+    team.pull = on
+    this.say(on ? 'pullOn' : 'pullOff', { player: this.agents.find((a) => a.team === teamIdx && a.slot === 'GK').p, team: teamIdx })
+    return true
+  }
+
+  // ---------- המלצות העוזר ----------
+
+  applyTip = () => applyTip(this)
+
+  dismissTip() {
+    this.tips.current = null
+  }
+
+  muteTips(on) {
+    this.tips.muted = on
+    if (on) this.tips.current = null
+  }
+
+  // כמה זמן אמת ההמלצה כבר על המסך. נקרא מלולאת התצוגה, רק כשהמשחק רץ.
+  showTip(seconds) {
+    if (this.tips.current) this.tips.current.shown += seconds
   }
 
   // ---------- פסקי זמן ----------
@@ -728,6 +788,7 @@ export class MatchEngine {
     team.timeoutPending = false
     team.timeouts--
     this.counter = null
+    this.tips.current = null
     this.timeoutTeam = team.idx
     this.phase = 'timeout'
     this.timer = DEAD_TIME.timeout
@@ -944,6 +1005,7 @@ export class MatchEngine {
       penalty: this.awaiting === 'penalty' ? { takers: penaltyTakers(this, this.userTeam).map(shotView) } : null,
       order: this.awaiting === 'shootout' ? this.orderView(this.teams[this.userTeam]) : null,
       events: this.events.slice(-30),
+      tip: tipView(this),
       teams: this.teams.map((t) => ({
         club: t.club,
         score: t.score,
@@ -952,6 +1014,7 @@ export class MatchEngine {
         timeoutPending: t.timeoutPending,
         tactics: { ...t.tactics },
         setPlay: t.setPlay?.type ?? null,
+        pull: { on: t.pull, can: canPull(this, t), up: keeperUp(this, t.idx), exposed: t.exposed },
         captainId: t.captainId,
         talk: { stop: this.isTalkStop(), wait: Math.max(0, Math.ceil(t.talkReady - this.gameTime)), spoken: { ...t.spoken }, last: t.lastTalk },
         stats: totals(t),

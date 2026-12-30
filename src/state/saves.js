@@ -2,7 +2,7 @@ import { PORTRAIT_NAMES } from '../art/portraits.js'
 import { CLUBS } from '../data/clubs.js'
 import { FOCUS_IDS, MAX_SESSIONS, MIN_SESSIONS, unitsFor, unitsUsed } from '../data/training.js'
 import { ATTACK_TACTICS, DEFENSE_TACTICS, INTENSITIES, LEDGER_LABELS } from '../data/labels.js'
-import { TACTIC_SIDES, TACTIC_SPOTS, validChoice } from '../data/tactics.js'
+import { DEFAULT_TACTICS, MAN_DOWN_IDS, MAN_UP_IDS, TACTIC_SIDES, TACTIC_SPOTS, validChoice } from '../data/tactics.js'
 import { LEAGUES } from '../data/leagues.js'
 import { SLOTS, attrsOf } from '../data/positions.js'
 import { MAX_CONTRACT, MAX_LEVEL, ROLE_IDS } from '../data/staff.js'
@@ -279,9 +279,9 @@ export function validateCareer(c) {
   check(isList(c.fixtures, 1000, (f) => validFixture(f, c)) && validCompetitions(c))
   check(isList(c.prep, SEASON_WEEKS, (e) => validPrep(e, c)) && new Set(c.prep.map((e) => e.week)).size === c.prep.length)
   check(isLegalLineup(c.lineup, rosterOf(c)))
-  const { attack, defense, intensity, side, spot } = c.tactics
+  const { attack, defense, intensity, side, spot, manUp, manDown } = c.tactics
   check(validChoice(attack, idsOf(ATTACK_TACTICS)) && validChoice(defense, idsOf(DEFENSE_TACTICS)) && has(INTENSITIES, intensity))
-  check(TACTIC_SIDES.includes(side) && TACTIC_SPOTS.includes(spot))
+  check(TACTIC_SIDES.includes(side) && TACTIC_SPOTS.includes(spot) && MAN_UP_IDS.includes(manUp) && MAN_DOWN_IDS.includes(manDown))
   const { sessions, units } = c.training
   check(isInt(sessions, MIN_SESSIONS, MAX_SESSIONS) && isObject(units) && FOCUS_IDS.every((id) => isInt(units[id], 0, unitsFor(sessions))) && unitsUsed(units) <= unitsFor(sessions))
   check(Object.keys(DRILLS).every((k) => isNum(c.training[k], 0, 100)))
@@ -297,18 +297,25 @@ export function validateCareer(c) {
 
 const isNewer = (version) => Number.isInteger(version) && version > SAVE_VERSION
 
+// שדות שנוספו בתוך גרסה 9: שמירה שנוצרה לפניהם מקבלת את ברירת המחדל
+function withNewFields(career) {
+  if (!isObject(career?.tactics)) return career
+  const { manUp, manDown } = DEFAULT_TACTICS
+  return { ...career, tactics: { manUp, manDown, ...career.tactics } }
+}
+
 // כל קריאה של שמירה, מהדפדפן או מקובץ: גרסה קודמת מומרת, והתוצאה עוברת בדיקה מלאה.
 // המקור לא משתנה. הוא מוחלף רק בשמירה הבאה, אחרי שהקריירה נפתחה.
 function readCareer(career) {
   if (isNewer(career?.version)) throw new Error('השמירה נוצרה בגרסה חדשה יותר של המשחק. צריך לעדכן את המשחק כדי לפתוח אותה')
-  if (!canMigrate(career?.version)) return validateCareer(career)
+  if (!canMigrate(career?.version)) return validateCareer(withNewFields(career))
   let next
   try {
     next = migrateCareer(career)
   } catch {
     throw new Error(INVALID)
   }
-  return validateCareer(next)
+  return validateCareer(withNewFields(next))
 }
 
 export function loadCareer(slot, storage = localStorage) {

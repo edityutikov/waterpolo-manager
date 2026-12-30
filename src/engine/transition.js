@@ -1,6 +1,6 @@
 import { clamp } from '../world/rng.js'
 import { hyp, isActive, nearestOpponent, toAttack, toWorld } from './movement.js'
-import { COUNTER, DIST, INTENSITY, SHOOTING } from './rules.js'
+import { COUNTER, DIST, EMPTY, INTENSITY, SHOOTING } from './rules.js'
 import { handFactor, passing, saveSkill, shotSkill, steady } from './skills.js'
 import { maxSpeed } from './stamina.js'
 
@@ -30,7 +30,7 @@ export function counterOdds(m, winner, cause) {
   const edge = mean(runners.map(maxSpeed)) / mean(field(m, rival.idx).map(maxSpeed)) - 1
   const p =
     COUNTER.open[cause] * Math.exp(edge * COUNTER.speed) * Math.exp((passing(winner) - 65) * COUNTER.pass) *
-    team.att.counter * rival.att.exposed * rival.def.counter
+    team.att.counter * rival.att.exposed * rival.def.counter * (rival.exposed ? EMPTY.counter : 1)
   return clamp(p, 0, 0.85)
 }
 

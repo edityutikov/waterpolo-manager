@@ -29,6 +29,7 @@ export function useMatchLoop(engine, canvasRef, speed, paused) {
       const real = Math.min(0.1, Math.max(0, now - last) / 1000)
       last = now
       if (!control.current.paused && !engine.awaiting) {
+        engine.showTip(real)
         pending += real * GAME_SPEED * control.current.speed
         while (pending >= DT) {
           engine.step()

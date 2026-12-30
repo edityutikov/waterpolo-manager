@@ -30,7 +30,8 @@ for (const k of ['mid', 'late']) {
   test(`${k}: תוצאות, טבלה, שחקנים, חוזים וקופה נשמרים בדיוק`, () => {
     const [a, b] = [old[k], now[k]]
     assert.deepEqual([a.version, b.version, 'day' in b], [7, 9, false])
-    for (const key of ['seed', 'managerName', 'clubId', 'year', 'clubs', 'seeds', 'history', 'lineup', 'tactics', 'training', 'nextId']) assert.deepEqual(b[key], a[key], key)
+    for (const key of ['seed', 'managerName', 'clubId', 'year', 'clubs', 'seeds', 'history', 'lineup', 'training', 'nextId']) assert.deepEqual(b[key], a[key], key)
+    assert.deepEqual(b.tactics, { ...a.tactics, manUp: '4-2', manDown: 'zone' })
     assert.deepEqual(results(b), results(a))
     assert.deepEqual(b.fixtures.map((f) => [f.id, f.home, f.away, f.round]), a.fixtures.map((f) => [f.id, f.home, f.away, f.round]))
     for (const id of Object.keys(a.seeds)) assert.equal(leagueTable(b, id).reduce((s, r) => s + r.played, 0), 2 * a.fixtures.filter((f) => f.comp === 'league' && f.leagueId === id && f.result).length)

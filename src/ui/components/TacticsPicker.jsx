@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ATTACK_TACTICS, DEFENSE_TACTICS, INTENSITIES, SIDE_LABELS, SPOT_LABELS } from '../../data/labels.js'
+import { ATTACK_TACTICS, DEFENSE_TACTICS, INTENSITIES, MAN_DOWN, MAN_UP, SIDE_LABELS, SPOT_LABELS } from '../../data/labels.js'
 import { MAX_TACTICS, TACTIC_SIDES, TACTIC_SPOTS, tacticsClash, toggleTactic } from '../../data/tactics.js'
 import { Segmented } from './bits.jsx'
 
@@ -90,8 +90,37 @@ const Intensity = ({ tactics, onChange, compact }) => (
   </div>
 )
 
+const NUMBERS = [
+  { key: 'manUp', title: 'אחד יותר (6 על 5)', options: MAN_UP },
+  { key: 'manDown', title: 'אחד פחות (5 על 6)', options: MAN_DOWN },
+]
+const nameIn = (options, id) => options.find((o) => o.id === id).name
+
+// המערכים ביתרון ובחיסרון מספרי. rival: הטקטיקה של היריבה, רק במשחק החי.
+function ManUp({ tactics, rival, onChange, compact }) {
+  return (
+    <div className={compact ? 'space-y-1.5' : 'space-y-2'}>
+      {NUMBERS.map(({ key, title, options }) => (
+        <div key={key} role="group" aria-label={title}>
+          <p className={compact ? 'mb-0.5 text-xs text-mist' : 'mb-1 text-sm font-semibold'}>{title}</p>
+          <div className={`grid grid-cols-2 ${compact ? 'gap-1' : 'gap-2'}`}>
+            {options.map((o) => (
+              <Option key={o.id} option={o} on={tactics[key] === o.id} compact={compact} onClick={() => onChange({ [key]: o.id })} />
+            ))}
+          </div>
+        </div>
+      ))}
+      {rival && (
+        <p className="text-xs text-mist">
+          היריבה כרגע: <b className="text-foam">{nameIn(MAN_UP, rival.manUp)}</b> בהתקפה, <b className="text-foam">{nameIn(MAN_DOWN, rival.manDown)}</b> בהגנה
+        </p>
+      )}
+    </div>
+  )
+}
+
 // compact: לפאנל הצר של המשחק החי. קבוצה אחת בכל פעם, כדי שהכול ייכנס בלי גלילה.
-export default function TacticsPicker({ tactics, onChange, compact = false }) {
+export default function TacticsPicker({ tactics, rival = null, onChange, compact = false }) {
   const [shown, setShown] = useState('defense')
   if (compact) {
     const group = GROUPS.find((g) => g.key === shown)
@@ -102,9 +131,24 @@ export default function TacticsPicker({ tactics, onChange, compact = false }) {
           label="סוג טקטיקה"
           value={shown}
           onChange={setShown}
-          options={[...GROUPS.map(({ key, title }) => ({ id: key, name: `${title} ${countText(tactics[key])}` })), { id: 'intensity', name: 'עצימות' }]}
+          options={[
+            ...GROUPS.map(({ key, title }) => ({ id: key, name: title, note: countText(tactics[key]) })),
+            { id: 'intensity', name: 'עצימות', note: nameIn(INTENSITIES, tactics.intensity) },
+            { id: 'manUp', name: '6 על 5', note: tactics.manUp },
+          ]}
         />
-        {group ? <Choices group={group} tactics={tactics} onChange={onChange} compact /> : <Intensity tactics={tactics} onChange={onChange} compact />}
+        {group && (
+          <p className="truncate text-xs text-mist">
+            פעיל: <b className="text-buoy">{tactics[shown].map((id) => nameIn(group.options, id)).join(' + ')}</b>
+          </p>
+        )}
+        {group ? (
+          <Choices group={group} tactics={tactics} onChange={onChange} compact />
+        ) : shown === 'manUp' ? (
+          <ManUp tactics={tactics} rival={rival} onChange={onChange} compact />
+        ) : (
+          <Intensity tactics={tactics} onChange={onChange} compact />
+        )}
       </div>
     )
   }
@@ -120,6 +164,10 @@ export default function TacticsPicker({ tactics, onChange, compact = false }) {
           <Choices group={group} tactics={tactics} onChange={onChange} />
         </section>
       ))}
+      <section>
+        <h3 className="mb-1.5 font-bold">יתרון וחיסרון מספרי</h3>
+        <ManUp tactics={tactics} onChange={onChange} />
+      </section>
       <section>
         <h3 className="mb-1.5 font-bold">עצימות</h3>
         <Intensity tactics={tactics} onChange={onChange} />

@@ -8,7 +8,7 @@ import { gameName, seriesOfFixture, seriesStatus } from '../../world/playoffs.js
 import { prepNow, userFixture } from '../../world/squads.js'
 import { Button } from '../components/bits.jsx'
 import Sheet from '../components/Sheet.jsx'
-import CoachPanel, { SetPlayPicker } from '../match/CoachPanel.jsx'
+import CoachPanel, { PullButton, SetPlayPicker } from '../match/CoachPanel.jsx'
 import { isAutoPenalty, saveAutoPenalty } from '../match/autoPenalty.js'
 import MatchSummary from '../match/MatchSummary.jsx'
 import PenaltyPicker from '../match/PenaltyPicker.jsx'
@@ -18,6 +18,7 @@ import ShootoutOrder from '../match/ShootoutOrder.jsx'
 import StatsPanel from '../match/StatsPanel.jsx'
 import { TalkBar } from '../match/TalkPanel.jsx'
 import Ticker from '../match/Ticker.jsx'
+import TipBar from '../match/TipBar.jsx'
 import { useMatchLoop } from '../match/useMatchLoop.js'
 
 // כותרת משחק פלייאוף, עם מצב הסדרה: לפני המשחק, או אחריו כש-result ניתן
@@ -96,6 +97,19 @@ function LiveMatch({ engine, faces, hold, note, onFinish, onExit }) {
     engine.talk(userTeam, id, playerId)
     refresh()
   }
+  const pull = (on) => {
+    engine.setPull(userTeam, on)
+    refresh()
+  }
+  const applyTip = () => {
+    const next = engine.applyTip()
+    if (next) setTab(next)
+    refresh()
+  }
+  const closeTip = () => {
+    engine.dismissTip()
+    refresh()
+  }
   const side = userTeam === 0 ? 'home' : 'away'
 
   return (
@@ -127,7 +141,7 @@ function LiveMatch({ engine, faces, hold, note, onFinish, onExit }) {
                     }}
                   />
                 ) : (
-                  <Break snap={snap} team={snap.teams[userTeam]} margin={snap.teams[userTeam].score - snap.teams[1 - userTeam].score} onTalk={talk} onResume={resume} onTab={setTab} />
+                  <Break snap={snap} team={snap.teams[userTeam]} margin={snap.teams[userTeam].score - snap.teams[1 - userTeam].score} onTalk={talk} onPull={pull} onResume={resume} onTab={setTab} />
                 )}
               </section>
             </div>
@@ -140,7 +154,10 @@ function LiveMatch({ engine, faces, hold, note, onFinish, onExit }) {
             </section>
           )}
         </div>
-        <Ticker events={snap.events} note={note} />
+        <div className="relative shrink-0">
+          <Ticker events={snap.events} note={note} />
+          {snap.tip.current && <TipBar tip={snap.tip.current} onApply={applyTip} onClose={closeTip} />}
+        </div>
       </div>
 
       <CoachPanel
@@ -178,7 +195,7 @@ function LiveMatch({ engine, faces, hold, note, onFinish, onExit }) {
 }
 
 // פסק זמן או הפסקה בין רבעים: שיחה, תרגיל להתקפה הבאה, והמשך. הפאנל בצד נשאר פעיל לחילופים ולטקטיקה.
-function Break({ snap, team, margin, onTalk, onResume, onTab }) {
+function Break({ snap, team, margin, onTalk, onPull, onResume, onTab }) {
   const [home, away] = snap.teams
   const timeout = snap.awaiting === 'timeout'
   return (
@@ -192,6 +209,7 @@ function Break({ snap, team, margin, onTalk, onResume, onTab }) {
             </span>
           )}
         </h2>
+        {timeout && <PullButton pull={team.pull} onPull={onPull} />}
         <Button className="px-3 text-sm" onClick={() => onTab('subs')}>
           חילופים
         </Button>
