@@ -7,6 +7,7 @@ import { PREP_NAMES } from '../../data/prep.js'
 import { TYPE_NAMES, breakOf, seasonLabel, weekOf } from '../../world/calendar.js'
 import { COMP_NAMES, cupRun, roundName } from '../../world/cups.js'
 import { expiring } from '../../world/contracts.js'
+import { captainOf } from '../../world/captain.js'
 import { autoLineup, emptySlots, fullLineup, teamStrength } from '../../world/lineup.js'
 import { PLAYOFF_TEAMS, clubSeries, gameName, seriesOfFixture, seriesStatus } from '../../world/playoffs.js'
 import { isSeasonOver } from '../../world/seasonEnd.js'
@@ -16,6 +17,7 @@ import { canCancel, prepTitle, sideClub, weekBlock } from '../../world/prep.js'
 import { eventName, weekView } from '../../world/weekView.js'
 import { graduates } from '../../world/youth.js'
 import { Button, Card, Column, Columns, FormDots, SectionTitle, StaminaBar } from '../components/bits.jsx'
+import CaptainPicker from '../components/CaptainPicker.jsx'
 import ClubBadge from '../components/ClubBadge.jsx'
 import ClubLink from '../components/ClubLink.jsx'
 import FixtureList from '../components/FixtureList.jsx'
@@ -327,6 +329,8 @@ function NextMatch({ career, fixture, table, onPlay, onSquad, onClub }) {
   const mySquad = squadOf(career, clubId)
   const rivals = squadOf(career, rivalId)
   const missing = emptySlots(career.lineup).length
+  const noCaptain = captainOf(career) === null
+  const [choosing, setChoosing] = useState(false) // אין קפטן: בוחרים, ונכנסים ישר למשחק
   const mine = teamStrength(mySquad, fullLineup(career.lineup, mySquad))
   const theirs = teamStrength(rivals, autoLineup(rivals))
   const rivalPos = table.findIndex((r) => r.clubId === rivalId)
@@ -369,8 +373,14 @@ function NextMatch({ career, fixture, table, onPlay, onSquad, onClub }) {
           {missing === 1 ? 'חסרה עמדה אחת בהרכב' : `חסרות ${missing} עמדות בהרכב`}. צריך למלא את ההרכב לפני המשחק.
         </p>
       )}
+      {noCaptain && (
+        <p role="status" className="mt-2 rounded-xl bg-doubt px-3 py-1.5 text-sm font-semibold text-deep">
+          אין לקבוצה קפטן. צריך לבחור אחד לפני המשחק.
+        </p>
+      )}
+      {choosing && <CaptainPicker intro="הקפטן הקודם עזב. אחרי הבחירה המשחק מתחיל." onPicked={onPlay} onClose={() => setChoosing(false)} />}
       <div className="mt-2 flex gap-2">
-        <Button variant="primary" className="flex-1" disabled={missing > 0} onClick={onPlay}>
+        <Button variant="primary" className="flex-1" disabled={missing > 0} onClick={noCaptain ? () => setChoosing(true) : onPlay}>
           למשחק
         </Button>
         <Button className="flex-1 px-2 text-sm whitespace-nowrap" onClick={() => onClub(rivalId)}>

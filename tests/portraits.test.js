@@ -25,7 +25,7 @@ test('פורטרטים: בדיוק 224 קובצי WebP מרובעים, במשק�
 
 test('פורטרטים: המאגר לפי תפקיד וגיל, כולל הגבולות', () => {
   const group = (age, position = 'LW') => portraitGroup({ age, position })
-  assert.deepEqual([14, 21, 22, 29, 30, 39].map((a) => group(a)), ['young', 'young', 'prime', 'prime', 'vet', 'vet'])
+  assert.deepEqual([14, 20, 21, 29, 30, 39].map((a) => group(a)), ['young', 'young', 'prime', 'prime', 'vet', 'vet'])
   assert.deepEqual([15, 25, 26, 38].map((a) => group(a, 'GK')), ['gk', 'gk', 'gk', 'gk'])
   const career = make()
   for (const p of [...Object.values(career.players), ...youthPlayers(career), ...Object.values(career.freeAgents)]) {
@@ -35,11 +35,13 @@ test('פורטרטים: המאגר לפי תפקיד וגיל, כולל הגבו
   }
 })
 
-test('פורטרטים: שוערים מקבלים את החצי שלהם, וגולשים לשני רק כשהוא מלא', () => {
+test('פורטרטים: שוערים מקבלים את החצי שלהם, בוגרים בלי פני נער, וגולשים רק כשנגמר', () => {
   const half = (age, n) => [...assignPortraits(many(n, { position: 'GK', age })).values()].filter((x) => indexOf(x) < 16).length
-  assert.equal(half(25, 16), 16)
+  const names = [...assignPortraits(many(8, { position: 'GK', age: 24 })).values()].map(indexOf)
+  assert.ok(names.every((i) => i < 16 && !BOYS.gk.includes(i)))
+  assert.equal(half(18, 16), 16)
   assert.equal(half(26, 16), 0)
-  assert.equal(half(25, 20), 16)
+  assert.equal(half(18, 20), 16)
   assert.equal(new Set(assignPortraits(many(32, { position: 'GK', age: 30 })).values()).size, 32)
 })
 

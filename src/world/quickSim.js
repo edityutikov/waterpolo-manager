@@ -1,4 +1,4 @@
-import { FIELD_SLOTS } from '../data/positions.js'
+import { SLOTS, FIELD_SLOTS } from '../data/positions.js'
 import { pickBaseTactics } from '../engine/coachAI.js'
 import { PAIR_SHARE, shootoutDecided } from '../engine/rules.js'
 import { autoLineup, matchSquad, teamStrength } from './lineup.js'
@@ -32,6 +32,17 @@ export function expectedGoals(att, def, homeFactor = 1) {
   return clamp(BASE_GOALS * Math.exp(GAP_FACTOR * gap) * homeFactor, 2.5, 24)
 }
 
+// ניסיון הפותחים והמנהיגות של הקפטן, יחסית ליריבה. מה שאחת מרוויחה השנייה מפסידה, ולכן ממוצע השערים לא זז.
+const MIND = { experience: 0.001, captain: 0.012, shootout: 0.001 }
+function mindOf(squad, lineup, captainId) {
+  const starters = squad.filter((p) => SLOTS.some((s) => lineup.starters[s] === p.id))
+  const captain = starters.find((p) => p.id === captainId)
+  return {
+    experience: starters.reduce((s, p) => s + p.experience, 0) / starters.length,
+    lead: captain ? captain.leadership / 99 : 0,
+  }
+}
+
 function simSide(rng, squad, lineup, lambda, rotate) {
   const quarters = [0, 1, 2, 3].map(() => rng.poisson(lambda / 4))
   const goals = quarters.reduce((s, g) => s + g, 0)
@@ -56,11 +67,11 @@ function simSide(rng, squad, lineup, lambda, rotate) {
   return { goals, quarters, players }
 }
 
-function simShootout(rng, home, away) {
+function simShootout(rng, home, away, calm) {
   const shots = [[], []]
   const goals = [0, 0]
   const chance = (att, def) => clamp(0.74 + (att.attack - def.keeper) * 0.006, 0.5, 0.92)
-  const p = [chance(home, away), chance(away, home)]
+  const p = [chance(home, away) + calm, chance(away, home) - calm]
   for (let turn = rng.int(0, 1); !shootoutDecided(shots, goals); turn = 1 - turn) {
     const scored = rng.chance(p[turn])
     shots[turn].push(scored)
@@ -75,8 +86,8 @@ const SECONDS = { keeper: 32 * 60, starter: 22 * 60, bench: 8.5 * 60 }
 const ROTATION = { keeper: 18 * 60, backup: 14 * 60, starter: 16 * 60, bench: 13.7 * 60 }
 
 // knockout: תיקו מוכרע בפנדלים. neutral: בלי יתרון ביתיות. rotate: משחק הכנה, עם חלוקת דקות רחבה.
-// lineups, tactics: [בית, חוץ], ומה שחסר נבחר לבד.
-export function quickSim(homePlayers, awayPlayers, seed, { knockout = false, neutral = false, rotate = false, lineups = [], tactics = [] } = {}) {
+// lineups, tactics: [בית, חוץ], ומה שחסר נבחר לבד. captains: מזהי הקפטנים, ומי שאין לו קפטן פשוט לא מקבל בונוס.
+export function quickSim(homePlayers, awayPlayers, seed, { knockout = false, neutral = false, rotate = false, lineups = [], tactics = [], captains = [] } = {}) {
   const rng = createRng(seed)
   const hl = lineups[0] ?? autoLineup(homePlayers)
   const al = lineups[1] ?? autoLineup(awayPlayers)
@@ -84,7 +95,10 @@ export function quickSim(homePlayers, awayPlayers, seed, { knockout = false, neu
   const awaySquad = matchSquad(awayPlayers, al)
   const hs = teamStrength(homeSquad, hl)
   const as = teamStrength(awaySquad, al)
-  const bonus = neutral ? 1 : HOME_BONUS
+  const [hm, am] = [mindOf(homeSquad, hl, captains[0]), mindOf(awaySquad, al, captains[1])]
+  const older = clamp(hm.experience - am.experience, -40, 40)
+  const mind = Math.exp(older * MIND.experience + (hm.lead - am.lead) * MIND.captain)
+  const bonus = (neutral ? 1 : HOME_BONUS) * mind
   const plans = createRng(seed ^ 0x1234)
   const [ht, at] = [homeSquad, awaySquad].map((squad, i) => tactics[i] ?? pickBaseTactics(squad, plans))
   const home = simSide(rng, homeSquad, hl, expectedGoals(hs, as, bonus) * tacticEdge(ht.attack, at.defense), rotate)
@@ -95,7 +109,7 @@ export function quickSim(homePlayers, awayPlayers, seed, { knockout = false, neu
     home: home.goals,
     away: away.goals,
     quarters: home.quarters.map((g, i) => [g, away.quarters[i]]),
-    shootout: knockout && home.goals === away.goals ? simShootout(rng, hs, as) : null,
+    shootout: knockout && home.goals === away.goals ? simShootout(rng, hs, as, older * MIND.shootout) : null,
     players: { ...home.players, ...away.players },
   }
 }

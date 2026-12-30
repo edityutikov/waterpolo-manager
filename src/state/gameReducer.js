@@ -1,6 +1,7 @@
 import { FOCUS_IDS, loadOf, trimUnits, unitsFor, unitsUsed } from '../data/training.js'
 import { SLOTS } from '../data/positions.js'
 import { advance, advanceToEvent } from '../world/advance.js'
+import { setCaptain } from '../world/captain.js'
 import { offerContract, releasePlayer } from '../world/contracts.js'
 import { setWageCap } from '../world/finance.js'
 import { readInbox } from '../world/inbox.js'
@@ -72,6 +73,8 @@ function careerReducer(career, action) {
       return offerContract(career, action.playerId, action.salary, action.years)
     case 'RELEASE_PLAYER':
       return releasePlayer(career, action.playerId)
+    case 'SET_CAPTAIN':
+      return setCaptain(career, action.playerId)
     case 'TOGGLE_LISTED':
       return toggleListed(career, action.playerId)
     case 'ANSWER_OFFER':

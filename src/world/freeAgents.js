@@ -1,6 +1,7 @@
 import { LEAGUES } from '../data/leagues.js'
 import { SLOTS } from '../data/positions.js'
 import { SEASON_WEEKS, weeksLeft } from './calendar.js'
+import { lockFaces } from './faces.js'
 import { createPlayer, freeNumber, levelOf, priceOf, startContract } from './players.js'
 import { createRng, hashSeed } from './rng.js'
 import { SQUAD_SIZE, foreignCap, foreignCount, futureSquadOf, hasForeignRoom, isForeign, leagueClubIds, squadOf } from './squads.js'
@@ -98,7 +99,7 @@ export function freeWeek(career) {
   if (!buyers.length) return next
   const club = rng.pick(buyers)
   delete agents[player.id]
-  return { ...next, players: { ...career.players, [player.id]: joinClub(player, club.id, squadOf(career, club.id), { contract: rng.int(1, 2) }) } }
+  return lockFaces({ ...next, players: { ...career.players, [player.id]: joinClub(player, club.id, squadOf(career, club.id), { contract: rng.int(1, 2) }) } }, [player.id])
 }
 
 // ---------- בוגרי הנוער שלא הוחתמו ----------
@@ -119,7 +120,7 @@ export function placeGraduate(career, player) {
   const home = buyers.filter((c) => c.leagueId === career.clubs[career.clubId].leagueId)
   const club = rng.pick(home.length ? home : buyers)
   const signed = joinClub(toFree(player), club.id, squadOf(career, club.id), { contract: 4 })
-  return { next: { ...career, players: { ...career.players, [player.id]: signed } }, fate: 'signed', club }
+  return { next: lockFaces({ ...career, players: { ...career.players, [player.id]: signed } }, [player.id]), fate: 'signed', club }
 }
 
 // במעבר עונה: קבוצת מחשב שחסר לה שחקן בעמדה מחפשת קודם במאגר. השחקן שנמצא יוצא ממנו.

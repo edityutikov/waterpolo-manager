@@ -3,7 +3,9 @@ import { DEFAULT_TACTICS } from '../data/tactics.js'
 import { LEAGUES } from '../data/leagues.js'
 import { DEFAULT_SESSIONS, NEW_DRILLS, defaultUnits } from '../data/training.js'
 import { bosmanDate, buildCalendar } from './calendar.js'
+import { naturalCaptains } from './captain.js'
 import { openingCupFixtures } from './cups.js'
+import { lockFaces } from './faces.js'
 import { EURO_ENTRY, pay, payroll, seasonBudgets } from './finance.js'
 import { openingPool } from './freeAgents.js'
 import { autoLineup } from './lineup.js'
@@ -16,7 +18,7 @@ import { contractNotice } from './contracts.js'
 import { emptyMarket } from './transfers.js'
 import { createYouth } from './youth.js'
 
-export const SAVE_VERSION = 8
+export const SAVE_VERSION = 9
 export const FIRST_YEAR = 2026
 
 // פתיחת עונה: לוח ליגות, הגרלות גביעים, יומן כספים, תקציבים ומועמדים חדשים לצוות. נדרש career.seeds.
@@ -28,6 +30,7 @@ export function openSeason(career) {
     calendar,
     date: calendar[0].date,
     prep: [],
+    captainOpen: true,
     market: { ...career.market, approachFrom: bosmanDate(calendar) },
     fixtures: LEAGUES.flatMap((l) => createSchedule(l.id, leagueClubIds(career, l.id), seed, calendar)),
     finance: { opening: career.clubs[career.clubId].budget, ledger: [], transferBudget: 0, wageCap: 0 },
@@ -70,6 +73,7 @@ export function createCareer({ seed, managerName, clubId, customClub }) {
     players,
     seeds,
     nextId: 1,
+    captains: naturalCaptains({ clubs, players }),
     lineup: autoLineup(squadOf({ players }, clubId)),
     tactics: DEFAULT_TACTICS,
     training: { sessions: DEFAULT_SESSIONS, units: defaultUnits(), powerplay: 50, mandown: 50, cohesion: 50, zonal: 50, ...NEW_DRILLS },
@@ -81,5 +85,5 @@ export function createCareer({ seed, managerName, clubId, customClub }) {
     staff: createAllStaff(seed, clubs),
     staffMarket: [],
   }
-  return contractNotice(openSeason(createYouth(career)))
+  return lockFaces(contractNotice(openSeason(createYouth(career))))
 }

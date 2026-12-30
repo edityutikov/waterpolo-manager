@@ -1,7 +1,9 @@
 import { formatClock } from '../format.js'
 
+const TALK_TONE = { Good: 'text-kelp', Meh: 'text-mist', Bad: 'text-rope' }
 const TONE = (type) =>
-  type.startsWith('goal') || type === 'shootoutGoal' || type === 'shootoutEnd' ? 'font-bold text-buoy' : type === 'exclusion' || type === 'foulOut' || type === 'penalty' ? 'text-rope' : ''
+  TALK_TONE[/^(?:talk|solo)(Good|Meh|Bad)$/.exec(type)?.[1]] ??
+  (type.startsWith('goal') || type === 'shootoutGoal' || type === 'shootoutEnd' ? 'font-bold text-buoy' : type === 'exclusion' || type === 'foulOut' || type === 'penalty' ? 'text-rope' : '')
 
 // שורת שידור חיה: האירוע האחרון, ולידו הקודם אם יש מקום. note: מצב הסדרה בפלייאוף, במקום האירוע הקודם.
 export default function Ticker({ events, note }) {

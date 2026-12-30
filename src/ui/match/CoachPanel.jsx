@@ -4,21 +4,24 @@ import { Segmented } from '../components/bits.jsx'
 import MuteButton from '../components/MuteButton.jsx'
 import TacticsPicker from '../components/TacticsPicker.jsx'
 import SubsPanel from './SubsPanel.jsx'
+import TalkPanel from './TalkPanel.jsx'
 
 const TABS = [
   { id: 'tactics', name: 'טקטיקה' },
   { id: 'subs', name: 'חילופים' },
+  { id: 'talk', name: 'שיחה' },
 ]
 const SPEEDS = [1, 2, 4]
 
 // פאנל קבוע לצד הבריכה. פסק הזמן ושליטת המשחק גלויים תמיד, ורק האמצע מתחלף.
-export default function CoachPanel({ snap, engine, userTeam, faces, refresh, tab, onTab, speed, onSpeed, paused, onPause, onLeave }) {
+export default function CoachPanel({ snap, engine, userTeam, faces, refresh, tab, onTab, speed, onSpeed, paused, onPause, onLeave, autoPenalty, onAutoPenalty }) {
   const team = snap.teams[userTeam]
   const act = (fn) => {
     fn()
     refresh()
   }
-  const stopped = Boolean(snap.awaiting) || Boolean(snap.shootout) || ['goal', 'break', 'timeout'].includes(snap.phase)
+  const margin = team.score - snap.teams[1 - userTeam].score
+  const stopped = Boolean(snap.awaiting && snap.awaiting !== 'penalty') || Boolean(snap.shootout) || ['goal', 'break', 'timeout'].includes(snap.phase)
   const noTimeout = !team.timeoutPending && (team.timeouts === 0 || stopped)
 
   return (
@@ -27,13 +30,21 @@ export default function CoachPanel({ snap, engine, userTeam, faces, refresh, tab
       className="flex w-[30%] max-w-96 min-w-60 shrink-0 flex-col gap-1.5 border-s border-line bg-surface pt-[max(0.375rem,env(safe-area-inset-top))] pr-2 pb-[max(0.375rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))]"
     >
       <Segmented label="אזור ניהול" options={TABS} value={tab} onChange={onTab} compact />
-      <div className="scroll-thin -mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-0.5">
+      <div key={tab} className="scroll-thin -mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-0.5">
         {tab === 'tactics' ? (
-          <TacticsPicker compact tactics={team.tactics} onChange={(patch) => act(() => engine.setTactics(userTeam, patch))} />
+          <>
+            <TacticsPicker compact tactics={team.tactics} onChange={(patch) => act(() => engine.setTactics(userTeam, patch))} />
+            <button type="button" aria-pressed={autoPenalty} onClick={() => onAutoPenalty(!autoPenalty)} className="mt-1.5 flex min-h-10 w-full items-center justify-between gap-2 rounded-lg bg-deep px-2 text-xs font-semibold">
+              <span className="text-mist">הזורק בפנדל</span>
+              <span className={autoPenalty ? 'text-buoy' : ''}>{autoPenalty ? 'תמיד אוטומטי' : 'אני בוחר'}</span>
+            </button>
+          </>
+        ) : tab === 'talk' ? (
+          <TalkPanel team={team} closed={Boolean(snap.shootout)} margin={margin} onTalk={(id, playerId) => act(() => engine.talk(userTeam, id, playerId))} />
         ) : (
           <SubsPanel
             team={team}
-            margin={team.score - snap.teams[1 - userTeam].score}
+            margin={margin}
             side={userTeam === 0 ? 'home' : 'away'}
             faces={faces}
             stopped={stopped}
@@ -76,7 +87,7 @@ export function SetPlayPicker({ onPick }) {
   return (
     <div className="grid grid-cols-3 gap-2">
       {SET_PLAYS.map((o) => (
-        <button key={o.id} type="button" onClick={() => onPick(o.id)} className="min-h-14 rounded-xl bg-raised px-3 py-2 text-start active:bg-line">
+        <button key={o.id} type="button" onClick={() => onPick(o.id)} className="min-h-14 rounded-xl bg-raised px-2.5 py-1.5 text-start active:bg-line">
           <span className="block leading-tight font-bold">{o.name}</span>
           <span className="mt-0.5 block text-xs leading-snug text-mist">{o.hint}</span>
         </button>

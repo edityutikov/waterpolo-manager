@@ -1,4 +1,6 @@
+import { settleCaptains } from './captain.js'
 import { addDays, isBosmanOpen, isWindowOpen } from './calendar.js'
+import { lockFaces } from './faces.js'
 import { committedWages, pay, spendable } from './finance.js'
 import { notify } from './inbox.js'
 import { repairLineup } from './lineup.js'
@@ -160,6 +162,7 @@ function refill(career, clubId, position) {
 function deliver(career, deals) {
   let next = collectSales({ ...career, players: movePlayers(career.players, deals) }, deals)
   for (const { playerId, from } of deals) if (from !== next.clubId) next = refill(next, from, next.players[playerId].position)
+  next = settleCaptains(career, lockFaces(next, deals.map((d) => d.playerId)))
   return { ...next, lineup: repairLineup(next.lineup, squadOf(next, next.clubId)) }
 }
 

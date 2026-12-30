@@ -147,6 +147,19 @@ function drawPlayer(ctx, v, { a, X, Y }, engine, now) {
   ctx.fillStyle = cap.text
   ctx.fillText(String(a.p.number), 0, 0.05)
 
+  // C ליד הכובע של הקפטן
+  if (engine.teams[a.team].captainId === a.p.id) {
+    ctx.fillStyle = '#ffd23f'
+    ctx.strokeStyle = '#071723'
+    ctx.lineWidth = 0.07
+    circle(ctx, 0.74, -0.62, 0.36)
+    ctx.fill()
+    ctx.stroke()
+    ctx.fillStyle = '#071723'
+    ctx.font = '800 0.54px system-ui, sans-serif'
+    ctx.fillText('C', 0.74, -0.59)
+  }
+
   if (excluded) {
     const pulse = 0.5 + 0.5 * Math.sin(now * 6)
     ctx.strokeStyle = `rgba(255, 75, 69, ${0.55 + pulse * 0.45})`

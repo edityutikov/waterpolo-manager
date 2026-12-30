@@ -1,7 +1,7 @@
 import { clamp } from '../world/rng.js'
 import { hyp, isActive, nearestOpponent, toAttack, toWorld } from './movement.js'
 import { COUNTER, DIST, INTENSITY, SHOOTING } from './rules.js'
-import { handFactor, passing, saveSkill, shotSkill } from './skills.js'
+import { handFactor, passing, saveSkill, shotSkill, steady } from './skills.js'
 import { maxSpeed } from './stamina.js'
 
 /**
@@ -140,6 +140,7 @@ export function counterShotChance(m, a, type) {
   q *= handFactor(a, false)
   q *= 0.7 + 0.3 * clamp((near.dist - 0.9) / 1.5, 0, 1)
   q *= 1 - Math.max(0, d - DIST.penalty) * 0.07
+  q *= (1 + a.p.mind.shot) * (1 - keeper.p.mind.guard * 0.4)
   return clamp(q, 0.1, 0.9)
 }
 
@@ -162,7 +163,7 @@ export function decideCounter(m, h) {
   if (near.agent && near.dist < 1.5 && m.time > ball.protectedUntil) {
     const behind = spot(m, h.team, near.agent).d > d + 0.2
     const intensity = INTENSITY[m.teams[1 - h.team].tactics.intensity]
-    if (behind && rng.chance(COUNTER.behindFoul * intensity.foul)) {
+    if (behind && rng.chance(COUNTER.behindFoul * intensity.foul * steady(near.agent.p) * (1 - near.agent.p.mind.foul))) {
       if (d <= DIST.six) m.callPenalty(near.agent, h)
       else m.callExclusion(near.agent, h)
       return

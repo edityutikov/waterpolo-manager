@@ -2,6 +2,9 @@ import { WEIGHTS, attrsOf } from '../data/positions.js'
 import { WEEK_SHARE, eventsOn, isSeasonOver as isOver } from './calendar.js'
 import { DEFAULT_SESSIONS, loadOf } from '../data/training.js'
 import { playSharpness, restSharpness, summerSharpness, trainingFloor } from './condition.js'
+import { captainOf } from './captain.js'
+import { growLeadership } from './experience.js'
+import { lockFaces } from './faces.js'
 import { notify } from './inbox.js'
 import { repairLineup } from './lineup.js'
 import { pay } from './finance.js'
@@ -244,7 +247,7 @@ export function promoteYouth(career, id) {
   // בספסל שהתקצר בגלל פצועים הוא נכנס מיד לטופס
   const lineup = repairLineup(career.lineup, [...squad, senior])
   return notify(
-    { ...career, players: { ...career.players, [id]: senior }, lineup, youth: cleanWatch(youth), nextId: maker.nextId },
+    lockFaces({ ...career, players: { ...career.players, [id]: senior }, lineup, youth: cleanWatch(youth), nextId: maker.nextId }),
     'youth',
     `${player.name}, בן ${player.age}, עלה מהנוער לסגל הבוגרים.`,
   )
@@ -265,6 +268,7 @@ export const layerFor = (career, player) =>
 export function returnBlock(career, player) {
   if (!isYouthAge(player)) return `אפשר להחזיר לנוער רק בגיל ${PROMOTE_AGE}-${GRADUATE_AGE}`
   if (isOver(career)) return 'העונה הסתיימה. אפשר להחזיר לנוער מתחילת העונה הבאה'
+  if (captainOf(career) === player.id) return 'הוא הקפטן. אי אפשר להחזיר אותו לנוער'
   if (pendingDeal(career, player.id)) return 'כבר סוכמה העברה של השחקן'
   if (player.injury) return 'השחקן פצוע. אפשר להחזיר אותו לנוער אחרי שיחלים'
   const block = leaveBlock(squadOf(career, career.clubId), player) ?? leaveBlock(futureSquadOf(career, career.clubId), player)
@@ -313,6 +317,7 @@ const ageYouth = (p) => ({
   ...resetSeason(p),
   age: p.age + 1,
   startOverall: p.overall,
+  leadership: growLeadership(p.leadership, p.age + 1),
   ...priceOf({ ...p, age: p.age + 1 }),
   ...(p.contract > 1 && { salary: p.salary }),
   contract: Math.max(0, p.contract - 1),

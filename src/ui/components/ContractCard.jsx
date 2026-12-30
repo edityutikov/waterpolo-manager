@@ -2,6 +2,7 @@ import { Minus, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useGame } from '../../state/useGame.js'
 import { seasonLabel } from '../../world/calendar.js'
+import { isCaptain, leaveBlow } from '../../world/captain.js'
 import { MAX_ROUNDS, askingTerms, kindOf, releaseBlock, signingBonus, talkBlock, termsBlock, yearsRange } from '../../world/contracts.js'
 import { releaseCost } from '../../world/freeAgents.js'
 import { needsContract } from '../../world/youth.js'
@@ -120,6 +121,13 @@ export function ContractActions({ player: p }) {
   )
 }
 
+// לפני מכירה או שחרור של הקפטן
+export function CaptainWarning({ player }) {
+  const { career } = useGame()
+  if (!isCaptain(career, player)) return null
+  return <p className="num mt-2 rounded-xl bg-doubt px-3 py-1.5 text-sm font-semibold text-deep">הוא הקפטן. ביום שהוא יעזוב, המורל של כל הסגל ירד ב-{leaveBlow(player)} נקודות, ותצטרך לבחור קפטן חדש.</p>
+}
+
 function Release({ player: p }) {
   const { career, dispatch } = useGame()
   const blocked = releaseBlock(career, p)
@@ -137,6 +145,7 @@ function Release({ player: p }) {
         )}{' '}
         הוא יעבור מיד לשוק החופשיים, ואי אפשר לבטל.
       </p>
+      <CaptainWarning player={p} />
       <Button variant="danger" className="mt-2 w-full text-sm" onClick={() => dispatch({ type: 'RELEASE_PLAYER', playerId: p.id })}>
         לשחרר את {p.name}
       </Button>

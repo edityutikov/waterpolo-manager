@@ -200,7 +200,7 @@ test('פציעת מגע במשחק חי: נדירה, מוציאה את השחק�
     const m = createUserMatch({ ...start, seed })
     while (m.phase !== 'finished') {
       m.step()
-      if (m.phase === 'break') m.resume()
+      if (m.awaiting) m.resume()
     }
     matches++
     const result = m.result()

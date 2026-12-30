@@ -17,6 +17,7 @@ const options = (seed = 1) => ({ home: side('hun-1'), away: side('hun-2'), seed 
 // מנוע במצב משחק חי, עם כדור אצל שחקן שדה, ובלי החלטות אקראיות
 function live(seed = 1, userTeam = 0) {
   const m = new MatchEngine({ ...options(seed), userTeam })
+  m.autoPenalty = true // בלי לעצור לבחירת זורק
   while (m.phase !== 'live' || m.ball.mode !== 'held' || m.ball.holder.slot === 'GK') m.step()
   return m
 }

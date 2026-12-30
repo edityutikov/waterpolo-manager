@@ -18,7 +18,7 @@ const side = (id, tactics) => {
   const lineup = autoLineup(squadOf(career, id))
   const first = new Set(Object.values(lineup.starters))
   const players = squadOf(career, id).map((p) => ({ ...p, sharpness: first.has(p.id) ? 82 : 66 }))
-  return { club: career.clubs[id], players, lineup, tactics: tactics ?? pickBaseTactics(players, rng), lockTactics: Boolean(tactics) }
+  return { club: career.clubs[id], players, lineup, tactics: tactics ?? pickBaseTactics(players, rng), lockTactics: Boolean(tactics), captainId: career.captains[id] }
 }
 
 function batch(label, pairs, n, homeTactics) {

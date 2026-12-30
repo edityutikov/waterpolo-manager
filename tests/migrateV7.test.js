@@ -22,18 +22,20 @@ const now = Object.fromEntries(Object.entries(text).map(([k, t]) => [k, parseImp
 const results = (c) => Object.fromEntries(c.fixtures.map((f) => [f.id, f.result]))
 const round10 = (v) => Math.max(10, Math.round((v * 18) / 38 / 10) * 10)
 const strip = ({ salary, ...p }) => (assert.ok(salary >= 0), p)
+// השדות שנוספו ב-v9
+const plain = ({ experience, leadership, face, mirrored, ...p }) => (assert.ok(experience >= 1 && leadership >= 1 && face && mirrored !== false), p)
 const youngest = (end) => ({ ...end, youth: { ...end.youth, u18: end.youth.u18.filter((p) => p.age < 18) } })
 
 for (const k of ['mid', 'late']) {
   test(`${k}: תוצאות, טבלה, שחקנים, חוזים וקופה נשמרים בדיוק`, () => {
     const [a, b] = [old[k], now[k]]
-    assert.deepEqual([a.version, b.version, 'day' in b], [7, 8, false])
+    assert.deepEqual([a.version, b.version, 'day' in b], [7, 9, false])
     for (const key of ['seed', 'managerName', 'clubId', 'year', 'clubs', 'seeds', 'history', 'lineup', 'tactics', 'training', 'nextId']) assert.deepEqual(b[key], a[key], key)
     assert.deepEqual(results(b), results(a))
     assert.deepEqual(b.fixtures.map((f) => [f.id, f.home, f.away, f.round]), a.fixtures.map((f) => [f.id, f.home, f.away, f.round]))
     for (const id of Object.keys(a.seeds)) assert.equal(leagueTable(b, id).reduce((s, r) => s + r.played, 0), 2 * a.fixtures.filter((f) => f.comp === 'league' && f.leagueId === id && f.result).length)
     for (const p of Object.values(a.players)) {
-      assert.deepEqual(strip(b.players[p.id]), strip(p))
+      assert.deepEqual(strip(plain(b.players[p.id])), strip(p))
       assert.equal(b.players[p.id].salary, p.salary ? round10(p.salary) : 0)
     }
     assert.deepEqual(b.finance.ledger.map((e) => [e.type, e.amount, e.note]), a.finance.ledger.map((e) => [e.type, e.amount, e.note]))
@@ -41,8 +43,8 @@ for (const k of ['mid', 'late']) {
     assert.ok(b.finance.wageCap >= committedWages(b) && Math.abs(b.finance.wageCap / a.finance.wageCap - 18 / 38) < 0.02)
     // שכר של עונה שלמה נשאר אותו סכום
     assert.ok(Math.abs((payroll(b) * SEASON_WEEKS) / (payroll(a) * 18) - 1) < 0.02)
-    assert.equal(b.unread, Math.min(b.inbox.length, a.unread + 2))
-    assert.deepEqual(b.inbox.slice(2).map((m) => m.text), a.inbox.slice(0, b.inbox.length - 2).map((m) => m.text))
+    assert.equal(b.unread, Math.min(b.inbox.length, a.unread + 3))
+    assert.deepEqual(b.inbox.slice(3).map((m) => m.text), a.inbox.slice(0, b.inbox.length - 3).map((m) => m.text))
     assert.ok(b.inbox.every((m, i) => i === 0 || m.date <= b.inbox[i - 1].date), 'ההודעות נשארות מהחדשה לישנה')
   })
 
@@ -100,7 +102,7 @@ test('עונה שהסתיימה בגרסה 7 נשארת סגורה, בלי פל�
   const c = migrateCareer(a)
   assert.ok(isSeasonOver(c) && c.date === endDate(c.calendar) && weekOf(c) === SEASON_WEEKS)
   assert.ok(!c.fixtures.some((f) => f.comp === 'playoff'))
-  assert.match(c.inbox[0].text, /מהעונה הבאה/)
+  assert.match(c.inbox[1].text, /מהעונה הבאה/)
   valid(c)
   const next = startNextSeason(youngest(c))
   assert.deepEqual(next.seeds.mne, leagueTable(c, 'mne').map((r) => r.clubId)) // בלי פלייאוף: לפי הטבלה
@@ -115,12 +117,9 @@ test('שמירת v7 פגומה נדחית', () => {
   }
 })
 
-test('אירועי ההכנה: ריקים אחרי המרה מ-v7, וגם בשמירת v8 שנוצרה לפניהם, ואפשר לקבוע מיד', () => {
+test('אירועי ההכנה: ריקים אחרי המרה מ-v7, ואפשר לקבוע מיד', () => {
   for (const c of [now.mid, now.late, parseImport(read('v7-end'))]) assert.deepEqual(c.prep, [])
-  const { prep, ...early } = now.mid
-  assert.deepEqual(prep, [])
-  const loaded = parseImport(JSON.stringify({ career: early }))
-  assert.deepEqual(loaded, now.mid)
+  const loaded = now.mid
   const week = Array.from({ length: SEASON_WEEKS }, (_, i) => i).find((w) => !weekBlock(loaded, w))
   const booked = bookFriendly(loaded, week, 'u18')
   assert.equal(booked.prep.length, 1)

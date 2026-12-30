@@ -2,6 +2,7 @@ import { memo } from 'react'
 import { RINGS, capInk, ringOf } from '../../art/avatar.js'
 import { portraitOf } from '../../art/portraits.js'
 import { useGame } from '../../state/useGame.js'
+import { isCaptain } from '../../world/captain.js'
 
 // צללית עם כובע: נראית עד שהתמונה נטענת, וגם אם היא נכשלה
 const Silhouette = ({ keeper }) => (
@@ -46,6 +47,11 @@ export default memo(function PlayerAvatar({ player, portrait, side, selected, ou
         >
           {player.number}
         </span>
+        {isCaptain(career, player) && (
+          <span dir="ltr" className="absolute -right-[5%] bottom-[2%] grid size-[clamp(13px,32cqw,22px)] place-items-center rounded-full bg-buoy text-[clamp(10px,22cqw,15px)] leading-none font-black text-deep shadow-[0_0_0_1.5px_var(--color-deep)]">
+            C
+          </span>
+        )}
       </span>
     </span>
   )

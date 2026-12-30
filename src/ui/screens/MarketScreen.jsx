@@ -7,6 +7,7 @@ import { MIN_FIELD, MIN_KEEPERS, SQUAD_MAX, futureSquadOf, squadOf } from '../..
 import { buyerBlock, marketValue, pendingDeal, searchPlayers, sellBlock } from '../../world/transfers.js'
 import { Button, Card, Column, Columns, Empty, Page, Segmented } from '../components/bits.jsx'
 import ClubBadge from '../components/ClubBadge.jsx'
+import { CaptainWarning } from '../components/ContractCard.jsx'
 import OfferCard from '../components/OfferCard.jsx'
 import PendingList from '../components/PendingList.jsx'
 import PlayerCard from '../components/PlayerCard.jsx'
@@ -225,6 +226,7 @@ function Sell({ career, dispatch }) {
                     <b className="text-xl text-buoy">{formatMoney(o.amount)}</b> <span className="text-sm text-mist">השווי: {formatMoney(marketValue(career, p))}</span>
                   </p>
                   {blocked && <p className="mt-2 text-sm text-rope">{blocked}.</p>}
+                  <CaptainWarning player={p} />
                   <div className="mt-2 flex gap-2">
                     <Button
                       variant="primary"

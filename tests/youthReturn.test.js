@@ -18,9 +18,9 @@ const youthOf = (c, id) => youthPlayers(c).find((p) => p.id === id)
 const patch = (c, id, fields) => ({ ...c, players: { ...c.players, [id]: { ...c.players[id], ...fields } } })
 const patchYouth = (c, id, fields) => ({ ...c, youth: { ...c.youth, u18: c.youth.u18.map((p) => (p.id === id ? { ...p, ...fields } : p)) } })
 const kidOf = (c, age = 17) => c.youth.u18.find((p) => p.age === age && p.position !== 'GK')
-// שחקן שדה שהגיע בהעברה: בסגל, עם חוזה ושכר, בגיל נוער
+// שחקן שדה שהגיע בהעברה: בסגל, עם חוזה ושכר, בגיל נוער. לא הקפטן, שאי אפשר להחזיר לנוער.
 const signedTeen = (c, age = 17) => {
-  const p = mine(c).find((x) => x.position !== 'GK')
+  const p = mine(c).find((x) => x.position !== 'GK' && x.id !== c.captains[c.clubId])
   return [patch(c, p.id, { age, salary: 900, contract: 3 }), p.id]
 }
 

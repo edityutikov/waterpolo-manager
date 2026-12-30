@@ -1,3 +1,4 @@
+import { youthExperience } from './experience.js'
 import { levelOf } from './players.js'
 import { matchRating } from './rating.js'
 import { createRng, hashSeed } from './rng.js'
@@ -50,7 +51,7 @@ function playSquad(squad, goalsFor, goalsAgainst, rng) {
     if (!s) return p
     const season = { apps: p.season.apps + 1 }
     for (const key of ['goals', 'assists', 'saves', 'exclusions']) season[key] = p.season[key] + s[key]
-    return { ...p, season, ratings: [...p.ratings, matchRating(s, p === keeper, goalsAgainst, goalsFor - goalsAgainst)].slice(-5) }
+    return { ...p, experience: youthExperience(p.experience), season, ratings: [...p.ratings, matchRating(s, p === keeper, goalsAgainst, goalsFor - goalsAgainst)].slice(-5) }
   })
 }
 

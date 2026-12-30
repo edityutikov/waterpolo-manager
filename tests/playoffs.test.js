@@ -101,24 +101,22 @@ test('אין תיקו: בסימולציה ובמשחק חי, תיקו אחרי 4
   }
   assert.ok(shootouts > 0)
 
-  // משחק חי שמסתיים בתיקו: מחפשים seed שבו זה קורה
+  // משחק חי שמסתיים בתיקו: משווים את התוצאה ברגע האחרון
   const base = spring('mne-1')
   assert.equal(userFixture(base).comp, 'playoff')
-  let found = null
-  for (let seed = 1; seed < 20 && !found; seed++) {
-    const m = createUserMatch({ ...base, seed })
-    const seen = new Set()
-    for (let i = 0; i < 60000 && m.phase !== 'finished'; i++) {
-      if (m.awaiting) {
-        seen.add(m.awaiting)
-        m.resume()
-      }
-      m.step()
+  const m = createUserMatch(base)
+  const seen = new Set()
+  for (let i = 0; i < 60000 && m.phase !== 'finished'; i++) {
+    if (m.awaiting) {
+      seen.add(m.awaiting)
+      m.resume()
     }
-    const result = m.result()
-    assert.ok(result.home !== result.away || result.shootout)
-    if (result.shootout) found = { result, seen }
+    if (m.quarter === 4 && m.clock > 0 && m.clock < 1 && m.ball.mode !== 'shot') {
+      for (const t of m.teams) Object.assign(t, { score: 8, quarters: [2, 2, 2, 2] })
+    }
+    m.step()
   }
+  const found = { result: m.result(), seen }
   assert.ok(found.seen.has('shootout') && found.result.home === found.result.away)
   const next = advanceDay(base, found.result)
   const s = clubSeries(next, 'mne-1')

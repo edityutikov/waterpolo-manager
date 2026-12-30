@@ -2,6 +2,7 @@ import { NAME_POOLS } from '../data/namePools.js'
 import { MAX_LEFTIES, NATURAL, createPhysique } from '../data/physique.js'
 import { WEIGHTS, attrsOf, overallOf } from '../data/positions.js'
 import { WEEK_SHARE } from './calendar.js'
+import { startTraits } from './experience.js'
 import { OPENING_SHARPNESS } from './condition.js'
 import { clamp, createRng, hashSeed } from './rng.js'
 import { foreignCap, isForeign } from './squads.js'
@@ -113,6 +114,7 @@ export function createPlayer(rng, { id, club, position, number, age, base, growt
     overall,
     potential,
     startOverall: overall, // הדירוג בפתיחת העונה, להצגת ההתקדמות
+    ...startTraits({ id, name, age, overall }),
     ...priceOf({ overall, potential, age }),
     contract: 0, // בלי חוזה בוגרים. סגלי הבוגרים מקבלים אותו אחרי היצירה.
     stamina: rng.int(94, 100),

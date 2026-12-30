@@ -1,11 +1,15 @@
+import { hasOutgrown } from '../art/portraits.js'
 import { startingBudget } from '../data/clubs.js'
 import { LEAGUES } from '../data/leagues.js'
 import { attrsOf } from '../data/positions.js'
 import { roleName } from '../data/staff.js'
 import { isSeasonOver, seasonLabel } from './calendar.js'
+import { settleCaptains } from './captain.js'
 import { summerSharpness } from './condition.js'
 import { contractNotice, isKeyPlayer } from './contracts.js'
 import { cupRun, cupWinner } from './cups.js'
+import { growLeadership } from './experience.js'
+import { lockFaces } from './faces.js'
 import { leaguePrize, pay, prizeUnit } from './finance.js'
 import { IDLE_MAX, hireFromPool, poolOf, toFree, worth } from './freeAgents.js'
 import { openSeason } from './generateWorld.js'
@@ -82,12 +86,17 @@ export function agePlayer(p, rng) {
   const attrs = {}
   for (const key of attrsOf(p.position)) attrs[key] = p.attrs[key] + change * (change < 0 ? (DECLINE[key] ?? 1) : returns(p.attrs[key]))
   const next = withAttrs({ ...resetSeason(p), age, potential: age >= 29 ? 1 : p.potential }, attrs)
+  if (next.face && hasOutgrown(next)) {
+    delete next.face // lockFaces יבחר לו פנים של בוגר
+    delete next.mirrored
+  }
   const { value, salary } = priceOf(next)
   return {
     ...next,
     value,
     ...nextContract(p, age, salary),
     startOverall: next.overall,
+    leadership: growLeadership(p.leadership, age),
     injury: null, // הפגרה מספיקה להחלמה
     stamina: 100,
     sharpness: summerSharpness(p.sharpness), // הפגרה מחלידה
@@ -238,6 +247,8 @@ export function startNextSeason(career) {
     market: emptyMarket(null, career.market.listed.filter((id) => players[id]?.clubId === career.clubId)),
   })
   next = collectSales(next, done)
+  next = lockFaces(next, done.map((d) => d.playerId))
+  next = settleCaptains(career, next, new Set(retired.map((p) => p.id)))
   for (const d of cancelled) next = notify(next, 'transfer', `העסקה על ${career.players[d.playerId].name} בוטלה כי הוא פרש. ${d.free ? 'מענק החתימה, אם שולם, הוחזר.' : 'דמי ההעברה הוחזרו.'}`)
   next.lineup = repairLineup(career.lineup, squadOf(next, career.clubId))
   for (const p of mine(retired)) next = notify(next, 'retire', `${p.name} פרש ממשחק בגיל ${p.age + 1}.`)

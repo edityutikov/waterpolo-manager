@@ -208,10 +208,10 @@ Phase 3 is implemented. This section overrides the earlier ones where they diffe
 ### Crests and portraits
 - `src/art/crest.js`: shield, pattern and charge come from the club's place in the list, so all 64 combinations differ. Stars follow the fixed opening prestige and do not change between seasons. The crests are original and do not copy real logos.
 - **Files:** 224 portraits, 192x192 WebP, in `public/portraits/` (about 1.3 MB, limit 1.5 MB): `young_00..63`, `prime_00..79`, `vet_00..47`, `gk_00..31`. `scripts/cutPortraits.mjs` cuts them from the 4x4 sheets in `portraits_raw/` (not in Git). It keeps 78% of each cell (head, cap and chin), so the cap is large enough for a number. It needs `npm install --no-save sharp`.
-- **Assignment:** `src/art/portraits.js`. Goalkeepers use `gk` (up to 25 prefer `00..15`, from 26 prefer `16..31`). Field players use `young` up to 21, `prime` at 22-29 and `vet` from 30. The order of preference comes from the player id. Nothing is saved, so old saves work and `SAVE_VERSION` does not change.
+- **Assignment:** `src/art/portraits.js`. Goalkeepers use `gk` (up to 25 prefer `00..15`, from 26 prefer `16..31`). Field players use `young` up to 20, `prime` at 21-29 and `vet` from 30. The order of preference comes from the player id. Since 1.6.0 the face is saved, see section 20.
 - **Youth:** up to 16, the hand-picked young faces in `BOYS` come first. A player who already has one keeps it as his first choice at 17.
 - **No duplicates in a club:** the seniors, under 18 and under 16 are assigned together. The pools are larger than any legal club. A player of another club (or a free agent) with a portrait that is already in my club is mirrored; the number is not.
-- **Known limits:** the face changes when a player moves to another age group (21 to 22, 29 to 30, goalkeepers 25 to 26), and may change when somebody joins or leaves the club. Nationality is not considered.
+- **Known limits:** nationality is not considered. Which faces change, and when: section 20.
 - **`PlayerAvatar`:** the image, a live cap number at 14% of its height (at least 10 px), and a ring. A silhouette with a cap is behind the image until it loads or if it fails. In a live match the portraits are fixed at the start.
 - **Ring:** `ringOf` in `src/art/avatar.js`, first match wins: selected gold, injured or excluded red, doubtful orange, away team blue, goalkeeper aqua, others silver. In the squad pool the stamina ring stays around it.
 - **Offline:** the portraits are not in the precache, so the first load stays light. The service worker keeps them in a `CacheFirst` runtime cache (`PORTRAIT_CACHE`), and `src/pwa/warmPortraits.js` downloads the missing ones in the background after the first screen, unless data saver is on. Change the number in the cache name when images are replaced.
@@ -742,3 +742,68 @@ Round B. It completes section 18, and its note about the version no longer appli
 
 ### Saves
 - A version 8 save from before this round opens with `prep: []`. Versions 2 to 7 are converted to the same default. `validPrep` in `src/state/saves.js` checks events, guests and results.
+
+## 20. Coach Talks, Penalties, Captain and Version 1.6.0 - Status and Decisions (built 2026-12-30, on `side-branch`)
+
+This section overrides the earlier ones where they differ. `SAVE_VERSION` is 9 and the version is 1.6.0, which also covers the portraits (section 8).
+
+### Restart after a timeout (`placeRestart` in `movement.js`, `restartPass` in `matchEngine.js`)
+- During the timeout everybody swims to a formation: 6 on 6, or 4-2 in a power play. When it ends the engine puts everyone who is late in place, the excluded player at the re-entry spot included.
+- The goalkeeper of the attacking team holds the ball on the half line, passes after about 0.5 seconds to `LD`, `RD` or `CB` (only `LD` or `RD` in a power play), never shoots, and sprints back.
+- The match clock, the shot clock and the exclusion clock continue from the same moment. Substitutes start in position. The same code runs for both teams.
+
+### Coach talks (`src/data/talks.js`, `src/engine/talks.js`)
+
+| Message | Benefit | Price |
+| --- | --- | --- |
+| `עודד` | shots +5%, failed passes -10% | |
+| `נזוף` | steals and blocks +10% | fouls +5% |
+| `שבח` | failed passes -12%, shots +3% | |
+| `הרגע` | fouls -18%, failed passes -12% | swimming -2% |
+| `דחוף` | swimming +4% | fatigue +12%, fouls +6% |
+
+- Reaction of each player: green gives the full effect, grey a quarter, red turns the benefit around at half power and keeps the price. It depends on the score, live rating, fouls, freshness, morale, the captain in the water and some luck from its own generator (`coachRng`).
+- **Live:** 60% power for 90 match seconds, one message in 150 seconds, shared by the team and a single player. **Timeout and break:** full power for 240 seconds, one team message and one personal word per stop. A personal word is 1.4 times stronger.
+- `mental` (-10 to 10) moves with every reaction and fades. Each point is 0.12% of every attribute.
+- Morale at the end: good minus bad talks, divided by 4, from -1 to +3.
+- The rival coach talks to his team at timeouts and breaks only, with no message in the ticker.
+
+### Penalties (`src/engine/penalties.js`)
+- **In the match:** `awaiting === 'penalty'` for my team, unless `autoPenalty` is on (`wpm-auto-penalty` on the device). The shot waits until the shooter is within 0.7 m of the 5 m line, 5 seconds at most.
+- **Shootout:** five shooters from every field player on the match sheet, bench included, without injured players and players with 3 fouls. Order, goalkeeper and substitutions are locked from the first shot. Sudden death repeats the same order. With fewer than five eligible players the list repeats.
+- Shooter and goalkeeper are measured in their natural position. Experience, `mental` and the shooter's freshness count.
+
+### Experience, leadership and captain (`src/world/experience.js`, `src/world/captain.js`)
+- **Experience** (1-99) starts from the age: about 8 at 17, 42 at 25, 84 at 35. It grows by minutes in official matches (league 1, cup 1.5, Europe and playoffs 2), more slowly when it is high. Youth league matches give a little, preparation matches nothing.
+- In the engine: up to 10% on fouls, lost passes and stolen balls, calm in clutch shots and penalties, and up to 3% of all attributes when trailing by 3 or more without experience.
+- **Leadership** (1-99) is about 50 and grows by 1 a season until 32. It matters for the captain: in the water he cuts the trailing drop by up to 60%, makes talks up to 25% stronger and adds calm. If he played, a loss costs 1 to 3 morale instead of 3.
+- `career.captains` is `{ clubId: playerId }`. The choice is open (`captainOpen`) from the season opening until the end of my first official match. AI clubs appoint by themselves.
+- **A captain who leaves:** on the day he actually leaves the squad loses `4 + leadership * 0.08` morale, an urgent message is sent and `המשך לאירוע הבא` stops. Retirement does not hurt morale. My club has `null` until I choose. Before the next official match the choice opens and then the match starts. Preparation matches and the engine work with `null`, only without the bonus.
+- The captain cannot be returned to the youth teams.
+- `quickSim` adds a small effect of both, relative to the rival, so the average of goals does not move.
+
+### Faces (`src/world/faces.js`)
+- Every player saves `face`, and `mirrored` when he joined a club where the face was taken. Nobody else's face changes.
+- One change only, at the season rollover: a player of 21 or more with a `young` face, or a goalkeeper with a boy's face, gets an adult one. `prime` faces stay until retirement, and `vet` is only for players created at 30 or more.
+
+### Screens
+- `CoachPanel` has three tabs: `טקטיקה` (with the penalty setting under it), `חילופים`, `שיחה`.
+- The timeout and break dialog has a talk row above the drill choice. `PenaltyPicker`, `ShootoutOrder` and `CaptainPicker` are new. Checked at 844x330, 844x360 and 844x390: the timeout, break and penalty dialogs fit without scrolling, and in the shootout dialog only the list of players scrolls.
+
+### Calibration
+- Equal teams (`hun-4` and `hun-5`, 80 matches), per team unless noted:
+
+| | Before | After | Target |
+| --- | --- | --- | --- |
+| Goals | 11.6-11.8 | 11.6-11.8 | 11.7 +-0.5 |
+| Exclusions | 8.1 | 7.8 | 8.1 +-0.5 |
+| Penalties in a match | 1.2 | 1.3 | 1.2 +-0.3 |
+| Steals | 7.9 | 7.7 | 7.9 +-0.7 |
+
+- Four seasons: league morale 75.8-79.1 (before 74.4-77.4), experience 51.5-53.3 and leadership about 51, all stable.
+- Talks, `hun-4` against `hun-5`, 100 matches: a silent coach +0.9 goals a match, the same talks as the rival coach +1.9, a good message at every chance +2.5, bad messages +0.2.
+
+### Saves
+- `toV9` in `migrate.js`: the faces that were shown before the update are locked as they are, traits come from the age, every club gets a captain, and my choice stays open until the end of my next official match.
+- `tests/fixtures/save-v8*.json.gz` were made with the 1.5.0 code: mid-season, end of season, and in the middle of a tournament.
+- When `SAVE_VERSION` changes again, `migrate.js` must also convert version 9.

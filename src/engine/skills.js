@@ -24,8 +24,14 @@ export const shotSkill = (a, far) => mix(a, far ? FAR_SHOT : a.slot === 'CF' ? C
 export const saveSkill = (k, far, free) =>
   mix(k, far ? FAR_SAVE : free ? FREE_SAVE : CLOSE_SAVE) + (far ? tallOf(k.p) * BODY_EFFECT.keeper : 0)
 
-export const penaltyShot = (a) => mix(a, PENALTY_SHOT)
-export const penaltySave = (k) => mix(k, PENALTY_SAVE)
+// ניסיון: 50 הוא האמצע, ומי שמעליו רגוע יותר. steady = כמה פחות עבירות ואיבודים, עד 10% לכל כיוון.
+const seasoned = (p) => p.experience - 50
+export const steady = (p) => 1 - seasoned(p) * 0.002
+// קור רוח ברגעי הכרעה: התכונה, הניסיון, והקפטן כשהוא במים
+export const nerve = (m, a) => eff(a, 'composure') + seasoned(a.p) * 0.15 + m.teams[a.team].lead * 4
+
+export const penaltyShot = (a) => mix(a, PENALTY_SHOT) + seasoned(a.p) * 0.12 + a.p.mental * 0.4 + (a.p.stamina - 70) * 0.06
+export const penaltySave = (k) => mix(k, PENALTY_SAVE) + seasoned(k.p) * 0.12 + k.p.mental * 0.4
 
 // לוב: דיוק הזורק מול גובה השוער והעלייה שלו במים
 export const lobEdge = (a, k) => eff(a, 'technique') - eff(k, 'reach') - tallOf(k.p) * BODY_EFFECT.keeperLob

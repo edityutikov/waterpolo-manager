@@ -1,3 +1,4 @@
+import { PORTRAIT_NAMES } from '../art/portraits.js'
 import { CLUBS } from '../data/clubs.js'
 import { FOCUS_IDS, MAX_SESSIONS, MIN_SESSIONS, unitsFor, unitsUsed } from '../data/training.js'
 import { ATTACK_TACTICS, DEFENSE_TACTICS, INTENSITIES, LEDGER_LABELS } from '../data/labels.js'
@@ -38,6 +39,8 @@ const isMoney = (v) => isNum(v, -1e11, 1e11)
 const validStats = ({ season, ratings }) =>
   isList(ratings, 5, (r) => isNum(r, 0, 10)) && isObject(season) && ['apps', 'goals', 'assists', 'saves', 'exclusions'].every((k) => isInt(season[k], 0, 1e5))
 
+const FACES = new Set(PORTRAIT_NAMES)
+
 function validPlayer(p, id) {
   return (
     isObject(p) && p.id === id && isText(p.name, 60) && isInt(p.number, 1, 99) &&
@@ -49,6 +52,7 @@ function validPlayer(p, id) {
     ['left', 'right'].includes(p.hand) && isInt(p.height, 150, 230) && isInt(p.weight, 50, 160) &&
     (p.injury === null || (isObject(p.injury) && Object.hasOwn(INJURIES, p.injury.type) && isInt(p.injury.days, 1, MAX_DAYS))) &&
     validStats(p) && isInt(p.contract, 0, MAX_YEARS) &&
+    isNum(p.experience, 1, 99) && isInt(p.leadership, 1, 99) && FACES.has(p.face) && (p.mirrored === undefined || typeof p.mirrored === 'boolean') &&
     // הסטטיסטיקה של הרמה השנייה, נוער או בוגרים
     (p.elsewhere === undefined || (isObject(p.elsewhere) && validStats(p.elsewhere)))
   )
@@ -60,6 +64,11 @@ const validSenior = (p, id, clubs) => validPlayer(p, id) && Object.hasOwn(clubs,
 const validFreeAgents = (c) =>
   isObject(c.freeAgents) && Object.keys(c.freeAgents).length <= POOL_MAX &&
   Object.entries(c.freeAgents).every(([id, p]) => validPlayer(p, id) && p.clubId === null && p.contract === 0 && p.salary === 0 && isInt(p.idle, 0, 100) && !Object.hasOwn(c.players, id))
+
+// קפטן אחד לכל קבוצה, מהסגל שלה. רק אצל המשתמש הוא יכול לחסור.
+const validCaptains = (c) =>
+  typeof c.captainOpen === 'boolean' && isObject(c.captains) && Object.keys(c.captains).length === CLUBS.length &&
+  CLUBS.every(({ id }) => (c.captains[id] === null ? id === c.clubId : Object.hasOwn(c.players, c.captains[id] ?? '') && c.players[c.captains[id]].clubId === id))
 
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))
 
@@ -259,6 +268,7 @@ export function validateCareer(c) {
   }
   check(Object.entries(c.players).every(([id, p]) => validSenior(p, id, c.clubs)) && validFreeAgents(c))
   check(CLUBS.every((club) => isLegalSquad(squadOf(c, club.id)) && canField(squadOf(c, club.id))))
+  check(validCaptains(c))
   check(isObject(c.market) && validPending(c.market.pending, c))
   const future = futureSquads(c)
   check(isLegalSquad(future[c.clubId]))
@@ -291,8 +301,7 @@ const isNewer = (version) => Number.isInteger(version) && version > SAVE_VERSION
 // המקור לא משתנה. הוא מוחלף רק בשמירה הבאה, אחרי שהקריירה נפתחה.
 function readCareer(career) {
   if (isNewer(career?.version)) throw new Error('השמירה נוצרה בגרסה חדשה יותר של המשחק. צריך לעדכן את המשחק כדי לפתוח אותה')
-  // prep נוסף בתוך גרסת שמירה 8. שמירה שאין בה אותו מתחילה בלי אירועי הכנה.
-  if (!canMigrate(career?.version)) return validateCareer(isObject(career) ? { prep: [], ...career } : career)
+  if (!canMigrate(career?.version)) return validateCareer(career)
   let next
   try {
     next = migrateCareer(career)

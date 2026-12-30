@@ -1,4 +1,4 @@
-// המרת קריירות אמיתיות מגרסאות 2 עד 7. הקבצים ב-fixtures נוצרו עם הקוד של הגרסאות עצמן, אחרי עונה ו-11 מועדים.
+// המרת קריירות אמיתיות מגרסאות 2 עד 6 לגרסה הנוכחית. הקבצים ב-fixtures נוצרו עם הקוד של הגרסאות עצמן, אחרי עונה ו-11 מועדים.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -34,6 +34,19 @@ function finite(value, path = '') {
   else if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) finite(v, `${path}.${k}`)
 }
 
+// v9: לכל שחקן נוספו ניסיון, מנהיגות ופנים, ולקריירה קפטנים. בודקים שהם שם, ומחזירים את השמירה בלעדיהם כדי להשוות את כל השאר.
+function plain({ experience, leadership, face, mirrored, ...p }) {
+  assert.ok(experience >= 1 && leadership >= 1 && face && mirrored !== false, p.id)
+  return p
+}
+const plainAll = (map) => Object.fromEntries(Object.entries(map).map(([id, p]) => [id, plain(p)]))
+function before9(c) {
+  assert.equal(c.version, 9)
+  const { captains, captainOpen, ...rest } = c
+  assert.ok(captainOpen && Object.entries(captains).every(([id, x]) => c.players[x].clubId === id))
+  return { ...rest, players: plainAll(c.players), freeAgents: plainAll(c.freeAgents), youth: { ...c.youth, u18: c.youth.u18.map(plain), u16: c.youth.u16.map(plain) } }
+}
+
 // v7: לכל שחקן נוסף חוזה, ולשוק נוספו מו"מ על חוזים ופניות. כל השאר נשאר כמו שהיה.
 const noContract = ({ contract, ...p }) => (assert.ok(contract >= 1 && contract <= 4), p)
 const oldMarket = ({ contracts, approaches, approachFrom, ...market }) => {
@@ -49,8 +62,7 @@ const sameTraining = ({ training: { focus, ...a } }, { training: b }) => assert.
 
 for (const v of ['v2', 'v3']) {
   test(`${v}: ממשיכים מאותה נקודה, בלי לאבד דבר`, () => {
-    const [a, b] = [dated[v], now[v]]
-    assert.equal(b.version, 8)
+    const [a, b] = [dated[v], before9(now[v])]
     for (const key of ['seed', 'managerName', 'clubId', 'year', 'date', 'calendar', 'clubs', 'fixtures', 'seeds', 'history']) assert.deepEqual(b[key], a[key], key)
     sameTactics(a, b)
     assert.deepEqual(b.finance.ledger, a.finance.ledger)
@@ -186,8 +198,7 @@ test('הגנת קיים: זרים מעל המכסה נשארים, ואי אפש�
 })
 
 test('v4: ימי פציעה, מועמדי הנוער ב-עד 18, צוות לפי יוקרה וליגת נוער עד המחזור הנוכחי', () => {
-  const [a, b] = [dated.v4, now.v4]
-  assert.equal(b.version, 8)
+  const [a, b] = [dated.v4, before9(now.v4)]
   for (const key of ['seed', 'managerName', 'clubId', 'year', 'date', 'calendar', 'clubs', 'fixtures', 'seeds', 'history', 'lineup', 'finance']) assert.deepEqual(b[key], a[key], key)
   assert.deepEqual(oldMarket(b.market), a.market)
   sameTactics(a, b)
@@ -213,22 +224,21 @@ test('v4: ימי פציעה, מועמדי הנוער ב-עד 18, צוות לפי
   assert.ok(b.staffMarket.length >= 14)
   assert.match(b.inbox.map((m) => m.text).join(), /מחלקת נוער מלאה/)
   finite(b)
-  assert.deepEqual(parseImport(text.v4), b)
+  assert.deepEqual(parseImport(text.v4), now.v4)
   const source = structuredClone(old[`v${a.version}`])
   migrateCareer(source)
   assert.deepEqual(source, old[`v${a.version}`])
 })
 
 test('v5: כל השאר נשמר בדיוק, וכושר המשחק נקבע לפי המקום בסגל', () => {
-  const [a, b] = [dated.v5, now.v5]
-  assert.equal(b.version, 8)
+  const [a, b] = [dated.v5, before9(now.v5)]
   assert.deepEqual(a.tactics, { attack: 'counter', defense: 'zone', intensity: 'aggressive' })
   sameTactics(a, b)
   sameTraining(a, b)
   assert.equal(b.training.units.powerplay, 14)
   const { players, youth, inbox } = b
   const changed = ['version', 'players', 'tactics', 'training', 'youth', 'inbox', 'market']
-  assert.ok(b.unread === 4 || b.unread === 5) // רק הודעות המעבר חדשות
+  assert.ok(b.unread === 5 || b.unread === 6) // רק הודעות המעבר חדשות
   assert.deepEqual(oldMarket(b.market), a.market)
   for (const key of Object.keys(a)) if (!changed.includes(key)) assert.deepEqual(b[key], a[key], key)
   assert.deepEqual(Object.keys(b).sort(), [...Object.keys(a), 'unread', 'freeAgents', 'prep'].sort())
@@ -245,7 +255,7 @@ test('v5: כל השאר נשמר בדיוק, וכושר המשחק נקבע לפ
   for (const layer of ['u18', 'u16']) assert.deepEqual(youth[layer], a.youth[layer].map((p) => ({ ...p, sharpness: 57, contract: 0 })))
   assert.deepEqual({ ...youth, u18: 0, u16: 0 }, { ...a.youth, u18: 0, u16: 0 })
   finite(b)
-  assert.deepEqual(parseImport(text.v5), b)
+  assert.deepEqual(parseImport(text.v5), now.v5)
   const source = structuredClone(old[`v${a.version}`])
   migrateCareer(source)
   assert.deepEqual(source, old[`v${a.version}`])
@@ -258,8 +268,8 @@ test('v5: בפתיחת עונה כולם מתחילים מאותו כושר מש
 })
 
 test('v6: הכול נשמר, ונוספים חוזים לפי גיל, מאגר חופשיים ושלושה מדי תרגול', () => {
-  const [a, b] = [dated.v6, now.v6]
-  assert.deepEqual([a.version, b.version], [6, 8])
+  const [a, b] = [dated.v6, before9(now.v6)]
+  assert.equal(a.version, 6)
   const changed = ['version', 'players', 'training', 'youth', 'inbox', 'market']
   for (const key of Object.keys(a)) if (!changed.includes(key)) assert.deepEqual(b[key], a[key], key)
   assert.deepEqual(Object.keys(b).sort(), [...Object.keys(a), 'unread', 'freeAgents', 'prep'].sort())
@@ -278,7 +288,7 @@ test('v6: הכול נשמר, ונוספים חוזים לפי גיל, מאגר �
   assert.ok(share(14, 23) < share(24, 30) && share(24, 30) < share(31, 50))
   assert.ok(Object.values(b.players).every((p) => p.age < 31 || p.contract <= 2))
   finite(b)
-  assert.deepEqual(parseImport(text.v6), b)
+  assert.deepEqual(parseImport(text.v6), now.v6)
   const source = structuredClone(old[`v${a.version}`])
   migrateCareer(source)
   assert.deepEqual(source, old[`v${a.version}`])

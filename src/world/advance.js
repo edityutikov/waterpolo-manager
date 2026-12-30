@@ -1,4 +1,5 @@
 import { advanceDay } from './advanceDay.js'
+import { captainOf } from './captain.js'
 import { isSeasonOver, weekOf } from './calendar.js'
 import { prepNow, squadOf, userFixture } from './squads.js'
 
@@ -34,6 +35,7 @@ export const STOPS = {
   offer: 'התקבלה הצעת רכש',
   approach: 'קבוצה אחרת פנתה לשחקן שלך',
   contract: 'יש עדכון על חוזים',
+  captain: 'הקפטן עזב. בחר קפטן חדש',
 }
 
 function newMessages(before, after) {
@@ -46,6 +48,7 @@ export function stopReason(before, after) {
   if (isSeasonOver(after)) return 'end'
   if (userFixture(after)) return 'match'
   if (waitingPrep(after)) return 'prep'
+  if (captainOf(before) !== null && captainOf(after) === null) return 'captain'
   const has = (list, key, x) => list.some((y) => y[key] === x[key])
   if (after.market.offers.some((o) => !has(before.market.offers, 'id', o))) return 'offer'
   if (after.market.approaches.some((a) => !has(before.market.approaches, 'playerId', a))) return 'approach'

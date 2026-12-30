@@ -99,7 +99,35 @@ function keeperTarget(m, a, team) {
     return
   }
   const far = Math.abs(m.ball.y - goalY) > 12
-  aim(a, { x: 10 + (m.ball.x - 10) * 0.16, y: goalY + inward * (far ? 2 : 0.7) }, 0.8)
+  // אחרי מסירת הפתיחה מאמצע המגרש הוא חוזר לשער בספרינט
+  aim(a, { x: 10 + (m.ball.x - 10) * 0.16, y: goalY + inward * (far ? 2 : 0.7) }, Math.abs(a.y - goalY) > 4 ? 1.35 : 0.8)
+}
+
+// ---------- פתיחה אחרי פסק זמן ----------
+
+const TIMEOUT_PACE = 2.6 // בזמן המת שוחים מהר לעמדות
+
+// השוער של התוקפת על קו האמצע, וכל שחקני השדה בעמדות ההתקפה: 6 על 6, או 4-2 ביתרון מספרי
+function restartTarget(a, team, adv) {
+  const [u, d] = a.slot === 'GK' ? [10, POOL.L / 2] : (adv > 0 ? POWER_PLAY : SET_ATTACK)[a.slot]
+  aim(a, toWorld(team, u, d), TIMEOUT_PACE)
+}
+
+// פסק הזמן נגמר: כולם במקום, והמורחק באזור ההרחקה. התוקפים קודם, כי המגנים מסתדרים לפיהם.
+export function placeRestart(m) {
+  const half = POOL.L / 2
+  Object.assign(m.ball, { x: 10, y: half, px: 10, py: half })
+  for (const a of m.agents) {
+    if (a.state === 'excluded') Object.assign(a, reentrySpot(m.teams[a.team]))
+    else a.y = clamp(a.y, 2, POOL.L - 2) // מי שעוד בדרך חזרה מההרחקה כבר בתוך המגרש
+  }
+  for (const attacking of [true, false]) {
+    updateTargets(m)
+    for (const a of m.agents) {
+      if ((a.team === m.timeoutTeam) !== attacking) continue
+      Object.assign(a, { x: a.tx, y: a.ty, px: a.tx, py: a.ty, vx: 0, vy: 0 })
+    }
+  }
 }
 
 function attackTarget(m, a, team, adv) {
@@ -230,7 +258,13 @@ export function updateTargets(m) {
           aim(a, toWorld(shooting, 2.5 + i * 2.6, 7.6 + (a.phaseIndex % 2)), 1.3)
         }
       } else if (m.phase === 'timeout') {
-        aim(a, { x: a.x, y: a.y }, 0.3)
+        if (team.idx === m.timeoutTeam) restartTarget(a, team, adv)
+        else if (a.slot === 'GK') keeperTarget(m, a, team)
+        else {
+          const zi = zone ? zone.indexOf(a.slot) : -1
+          defendTarget(m, a, team, rivals, zi >= 0 && zi < ZONE_SPOTS.length ? zi : -1)
+          a.pace = TIMEOUT_PACE
+        }
       } else if (chasers?.includes(a)) {
         aim(a, m.ball, 1.1)
       } else if (a.slot === 'GK') keeperTarget(m, a, team)

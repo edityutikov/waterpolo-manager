@@ -1,8 +1,10 @@
 import { LEAGUE_WEEKS, eventsOn, isSeasonOver, isWeekEnd, nextDate, restDays, weekOf } from './calendar.js'
 import { campFatigue } from './camp.js'
 import { playSharpness, restSharpness } from './condition.js'
+import { captainOf } from './captain.js'
 import { contractWeek } from './contracts.js'
 import { isKnockout, settleCups } from './cups.js'
+import { gainExperience } from './experience.js'
 import { homeGate, pay, payroll, weeklySponsor } from './finance.js'
 import { MATCH_RISK, aggravate, contactInjuries, healDays, rollInjuries } from './injuries.js'
 import { freeWeek } from './freeAgents.js'
@@ -21,13 +23,21 @@ import { restYouth, youthWeek } from './youth.js'
 
 export const matchSeed = (career, fixture) => hashSeed(career.seed, career.year, 'match', fixture.id)
 
-function afterMatch(p, stat, goalsAgainst, margin, rng) {
+// comfort: כמה המנהיגות של קפטן ששיחק בולמת את נפילת המורל אחרי הפסד. בממוצע 0.3 במנהיגות 75, 1 ב-90 ו-2 ב-99, מתוך 3.
+const comfortOf = (career, clubId, stats, rng) => {
+  const captain = career.players[captainOf(career, clubId)]
+  if (!captain || !stats[captain.id]?.played) return 0
+  return Math.floor(2 * (Math.max(0, captain.leadership - 50) / 49) ** 3 + rng.next())
+}
+
+function afterMatch(p, stat, { comp, goalsAgainst, margin, comfort }, rng) {
   const played = Boolean(stat?.played)
-  const outcome = margin > 0 ? 3 : margin < 0 ? -3 : 0
+  const outcome = margin > 0 ? 3 : margin < 0 ? comfort - 3 : 0
   // stamina קיים רק במשחק של המשתמש; לשאר הקבוצות מוערכת עייפות טיפוסית
   const stamina = stat?.stamina ?? (played ? Math.max(15, p.stamina - rng.range(30, 55)) : p.stamina)
-  const next = { ...p, stamina, sharpness: played ? playSharpness(p.sharpness, stat.seconds) : p.sharpness, morale: clamp(Math.round(p.morale + outcome + (played ? 1 : -1)), 20, 100) }
+  const next = { ...p, stamina, sharpness: played ? playSharpness(p.sharpness, stat.seconds) : p.sharpness, morale: clamp(Math.round(p.morale + outcome + (played ? 1 : -1) + (stat?.mood ?? 0)), 20, 100) }
   if (!played) return next
+  next.experience = gainExperience(p.experience, stat.seconds, comp)
   next.season = {
     apps: p.season.apps + 1,
     goals: p.season.goals + stat.goals,
@@ -47,15 +57,16 @@ function playMatches(career, mine, userResult) {
   const fixtures = career.fixtures.map((f) => {
     if (f.date !== career.date) return f
     const seed = matchSeed(career, f)
-    const options = { knockout: isKnockout(f), neutral: Boolean(f.neutral) }
+    const options = { knockout: isKnockout(f), neutral: Boolean(f.neutral), captains: [f.home, f.away].map((id) => captainOf(career, id)) }
     const result = f === mine ? userResult : quickSim(squadOf(career, f.home), squadOf(career, f.away), seed, options)
     const rng = createRng(seed ^ 0x5bd1e995)
     for (const [clubId, gf, ga] of [
       [f.home, result.home, result.away],
       [f.away, result.away, result.home],
     ]) {
+      const match = { comp: f.comp, goalsAgainst: ga, margin: gf - ga, comfort: comfortOf(career, clubId, result.players, rng) }
       for (const p of squadOf(career, clubId)) {
-        players[p.id] = afterMatch(p, result.players[p.id], ga, gf - ga, rng)
+        players[p.id] = afterMatch(p, result.players[p.id], match, rng)
         if (result.players[p.id]?.played) played.add(p.id)
       }
     }
@@ -131,6 +142,7 @@ export function advanceDay(career, userResult) {
   next = contactInjuries(next, userResult?.hurt ?? [])
   next = rollInjuries(next, 'match', (p) => (matches.played.has(p.id) && !live.has(p.id) ? MATCH_RISK : 0))
   next = settleHomeGame(next, mine)
+  if (mine) next = { ...next, captainOpen: false } // הקפטן נבחר עד המשחק הרשמי הראשון
   next = eventsOn(career).reduce(settleEvent, next)
   if (isWeekEnd(career)) next = settleWeek(next)
   next = rest(next)

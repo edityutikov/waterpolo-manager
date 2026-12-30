@@ -6,8 +6,10 @@ import { DIST, POOL } from '../../engine/rules.js'
 import { GOAL_LINE } from '../../render/markings.js'
 import { useGame } from '../../state/useGame.js'
 import { emptySlots, lineupIds, placePlayer, slotScore, swapPlayers } from '../../world/lineup.js'
+import { captainBlock, captainOf } from '../../world/captain.js'
 import { guestsOf, isDoubtful, isForeign, prepNow, rosterOf } from '../../world/squads.js'
 import { isUnsigned } from '../../world/players.js'
+import CaptainPicker from '../components/CaptainPicker.jsx'
 import { ContractActions } from '../components/ContractCard.jsx'
 import { pendingDeal } from '../../world/transfers.js'
 import { PREP_NAMES } from '../../data/prep.js'
@@ -36,6 +38,7 @@ export default function SquadScreen({ tabs, onEvent }) {
   const [view, setView] = useState('squad')
   const [selected, setSelected] = useState(null)
   const [shownId, setShownId] = useState(null)
+  const [choosing, setChoosing] = useState(false) // חלונית בחירת הקפטן
   const [openSlot, setOpenSlot] = useState(null) // המשבצת הריקה שהלחיצה הבאה על שחקן ממלאת
   // בזמן אירוע הכנה משבצים גם את האורחים מהנוער, וההרכב הרשמי מחכה בצד
   const event = prepNow(career)
@@ -108,7 +111,7 @@ export default function SquadScreen({ tabs, onEvent }) {
               </span>
             ) : selected ? (
               <span className="inline-block max-w-full truncate rounded-lg bg-raised px-2.5 py-1.5">
-                נבחר: <b className="text-buoy">{players[selected].name}</b> — {hint(players[selected])}
+                נבחר: <span className="font-bold text-buoy">{players[selected].name}</span> — {hint(players[selected])}
               </span>
             ) : empty.length > 0 ? (
               <span className="font-semibold text-rope">{empty.length === 1 ? 'חסרה עמדה אחת' : `חסרות ${empty.length} עמדות`}. לחץ על משבצת ריקה</span>
@@ -237,6 +240,7 @@ export default function SquadScreen({ tabs, onEvent }) {
           <Column key={view === 'card' ? shownId : view} className="flex-1">
             {view === 'tactics' && <TacticsPicker tactics={career.tactics} onChange={(patch) => dispatch({ type: 'SET_TACTICS', patch })} />}
             {view === 'card' && (shownId && players[shownId] ? guests.has(shownId) ? <PlayerCard player={players[shownId]} /> : <SeniorCard career={career} player={players[shownId]} onReturn={sendDown} /> : <Empty>לחץ על שחקן בבריכה או ברשימה כדי לראות את הכרטיס שלו</Empty>)}
+            {view === 'squad' && !target && captainBlock(career) === null && <CaptainRow captain={players[captainOf(career)]} onOpen={() => setChoosing(true)} />}
             {view === 'squad' &&
               groups
                 .filter((g) => g.ids.length > 0)
@@ -261,9 +265,18 @@ export default function SquadScreen({ tabs, onEvent }) {
           </Column>
         </div>
       </Columns>
+      {choosing && <CaptainPicker onClose={() => setChoosing(false)} />}
     </Page>
   )
 }
+
+// מופיעה רק כשאפשר לבחור: לפני המשחק הרשמי הראשון, או אחרי שהקפטן עזב
+const CaptainRow = ({ captain, onOpen }) => (
+  <button type="button" onClick={onOpen} className={`mb-2 flex min-h-11 w-full items-center justify-between gap-2 rounded-xl px-3 text-start text-sm font-semibold ${captain ? 'bg-surface' : 'bg-doubt text-deep'}`}>
+    <span className="min-w-0 truncate">{captain ? <>קפטן: <span className="font-bold text-buoy">{captain.name}</span></> : 'אין קפטן. צריך לבחור לפני המשחק הבא'}</span>
+    <span className={`shrink-0 ${captain ? 'text-aqua' : 'underline'}`}>{captain ? 'החלפה' : 'בחירה'}</span>
+  </button>
+)
 
 // חוזה, ולבני 16-18 גם חזרה לנוער. כשאי אפשר, הכפתור חסום והסיבה מופיעה מתחתיו.
 function SeniorCard({ career, player, onReturn }) {

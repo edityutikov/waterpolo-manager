@@ -1,4 +1,6 @@
 import { SEASON_WEEKS, WEEK_SHARE, addDays, bosmanWeek, isBosmanOpen, isSeasonOver as isOver, weekOf } from './calendar.js'
+import { settleCaptains } from './captain.js'
+import { lockFaces } from './faces.js'
 import { committedWages, nextWages, pay } from './finance.js'
 import { addFree, idleDiscount, joinClub, leagueLevel, releaseCost, worth } from './freeAgents.js'
 import { notify } from './inbox.js'
@@ -188,7 +190,7 @@ function sign(career, p, salary, years) {
     const squad = squadOf(base, base.clubId)
     const signed = joinClub(p, base.clubId, squad, { salary, contract: years })
     const next = { ...base, freeAgents, players: { ...base.players, [p.id]: signed }, lineup: repairLineup(base.lineup, [...squad, signed]) }
-    return notify(next, 'contract', `${p.name} הצטרף כשחקן חופשי: ${terms}.`)
+    return notify(lockFaces(next, [p.id]), 'contract', `${p.name} הצטרף כשחקן חופשי: ${terms}.`)
   }
   const signed = { ...p, salary, contract: years, morale: Math.min(100, p.morale + 6) }
   if (base.players[p.id]) return notify({ ...base, players: { ...base.players, [p.id]: signed } }, 'contract', `${p.name} ${kind === 'renew' ? 'חידש חוזה' : 'חתם על חוזה ראשון'}: ${terms}.`)
@@ -215,6 +217,7 @@ export function releasePlayer(career, id) {
   let next = pay({ ...career, players, market: forgetPlayer(career.market, id) }, career.clubId, 'release', -cost, p.name)
   next = addFree(next, [p])
   next.lineup = repairLineup(next.lineup, squadOf(next, next.clubId))
+  next = settleCaptains(career, next)
   return notify(next, 'contract', cost ? `${p.name} שוחרר מהחוזה תמורת ${moneyText(cost)} ועבר לשוק החופשיים.` : `${p.name} שוחרר ועבר לשוק החופשיים.`)
 }
 

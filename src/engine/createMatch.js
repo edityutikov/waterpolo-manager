@@ -1,4 +1,5 @@
 import { matchSeed } from '../world/advanceDay.js'
+import { captainOf } from '../world/captain.js'
 import { isKnockout } from '../world/cups.js'
 import { autoLineup, matchSquad } from '../world/lineup.js'
 import { gameSeed, hurtShare, sideClub, sideSquad } from '../world/prep.js'
@@ -34,6 +35,7 @@ export function createUserMatch(career, game = null) {
       composure: effect(career, 'assistant', 'composure', clubId),
       drain: effect(career, 'fitness', 'drain', clubId),
       hurtable: hurtable(clubId),
+      captainId: captainOf(career, clubId),
       ...(mine && { powerplay: career.training.powerplay, mandown: career.training.mandown, cohesion: career.training.cohesion, zonal: career.training.zonal, drills: drillsOf(career) }),
     }
   }

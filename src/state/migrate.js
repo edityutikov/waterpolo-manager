@@ -1,3 +1,4 @@
+import { assignPortraits } from '../art/portraits.js'
 import { NATURAL, MAX_LEFTIES, createPhysique } from '../data/physique.js'
 import { WEIGHTS, attrsOf } from '../data/positions.js'
 import { DEFAULT_SESSIONS, FOCUS_IDS, NEW_DRILLS, noUnits, unitsFor } from '../data/training.js'
@@ -6,7 +7,10 @@ import { TRAINING_FOCUSES } from '../data/labels.js'
 import { OPENING_SHARPNESS } from '../world/condition.js'
 import { committedWages, seasonBudgets, wageBill } from '../world/finance.js'
 import { addDays, bosmanDate, isBosmanOpen, isSeasonOver } from '../world/calendar.js'
+import { naturalCaptains } from '../world/captain.js'
 import { contractNotice } from '../world/contracts.js'
+import { startTraits } from '../world/experience.js'
+import { lockFaces } from '../world/faces.js'
 import { emptyMarket, executeTransfers } from '../world/transfers.js'
 import { openingPool } from '../world/freeAgents.js'
 import { notify } from '../world/inbox.js'
@@ -21,7 +25,7 @@ import { MIN_FIELD, MIN_KEEPERS, SQUAD_SIZE, foreignCap, foreignCount, squadOf }
 import { toDates } from './calendarV7.js'
 
 // גרסאות שאפשר להמשיך מהן. v1 הייתה לפני הגביעים, הכספים והעונות.
-const MIGRATABLE = [2, 3, 4, 5, 6, 7]
+const MIGRATABLE = [2, 3, 4, 5, 6, 7, 8]
 export const canMigrate = (version) => MIGRATABLE.includes(version)
 
 const isKeeper = (p) => p.position === 'GK'
@@ -208,7 +212,7 @@ function toV5(old) {
   const players = Object.fromEntries(Object.entries(old.players).map(([id, p]) => [id, { ...p, injury: injuryInDays(p.injury) }]))
   let next = { ...old, version: 5, players, staff: createAllStaff(old.seed, old.clubs), staffMarket: [] }
   // המועמדים הקיימים נכנסים ל-עד 18, והשכבות מושלמות סביבם
-  next = refreshStaffMarket(createYouth(next, candidates))
+  next = refreshStaffMarket(createYouth(next, candidates.map((p) => ({ ...startTraits(p), ...p }))))
   // ליגת הנוער משלימה את המחזורים שכבר שוחקו העונה
   const past = new Set(old.calendar.filter((e) => e.type === 'league' && e.date < old.date).map((e) => e.date))
   for (const date of past) next = playYouthRound(next, date)
@@ -288,11 +292,30 @@ function toV8(old) {
   return executeTransfers(told)
 }
 
+// ---------- v8 לגרסה 9: ניסיון, מנהיגות, קפטן ופורטרט נעול ----------
+
+// הפנים שהוצגו עד עכשיו: שיוך לכל מועדון (אצלי יחד עם הנוער), ולשחקן חופשי לבד. אף פרצוף לא מתחלף ביום ההמרה.
+function shownFaces(career) {
+  const groups = Object.keys(career.clubs).map((id) => squadOf(career, id).concat(id === career.clubId ? [...career.youth.u18, ...career.youth.u16] : []))
+  const alone = Object.values(career.freeAgents).map((p) => [p])
+  return new Map([...groups, ...alone].flatMap((list) => [...assignPortraits(list, { legacy: true })]))
+}
+
+function toV9(old) {
+  const faces = shownFaces(old)
+  const person = (p) => ({ ...startTraits(p), face: faces.get(p.id), ...p })
+  const map = (players) => Object.fromEntries(Object.entries(players).map(([id, p]) => [id, person(p)]))
+  const next = { ...old, version: 9, players: map(old.players), freeAgents: map(old.freeAgents), youth: { ...old.youth, u18: old.youth.u18.map(person), u16: old.youth.u16.map(person) } }
+  const ready = lockFaces({ ...next, captains: naturalCaptains(next), captainOpen: true })
+  const { name } = ready.players[ready.captains[ready.clubId]]
+  return notify(ready, 'captain', `לכל שחקן יש ניסיון ומנהיגות, ולכל קבוצה קפטן. הקפטן שלך: ${name}. אפשר להחליף אותו ב"קבוצה" עד המשחק הרשמי הבא.`)
+}
+
 // מחזירה קריירה חדשה בגרסה הנוכחית בלי לשנות את המקור. אותה שמירה נותנת תמיד אותה תוצאה.
 // הקלט עוד לא נבדק: קובץ פגום עלול לזרוק שגיאה כאן, או להיפסל אחר כך ב-validateCareer.
 export function migrateCareer(old) {
-  const steps = [toV5, toV6, toV7, toV8]
-  const dated = toDates(old)
+  const steps = [toV5, toV6, toV7, toV8, toV9]
+  const dated = old.version < 8 ? toDates(old) : { prep: [], ...old } // prep נוסף בתוך גרסה 8
   const first = old.version <= 3 ? toV4(dated) : dated
   return steps.slice(first.version - 4).reduce((career, step) => step(career), first)
 }

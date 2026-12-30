@@ -2,6 +2,7 @@ import { HAND_LABELS, POSITION_LABELS, attrGroups, attrLabel } from '../../data/
 import { LEAGUE_BY_ID } from '../../data/leagues.js'
 import { bodyOf } from '../../data/physique.js'
 import { useGame } from '../../state/useGame.js'
+import { isCaptain } from '../../world/captain.js'
 import { average, formatMoney } from '../format.js'
 import { INJURIES, returnText } from '../../world/injuries.js'
 import { seasonLabel } from '../../world/calendar.js'
@@ -12,7 +13,7 @@ import Flag from './Flag.jsx'
 import { InjuryTag, Stars, Trend } from './playerTags.jsx'
 import PlayerAvatar from './PlayerAvatar.jsx'
 import { marketValue } from '../../world/transfers.js'
-import { ContractTag, ForeignTag, MoveTag } from './transferBits.jsx'
+import { ContractTag, ForeignTag, MoveTag, Tag } from './transferBits.jsx'
 
 const Fact = ({ label, children }) => (
   <div>
@@ -42,6 +43,7 @@ export default function PlayerCard({ player: p, club, youth = false, children })
           </p>
           <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">
             {POSITION_LABELS[p.position]}
+            {isCaptain(career, p) && <Tag tone="bg-buoy text-deep">קפטן</Tag>}
             <ForeignTag player={p} club={club} />
             <InjuryTag player={p} />
             <ContractTag player={p} quiet />
@@ -122,6 +124,8 @@ export default function PlayerCard({ player: p, club, youth = false, children })
             )}
           </>
         )}
+        <Fact label="ניסיון">{Math.round(p.experience)}</Fact>
+        <Fact label="מנהיגות">{p.leadership}</Fact>
         <Fact label="הופעות">{p.season.apps}</Fact>
         <Fact label={p.position === 'GK' ? 'הצלות' : 'שערים'}>{p.position === 'GK' ? p.season.saves : p.season.goals}</Fact>
         <Fact label="הרחקות">{p.season.exclusions}</Fact>

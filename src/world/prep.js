@@ -1,5 +1,6 @@
 import { ZONES } from '../data/tactics.js'
 import { CAMP_FOCUSES, FRIENDLY_COST, GAME_KINDS, MAX_GUESTS, PLACE_MORALE, PREP_NAMES, YOUTH_SIDE, campLevel, formatOf } from '../data/prep.js'
+import { captainOf } from './captain.js'
 import { campCost, campPlace, campRivals, runCamp, validCamp } from './camp.js'
 import { SEASON_WEEKS, breakOf, isSeasonOver, weekOf } from './calendar.js'
 import { gameShare, playSharpness } from './condition.js'
@@ -196,6 +197,7 @@ export function simGame(career, game) {
     rotate: true,
     lineups: mine.map((x) => (x ? career.lineup : undefined)),
     tactics: mine.map((x) => (x ? career.tactics : undefined)),
+    captains: [game.home, game.away].map((id) => captainOf(career, id)),
   })
 }
 
@@ -208,7 +210,7 @@ function afterGame(p, stat, won, kind, rng) {
     ...p,
     stamina: Math.round(clamp(p.stamina - lost * kind.loss, 5, 100)),
     sharpness: playSharpness(p.sharpness, stat.seconds, kind.gain),
-    morale: won ? Math.min(100, p.morale + 1) : p.morale,
+    morale: clamp(p.morale + (won ? 1 : 0) + (stat.mood ?? 0), 20, 100),
   }
 }
 

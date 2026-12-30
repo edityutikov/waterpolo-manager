@@ -9,10 +9,14 @@ import { prepNow, userFixture } from '../../world/squads.js'
 import { Button } from '../components/bits.jsx'
 import Sheet from '../components/Sheet.jsx'
 import CoachPanel, { SetPlayPicker } from '../match/CoachPanel.jsx'
+import { isAutoPenalty, saveAutoPenalty } from '../match/autoPenalty.js'
 import MatchSummary from '../match/MatchSummary.jsx'
+import PenaltyPicker from '../match/PenaltyPicker.jsx'
 import PowerPlayBanner from '../match/PowerPlayBanner.jsx'
 import Scoreboard from '../match/Scoreboard.jsx'
+import ShootoutOrder from '../match/ShootoutOrder.jsx'
 import StatsPanel from '../match/StatsPanel.jsx'
+import { TalkBar } from '../match/TalkPanel.jsx'
 import Ticker from '../match/Ticker.jsx'
 import { useMatchLoop } from '../match/useMatchLoop.js'
 
@@ -42,7 +46,7 @@ export default function MatchScreen({ hold, game = null, onExit }) {
   const { career, dispatch } = useGame()
   const [start] = useState(career) // המצב לפני המשחק. אחרי הסיום הקריירה כבר במועד הבא.
   const [fixture] = useState(() => game ?? userFixture(career))
-  const [engine] = useState(() => createUserMatch(career, game))
+  const [engine] = useState(() => Object.assign(createUserMatch(career, game), { autoPenalty: isAutoPenalty() }))
   const [faces] = useState(() => facesOf(start, engine))
   const [result, setResult] = useState(null)
 
@@ -68,6 +72,7 @@ function LiveMatch({ engine, faces, hold, note, onFinish, onExit }) {
   const [paused, setPaused] = useState(false)
   const [tab, setTab] = useState('tactics')
   const [leaving, setLeaving] = useState(false)
+  const [autoPenalty, setAutoPenalty] = useState(engine.autoPenalty)
   const [stats, setStats] = useState(false) // חלונית הסטטיסטיקה פתוחה, והמשחק מחכה
   const [snap, refresh] = useMatchLoop(engine, canvas, speed, paused || leaving || hold || stats)
   const { userTeam } = engine
@@ -78,10 +83,20 @@ function LiveMatch({ engine, faces, hold, note, onFinish, onExit }) {
     onFinish()
   }, [snap.phase, onFinish])
 
-  const resume = (setPlay) => {
-    engine.resume(setPlay)
+  const resume = (choice) => {
+    engine.resume(choice)
     refresh()
   }
+  const changeAuto = (on) => {
+    engine.setAutoPenalty(on)
+    saveAutoPenalty(on)
+    setAutoPenalty(on)
+  }
+  const talk = (id, playerId) => {
+    engine.talk(userTeam, id, playerId)
+    refresh()
+  }
+  const side = userTeam === 0 ? 'home' : 'away'
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -96,9 +111,24 @@ function LiveMatch({ engine, faces, hold, note, onFinish, onExit }) {
             </p>
           )}
           {snap.awaiting && (
-            <div className="absolute inset-0 grid place-items-center overflow-y-auto bg-deep/65 p-3">
-              <section aria-live="polite" className="w-full max-w-lg rounded-2xl border border-line bg-surface p-4">
-                <Break snap={snap} onResume={resume} onTab={setTab} />
+            <div className={`absolute inset-0 grid place-items-center overflow-y-auto bg-deep/65 p-1.5 ${snap.order ? 'grid-rows-[minmax(0,1fr)]' : ''}`}>
+              <section aria-live="polite" className={`w-full max-w-xl rounded-2xl border border-line bg-surface p-2.5 ${snap.order ? 'h-full max-h-96' : ''}`}>
+                {snap.order ? (
+                  <ShootoutOrder view={snap.order} faces={faces} side={side} onStart={resume} />
+                ) : snap.penalty ? (
+                  <PenaltyPicker
+                    takers={snap.penalty.takers}
+                    faces={faces}
+                    side={side}
+                    onPick={resume}
+                    onAuto={() => {
+                      changeAuto(true)
+                      resume(null)
+                    }}
+                  />
+                ) : (
+                  <Break snap={snap} team={snap.teams[userTeam]} margin={snap.teams[userTeam].score - snap.teams[1 - userTeam].score} onTalk={talk} onResume={resume} onTab={setTab} />
+                )}
               </section>
             </div>
           )}
@@ -126,6 +156,8 @@ function LiveMatch({ engine, faces, hold, note, onFinish, onExit }) {
         paused={paused}
         onPause={() => setPaused(!paused)}
         onLeave={() => setLeaving(true)}
+        autoPenalty={autoPenalty}
+        onAutoPenalty={changeAuto}
       />
 
       {leaving && (
@@ -145,48 +177,41 @@ function LiveMatch({ engine, faces, hold, note, onFinish, onExit }) {
   )
 }
 
-// עצירה שמחכה להחלטת המאמן. הפאנל בצד נשאר פעיל לחילופים ולטקטיקה.
-function Break({ snap, onResume, onTab }) {
+// פסק זמן או הפסקה בין רבעים: שיחה, תרגיל להתקפה הבאה, והמשך. הפאנל בצד נשאר פעיל לחילופים ולטקטיקה.
+function Break({ snap, team, margin, onTalk, onResume, onTab }) {
   const [home, away] = snap.teams
-  if (snap.awaiting === 'timeout') {
-    return (
-      <>
-        <h2 className="mb-3 text-lg font-black">פסק זמן: מה התרגיל?</h2>
-        <SetPlayPicker onPick={onResume} />
-        <div className="mt-3 flex gap-2">
-          <Button className="flex-1" onClick={() => onTab('subs')}>
-            חילופים
-          </Button>
-          <Button className="flex-1" onClick={() => onResume(null)}>
-            בלי תרגיל
-          </Button>
-        </div>
-      </>
-    )
-  }
-  const shootout = snap.awaiting === 'shootout'
+  const timeout = snap.awaiting === 'timeout'
   return (
-    <>
-      <h2 className="text-center text-lg font-black">{shootout ? 'תיקו, הולכים לפנדלים' : snap.quarter === 3 ? 'מחצית' : `סוף רבע ${snap.quarter - 1}`}</h2>
-      {shootout ? (
-        <p className="mt-2 text-center text-mist">5 פנדלים לכל קבוצה, ואז אחד-אחד עד הכרעה. זורקים לפי יכולת הזריקה של מי שבמים.</p>
-      ) : (
-        <p className="num mt-1 flex items-center justify-center gap-3 font-bold">
-          <span className="min-w-0 flex-1 truncate text-end">{home.club.short}</span>
-          <span className="text-3xl font-black">{home.score}</span>
-          <span className="text-mist">:</span>
-          <span className="text-3xl font-black">{away.score}</span>
-          <span className="min-w-0 flex-1 truncate">{away.club.short}</span>
-        </p>
-      )}
-      <div className="mt-3 flex gap-2">
-        <Button variant="primary" className="flex-1" onClick={() => onResume()}>
-          {shootout ? 'לפנדלים' : `לרבע ${snap.quarter}`}
-        </Button>
-        <Button className="flex-1" onClick={() => onTab('subs')}>
+    <div className="space-y-1.5">
+      <div className="flex items-center gap-2">
+        <h2 className="min-w-0 flex-1 truncate text-lg font-black">
+          {timeout ? 'פסק זמן' : snap.quarter === 3 ? 'מחצית' : `סוף רבע ${snap.quarter - 1}`}
+          {!timeout && (
+            <span className="num ms-3 text-base">
+              {home.club.short} <bdi className="text-xl">{`\u2067${home.score} : ${away.score}\u2069`}</bdi> {away.club.short}
+            </span>
+          )}
+        </h2>
+        <Button className="px-3 text-sm" onClick={() => onTab('subs')}>
           חילופים
         </Button>
+        {timeout ? (
+          <Button className="px-3 text-sm whitespace-nowrap" onClick={() => onResume(null)}>
+            בלי תרגיל
+          </Button>
+        ) : (
+          <Button variant="primary" className="px-4 text-sm whitespace-nowrap" onClick={() => onResume()}>
+            לרבע {snap.quarter}
+          </Button>
+        )}
       </div>
-    </>
+      <TalkBar row team={team} margin={margin} onTalk={onTalk} />
+      {timeout && (
+        <section className="border-t border-line pt-1">
+          <h3 className="mb-1 text-sm leading-tight font-bold">מה התרגיל? הבחירה ממשיכה את המשחק</h3>
+          <SetPlayPicker onPick={onResume} />
+        </section>
+      )}
+    </div>
   )
 }

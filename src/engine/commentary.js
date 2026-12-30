@@ -35,6 +35,12 @@ const LINES = {
   penalty: ['פנדל ל{r}! עבירה של {p} בתוך 6 המטר.'],
   shotClock: [`${RULES.SHOT_CLOCK} שניות עברו! {t} מאבדת את הכדור.`],
   timeout: ['פסק זמן של {t}.'],
+  talkGood: ['{c}, ו{t} מגיבה מצוין!', '{c}, ורואים את זה במים אצל {t}.'],
+  talkMeh: ['{c}, ו{t} כמעט לא מגיבה.'],
+  talkBad: ['{c}, אבל זה לא עובד על {t}.'],
+  soloGood: ['{c}, ו{p} מתעורר!', '{c}, ו{p} מגיב מצוין.'],
+  soloMeh: ['{c}, ו{p} מהנהן וממשיך כרגיל.'],
+  soloBad: ['{c}, אבל {p} רק נלחץ מזה.'],
   sub: ['חילוף ב{t}: {p} נכנס במקום {o}.'],
   quarterEnd: ['סוף הרבע ה{q}. {score}'],
   shootoutStart: ['תיקו בתום 4 רבעים. הולכים לפנדלים!'],
@@ -44,9 +50,10 @@ const LINES = {
   final: ['המשחק נגמר! {score}'],
 }
 
+const COACH = { encourage: 'המאמן מעודד', scold: 'המאמן דורש יותר', praise: 'המאמן משבח', calm: 'המאמן מרגיע', push: 'המאמן דוחף קדימה' }
 const ORDINAL = ['', 'ראשון', 'שני', 'שלישי', 'רביעי']
 
-export function describe(m, type, { player, other, team, count } = {}) {
+export function describe(m, type, { player, other, team, count, talk } = {}) {
   const lines = LINES[type]
   const line = lines[Math.floor(m.talkRng.next() * lines.length)]
   const [home, away] = m.teams
@@ -57,6 +64,7 @@ export function describe(m, type, { player, other, team, count } = {}) {
     r: team !== undefined && m.teams[1 - team].club.short,
     q: ORDINAL[m.quarter],
     n: count,
+    c: COACH[talk],
     score: `${home.club.short} ${home.score}, ${away.club.short} ${away.score}`,
   }
   return line.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? '')

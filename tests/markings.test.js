@@ -65,7 +65,7 @@ test('מורחק: שוחה לפינה מאחורי קו השער בלי לעבו
         assert.ok(a.x < 8, 'לא עובר דרך השער')
         assert.ok(out <= POOL.BEHIND)
         // מי שלא מורחק נמצא שם רק בדרך חזרה, ורק מתקרב למגרש (חוץ מהצעד שבו ההרחקה הסתיימה: בו הוא עוד שחה כמורחק)
-        if (a.state !== 'excluded') assert.ok(before.out > 0 && (before.state === 'excluded' || out <= before.out + 1e-9))
+        if (a.state !== 'excluded') assert.ok(before.state === 'excluded' || (before.out > 0 && out <= before.out + 1e-9))
         if (a.state === 'excluded' && Math.hypot(a.x - a.tx, a.y - a.ty) < 0.5) waited++
       }
       if (before.state === 'excluded' && a.state === 'play' && out > 0) returned++
