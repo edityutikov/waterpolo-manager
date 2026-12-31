@@ -6,7 +6,8 @@ import { captainOf } from './captain.js'
 import { contractWeek } from './contracts.js'
 import { isKnockout, settleCups } from './cups.js'
 import { gainExperience } from './experience.js'
-import { homeGate, pay, payroll, weeklySponsor } from './finance.js'
+import { buildWeeks, facilityBill } from './facilities.js'
+import { homeGate, pay, payroll } from './finance.js'
 import { MATCH_RISK, aggravate, contactInjuries, healDays, rollInjuries } from './injuries.js'
 import { freeWeek } from './freeAgents.js'
 import { notify } from './inbox.js'
@@ -17,6 +18,7 @@ import { matchRating } from './rating.js'
 import { addLegend } from './records.js'
 import { clamp, createRng, hashSeed } from './rng.js'
 import { closeSeason } from './seasonEnd.js'
+import { payWeek, sponsorDeadline } from './sponsors.js'
 import { MARKET_REFRESH, effect, refreshStaffMarket, staffBill, staffOf, staffReminder } from './staff.js'
 import { squadOf, userFixture } from './squads.js'
 import { conditionOf, trainWeek, trainingRisk } from './training.js'
@@ -104,9 +106,10 @@ function settleHomeGame(career, mine) {
 function settleWeek(career) {
   let next = trainWeek(career)
   next = rollInjuries(next, 'training', trainingRisk(career), { spread: true })
-  next = pay(next, career.clubId, 'sponsor', weeklySponsor(career.clubs[career.clubId]))
+  next = payWeek(sponsorDeadline(next))
   next = pay(next, career.clubId, 'wages', -payroll(career))
   next = pay(next, career.clubId, 'staff', -staffBill(career))
+  next = buildWeeks(pay(next, career.clubId, 'upkeep', -facilityBill(career)))
   next = staffReminder(youthWeek(next))
   if ((weekOf(career) + 1) % MARKET_REFRESH === 0) next = refreshStaffMarket(next)
   return weeklyOffers(contractWeek(freeWeek(next)))

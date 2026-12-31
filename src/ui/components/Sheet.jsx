@@ -2,7 +2,7 @@ import { X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 
 // חלון קופץ במרכז המסך, על בסיס <dialog>. wide: לטפסים עם כמה עמודות.
-export default function Sheet({ title, onClose, wide = false, children }) {
+export default function Sheet({ title, onClose, wide = false, bodyClass = 'p-4', children }) {
   const ref = useRef(null)
   useEffect(() => {
     const el = ref.current
@@ -26,7 +26,7 @@ export default function Sheet({ title, onClose, wide = false, children }) {
           <X size={22} />
         </button>
       </header>
-      <div className="min-h-0 overflow-y-auto p-4">{children}</div>
+      <div className={`min-h-0 overflow-y-auto ${bodyClass}`}>{children}</div>
     </dialog>
   )
 }

@@ -919,3 +919,79 @@ This section overrides the earlier ones where they differ. `SAVE_VERSION` is 10 
 - For the awards of a season in progress, the season score is estimated from the last five ratings and the conceded goals from the club's results.
 - Size: about 900 KB at the end of a season and 800 KB after the change, and it does not keep growing.
 - Fixtures: `save-v9` and `save-v9-end` were made with the code of 1.6.0, and `save-v9-manup` with round A.
+
+## 23. Sponsors, Facilities and Finance Screen - Status and Decisions (built 2026-12-31, on `side-branch`, round A of two, no version bump)
+
+This section overrides the earlier ones where they differ. `SAVE_VERSION` stays 10 and the version stays 1.7.0. `CHANGELOG.md` and `src/data/changelog.js` were not touched.
+
+### Sponsors (`src/world/sponsors.js`, `src/data/sponsors.js`)
+- `career.sponsors = { main, kit, offers, broken }`, only for my club. Computer clubs have no weekly ledger, so they have no contracts.
+- `W = weeklySponsor(club)` is no longer paid. It stays as the size unit for contracts, camps, friendlies and tournaments. Income comes from the two contracts, once a week, 38 times a season. Signing late pays the weeks that passed, so every contract is worth a full season.
+- `openSeason` creates offers for each vacant slot: 4 for `main` (one of each profile, and a fourth that is solid or ambitious) and 3 for `kit`. Everything comes from `hashSeed(seed, year, ...)`, so loading a save again gives the same offers.
+
+| Main profile | Base (of W) | Length | Place target | Floor | Bonuses (of 38 W): place, playoff, cup, title, Europe |
+| --- | --- | --- | --- | --- | --- |
+| `solid` | 0.76 | 2-3 | expected | none | 2%, 2%, 3%, 5%, 3% |
+| `ambitious` | 0.66 | 2 | expected - 1 | expected + 2 | 8%, 6%, 10%, 16%, 10% |
+| `bridge` | 0.70 | 1 | expected | none | 3%, 3%, 4%, 7%, 4% |
+| `basic` (default) | 0.68 | 1 | none | none | none |
+
+- "Expected" is the club's prestige rank in its league. The base moves by up to 2% at random, and by last season's results (up to +8%, down to -6%).
+- **Favourites get smaller trophy bonuses**: cup, title and Europe are multiplied by 0.5 for the expected 1st and by 0.7 for the expected 2nd. Without this a giant club received about 120% of the old income.
+- The Europe bonus is offered only to a club that plays in the Champions League this season.
+- **Kit sponsor**: 0.20 W without a perk, 0.17 W with one, 0.17 W by default. The perk is always usable: 0.25 W for each European match (only for a club in Europe, one season only), otherwise 0.35 W for each state cup match, and in both cases an offer with 10% or 15% off training camps.
+- **Floor**: finishing below it cuts the base to 80% for the rest of the contract. A second miss ends the contract. After any miss, the next offers are 8% lower.
+
+### Negotiation
+- The coach sets base, length (1-3 seasons, kit 1-2, Europe perk 1) and, for `main`, the target level: modest (base x0.94, bonuses x0.75, one place easier), normal, or ambitious (x1.06, x1.25, one place harder, and always with a floor).
+- Each company has a hidden limit of 104%-112% of its first offer. Each season away from the length it prefers costs 3%.
+- A demand up to the limit is signed at once. Above it patience drops by 25 (up to 5% over), 45 (up to 15%) or 70 (more). Up to 15% over, the company answers with an offer that closes 40% of the gap. More than that gets no counter-offer.
+- 3 rounds. Then only the last offer can be signed. At zero patience the company leaves.
+- **Safety net**: when every company has left, the default offer is available. A slot that is still vacant before round 1 is signed with the default, with an inbox message.
+- Reminders: a button on the home screen, a number on the sub-tab, and one stop of `המשך לאירוע הבא` in the last preseason week (`STOPS.sponsor`). `המשך לשבוע הבא` does not stop for it. If another reason stops the same week, only that one is named, and the home button is still there.
+- `autoSignSponsors(career)` signs the best offer by expected value. It is not called by the game yet. It is ready for the "coach only" mode of round B.
+
+### Facilities (`src/world/facilities.js`, `src/data/facilities.js`)
+- `career.facilities = { training, academy }`, each `{ level, weeksLeft }`. Computer clubs get a level from their prestige (`START_PRESTIGE`) and it is not saved.
+
+| Level | Cost | Weeks | Upkeep a week | Training pace | Recovery | Youth intake potential | Youth pace |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | - | - | 0 | 96% | 97% | -1.5 | 92% |
+| 2 | 50,000 | 8 | 150 | 98% | 98.5% | -0.75 | 96% |
+| 3 | 150,000 | 12 | 450 | 100% | 100% | 0 | 100% |
+| 4 | 400,000 | 16 | 1,100 | 102.5% | 102% | +1 | 106% |
+| 5 | 900,000 | 24 | 2,400 | 105% | 104% | +2 | 112% |
+
+- Level 3 is neutral and close to the world average, so facilities separate clubs and do not raise the whole world.
+- Paid at once from the general treasury, never from the transfer budget. 4 weeks of wages, staff and upkeep must remain. During the building the old level, effect and upkeep stay.
+- The summer counts as 14 weeks. A finished upgrade sends an inbox message, also when it ends in the summer.
+- `upgradePlan` and `upgradeBlock` only calculate, `startUpgrade` pays. In round B a board can approve the plan between them.
+
+### Screens
+- `FinanceScreen` has three sub-tabs in the header row: `תקציב ותנועות`, `ספונסרים`, `מתקנים`. No new main tab. `wpm-last` keeps `financeView`. An old or invalid value opens the budget.
+- Negotiation is in `SponsorSheet`, two columns. Measured with an ambitious target, a floor and five bonuses at 844x330: the window ends at 290px and does not scroll. Also opened at 844x360 and 844x390.
+- The camp window shows the price after the sponsor discount, and says so.
+- New ledger types: `kit`, `sponsorBonus`, `upkeep`, `facility`. `sponsor` is now the main sponsor.
+
+### Saves
+- `withEconomy` in `migrate.js` fills a v10 save that has no `sponsors` or `facilities`, always with the same result: two contracts until the end of the season that add up to exactly W (80% and 20%, profile `legacy`), and facility levels by prestige. Nothing else changes. New offers come at the next season.
+- Broken contracts, offers or facilities are rejected in `saves.js`.
+- A save from this branch cannot be imported into the published 1.7.0, because of the new ledger types.
+
+### Calibration (`node tests/calibrateEconomy.js <club> <basic|auto|solid|ambitious> [build|top] [seed]`)
+Four seasons with a managing coach who renews contracts at the asked salary. Income is main + kit + bonuses, as a share of what the old system paid.
+
+| Club | Choice | Seed: income | Lowest treasury | Facilities after 4 seasons |
+| --- | --- | --- | --- | --- |
+| `isr-10` | default only | 42: 0.85, 7: 0.85 | +44K, -89K | 1/1 |
+| `isr-10` | auto | 42: 0.99, 7: 0.97 | +54K, -55K | 1/1 |
+| `isr-1` | auto, upgrades | 42: 0.93, 7: 0.91 | +89K, +94K | 3/3 (from 2/2) |
+| `hun-5` | auto, upgrades | 42: 1.01, 7: 1.00 | +37K, +3K | 4/4 (from 3/3) |
+| `ita-1` | auto, upgrades | 42: 1.09, 7: 1.07, 5: 1.16 | +1,203K, +1,145K, +1,226K | 5/5 (from 5/4) |
+
+- **Known limit: the smallest club can still go below zero for a while.** The plan asked that `isr-10` never does, even with the default only. It holds for seed 42 but not for every seed. With the default only, the lowest treasury was -23K (seed 3), -15K (5), -89K (7) and -45K (11). The old economy itself reached -34K with seed 7. The treasury recovers and does not spiral. A negative treasury only blocks buying players and hiring staff.
+- The default was raised from 0.62 + 0.16 to 0.68 + 0.17 because of this. At 0.74 + 0.19 the dips almost disappear, but then the default is worth more to a small club than a real `bridge` offer.
+- `ita-1` passes 110% only in seasons with titles. Its income without bonuses is 85%-91%.
+- Facilities and staff at level 5 for four seasons (`ita-1`, seed 5): league average +0.70, players of 85 and over 37 to 50, ages 16-21 in the whole world gain 1.90-2.88 a season, largest rise in one attribute 7.3.
+- Old and new code, `isr-5`, seeds 3, 5, 7, 11, four seasons: league average +0.73, +0.24, +0.68, +0.42 before and +0.83, +0.19, +0.73, +0.42 after. The world did not inflate.
+- Guards: `balanceEconomy.test.js`, `balanceFacilities.test.js`. Rules: `sponsors.test.js`, `facilities.test.js`, `economyFlow.test.js`.

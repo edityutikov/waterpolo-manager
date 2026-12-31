@@ -22,7 +22,7 @@ for (const k of Object.keys(old)) {
     const [a, b] = [old[k], now[k]]
     assert.deepEqual([a.version, b.version], [9, 10])
     for (const key of Object.keys(a)) if (!['version', 'tactics', 'players', 'inbox', 'unread'].includes(key)) assert.deepEqual(b[key], a[key], key)
-    assert.deepEqual(Object.keys(b).filter((key) => !(key in a)).sort(), ['legends', 'records'])
+    assert.deepEqual(Object.keys(b).filter((key) => !(key in a)).sort(), ['facilities', 'legends', 'records', 'sponsors'])
     assert.deepEqual(Object.fromEntries(Object.entries(b.players).map(([id, p]) => [id, plain(p)])), a.players)
     assert.deepEqual(b.tactics, { manUp: '4-2', manDown: 'zone', ...a.tactics })
     assert.deepEqual(parseImport(text[k]), b)

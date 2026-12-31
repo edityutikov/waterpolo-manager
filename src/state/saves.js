@@ -4,9 +4,11 @@ import { CLUBS } from '../data/clubs.js'
 import { FOCUS_IDS, MAX_SESSIONS, MIN_SESSIONS, unitsFor, unitsUsed } from '../data/training.js'
 import { ATTACK_TACTICS, DEFENSE_TACTICS, INTENSITIES, LEDGER_LABELS } from '../data/labels.js'
 import { MAN_DOWN_IDS, MAN_UP_IDS, TACTIC_SIDES, TACTIC_SPOTS, validChoice } from '../data/tactics.js'
+import { BUILD_WEEKS, MAX_FACILITY, TRACK_IDS } from '../data/facilities.js'
 import { LEAGUES } from '../data/leagues.js'
 import { SLOTS, attrsOf } from '../data/positions.js'
 import { MAX_CONTRACT, MAX_LEVEL, ROLE_IDS } from '../data/staff.js'
+import { BONUS_KEYS, CAMP_DISCOUNT, GOALS, MAX_ROUNDS, MAX_YEARS as SPONSOR_YEARS, PROFILES, SLOTS as SPONSOR_SLOTS } from '../data/sponsors.js'
 import { SEASON_WEEKS, TYPE_NAMES, dateOfStage, isSeasonOver, weekOf } from '../world/calendar.js'
 import { CUP_FINAL, EURO_FINAL, cupStageSize, isKnockout } from '../world/cups.js'
 import { SAVE_VERSION } from '../world/generateWorld.js'
@@ -21,7 +23,7 @@ import { validCamp } from '../world/camp.js'
 import { SQUAD_MAX, futureSquads, isLegalSquad, leagueClubIds, rosterOf, squadOf } from '../world/squads.js'
 import { DRILLS } from '../world/training.js'
 import { LAYERS, LAYER_MAX, LAYER_MIN, MARKS } from '../world/youth.js'
-import { canMigrate, migrateCareer } from './migrate.js'
+import { canMigrate, migrateCareer, withEconomy } from './migrate.js'
 
 export const SLOT_IDS = [1, 2, 3]
 const keyOf = (slot) => `waterpolo-manager:save:${slot}`
@@ -270,6 +272,29 @@ function validYouth(c) {
   )
 }
 
+const SPONSOR_PROFILES = [...Object.keys(PROFILES), 'legacy']
+const validPerk = (perk) =>
+  perk === null || (isObject(perk) && (perk.type === 'camp' ? CAMP_DISCOUNT.includes(perk.value) : ['euro', 'cup'].includes(perk.type) && isInt(perk.value, 0, 1e6)))
+const validTerms = (x, slot) =>
+  isObject(x) && x.slot === slot && isText(x.company, 60) && SPONSOR_PROFILES.includes(x.profile) && isInt(x.base, 1, 1e6) &&
+  isInt(x.years, 1, SPONSOR_YEARS) && has(GOALS, x.goal) && [x.place, x.floor].every((v) => v === null || isInt(v, 1, 20)) &&
+  isObject(x.bonuses) && Object.entries(x.bonuses).every(([key, v]) => BONUS_KEYS.includes(key) && isInt(v, 0, 1e8)) && validPerk(x.perk)
+
+// חוזה אחד לכל היותר בכל משבצת, והצעות רק למשבצת פנויה
+function validSponsors({ sponsors: s }) {
+  return (
+    isObject(s) && typeof s.broken === 'boolean' &&
+    SPONSOR_SLOTS.every((slot) => s[slot] === null || (validTerms(s[slot], slot) && isInt(s[slot].strikes, 0, 2))) &&
+    isList(s.offers, 10, (o) =>
+      isObject(o) && isText(o.id, 40) && SPONSOR_SLOTS.includes(o.slot) && s[o.slot] === null && validTerms(o, o.slot) && isInt(o.first, 1, 1e6) &&
+      isInt(o.expected, 1, 20) && isInt(o.teams, 2, 20) && isInt(o.rounds, 0, MAX_ROUNDS) && isNum(o.patience, 0, 100) && typeof o.closed === 'boolean',
+    ) && new Set(s.offers.map((o) => o.id)).size === s.offers.length
+  )
+}
+
+const validFacilities = ({ facilities: f }) =>
+  isObject(f) && TRACK_IDS.every((id) => isObject(f[id]) && isInt(f[id].level, 1, MAX_FACILITY) && isInt(f[id].weeksLeft, 0, f[id].level < MAX_FACILITY ? BUILD_WEEKS[f[id].level + 1] : 0))
+
 const INVALID = 'הקובץ אינו שמירה תקינה של המשחק'
 
 // בדיקה מלאה של קובץ מיובא: כל מה שהמסכים והמנוע נשענים עליו.
@@ -311,6 +336,7 @@ export function validateCareer(c) {
   check(isInt(sessions, MIN_SESSIONS, MAX_SESSIONS) && isObject(units) && FOCUS_IDS.every((id) => isInt(units[id], 0, unitsFor(sessions))) && unitsUsed(units) <= unitsFor(sessions))
   check(Object.keys(DRILLS).every((k) => isNum(c.training[k], 0, 100)))
   check(validYouth(c) && validStaff(c))
+  check(validSponsors(c) && validFacilities(c))
   check(isMoney(c.finance.opening) && isNum(c.finance.transferBudget, 0, 1e11) && isNum(c.finance.wageCap, 0, 1e11))
   check(isList(c.finance.ledger, 1000, (e) => isObject(e) && isDate(e.date) && Object.hasOwn(LEDGER_LABELS, e.type) && isMoney(e.amount) && typeof e.note === 'string' && e.note.length <= 80))
   check(validMarket(c.market, c))
@@ -326,10 +352,10 @@ const isNewer = (version) => Number.isInteger(version) && version > SAVE_VERSION
 // המקור לא משתנה. הוא מוחלף רק בשמירה הבאה, אחרי שהקריירה נפתחה.
 function readCareer(career) {
   if (isNewer(career?.version)) throw new Error('השמירה נוצרה בגרסה חדשה יותר של המשחק. צריך לעדכן את המשחק כדי לפתוח אותה')
-  if (!canMigrate(career?.version)) return validateCareer(career)
+  if (!canMigrate(career?.version) && career?.version !== SAVE_VERSION) return validateCareer(career)
   let next
   try {
-    next = migrateCareer(career)
+    next = withEconomy(canMigrate(career.version) ? migrateCareer(career) : career)
   } catch {
     throw new Error(INVALID)
   }
@@ -341,14 +367,15 @@ export function loadCareer(slot, storage = localStorage) {
   return raw ? readCareer(JSON.parse(raw).career) : null
 }
 
-// המיקום האחרון באפליקציה: משבצת, מסך, תת-לשונית ב"קבוצה", והמועדון שהדוח שלו פתוח. נמחק רק ביציאה יזומה לתפריט.
+// המיקום האחרון באפליקציה: משבצת, מסך, תת-לשונית ב"קבוצה" וב"כספים", והמועדון שהדוח שלו פתוח. נמחק רק ביציאה יזומה לתפריט.
 const PLACE_KEY = 'wpm-last'
 export const SCREENS = ['home', 'prep', 'team', 'schedule', 'competitions', 'training', 'market', 'finance', 'history']
 export const TEAM_VIEWS = ['seniors', 'youth', 'staff']
+export const FINANCE_VIEWS = ['budget', 'sponsors', 'facilities']
 
-export function savePlace({ slot, tab, view = 'seniors', reportId = null }, storage = localStorage) {
+export function savePlace({ slot, tab, view = 'seniors', financeView = 'budget', reportId = null }, storage = localStorage) {
   try {
-    storage.setItem(PLACE_KEY, JSON.stringify({ slot, tab, view, reportId }))
+    storage.setItem(PLACE_KEY, JSON.stringify({ slot, tab, view, financeView, reportId }))
   } catch {
     // אין מקום פנוי: בפתיחה הבאה פשוט יופיע המיקום הקודם
   }
@@ -359,7 +386,7 @@ export const clearPlace = (storage = localStorage) => storage.removeItem(PLACE_K
 // פותח את הקריירה שבה עצרו. null = מסך הפתיחה (אין מיקום, או שהשמירה חסרה או לא נפתחת).
 export function resumeLast(storage = localStorage) {
   try {
-    const { slot, tab: saved, view, reportId } = JSON.parse(storage.getItem(PLACE_KEY))
+    const { slot, tab: saved, view, financeView, reportId } = JSON.parse(storage.getItem(PLACE_KEY))
     const tab = saved === 'squad' ? 'team' : saved // לפני שמסך הסגל עבר לתוך "קבוצה"
     const career = SLOT_IDS.includes(slot) ? loadCareer(slot, storage) : null
     if (!career) return null
@@ -368,6 +395,7 @@ export function resumeLast(storage = localStorage) {
       career,
       tab: SCREENS.includes(tab) ? tab : 'home',
       view: TEAM_VIEWS.includes(view) ? view : 'seniors',
+      financeView: FINANCE_VIEWS.includes(financeView) ? financeView : 'budget',
       reportId: typeof reportId === 'string' && Object.hasOwn(career.clubs, reportId) ? reportId : null,
     }
   } catch {

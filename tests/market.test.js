@@ -155,7 +155,9 @@ test('כספים: שבוע רגיל רושם חסות ומשכורות, משחק
   const start = kickoff(make())
   const c = playDay(start)
   const totals = totalsByType(c.finance.ledger)
-  assert.equal(totals.sponsor, weeklySponsor(start.clubs['isr-1']))
+  const { main, kit } = c.sponsors // מחזור 1 בלי בחירה: שני חוזי ברירת מחדל, כולל השלמה מתחילת העונה
+  assert.deepEqual([totals.sponsor, totals.kit], [main.base * 4, kit.base * 4])
+  assert.ok(main.base + kit.base < weeklySponsor(start.clubs['isr-1']))
   assert.ok(Math.abs(totals.wages + wageBill(squadOf(c, 'isr-1'))) < 1)
   const f = start.fixtures.find((x) => x.date === start.date && [x.home, x.away].includes('isr-1'))
   assert.equal(totals.gate ?? 0, f.home === 'isr-1' ? homeGate(start.clubs[f.home], start.clubs[f.away], 'league').income : 0)

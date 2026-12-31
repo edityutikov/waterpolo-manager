@@ -96,12 +96,16 @@ export const TRAINING_FOCUSES = [
 ]
 
 export const LEDGER_LABELS = {
-  sponsor: 'חסויות',
+  sponsor: 'ספונסר ראשי',
+  kit: 'ספונסר משני',
+  sponsorBonus: 'בונוסי ספונסרים',
   gate: 'משחקי בית',
   prize: 'מענקים',
   sell: 'מכירת שחקנים',
   wages: 'משכורות שחקנים',
   staff: 'שכר צוות',
+  upkeep: 'אחזקת מתקנים',
+  facility: 'שדרוג מתקנים',
   severance: 'פיצויי פיטורים',
   buy: 'רכישת שחקנים',
   bonus: 'מענקי חתימה',

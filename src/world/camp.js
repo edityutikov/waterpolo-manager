@@ -3,6 +3,7 @@ import { LEAGUE_BY_ID } from '../data/leagues.js'
 import { weeklySponsor } from './finance.js'
 import { rollInjuries } from './injuries.js'
 import { clamp, createRng, hashSeed } from './rng.js'
+import { campDiscount } from './sponsors.js'
 import { isFit, prepNow } from './squads.js'
 import { effect } from './staff.js'
 import { DRILLS, raiseDrills, staffBoost, trainPlayer } from './training.js'
@@ -12,7 +13,7 @@ import { isIdle } from './weekView.js'
 // ולכן היא מורגשת בפתיחת השבוע שאחריו, וחוזרת לאט בשבוע רגיל אחד.
 
 const round100 = (v) => Math.round(v / 100) * 100
-export const campCost = (career, level) => round100(weeklySponsor(career.clubs[career.clubId]) * campLevel(level).cost)
+export const campCost = (career, level) => round100(weeklySponsor(career.clubs[career.clubId]) * campLevel(level).cost * (1 - campDiscount(career)))
 
 // מי מחכה למשחקי המחנה: בחו"ל קבוצה טובה מהמדינה המארחת, ובמחנה עלית שתיים מצמרת אירופה
 export function campRivals(career, week, level) {

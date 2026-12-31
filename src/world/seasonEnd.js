@@ -2,6 +2,7 @@ import { hasOutgrown } from '../art/portraits.js'
 import { boostOf } from '../data/awards.js'
 import { startingBudget } from '../data/clubs.js'
 import { LEAGUES } from '../data/leagues.js'
+import { SUMMER_WEEKS } from '../data/facilities.js'
 import { attrsOf } from '../data/positions.js'
 import { roleName } from '../data/staff.js'
 import { isSeasonOver, seasonLabel } from './calendar.js'
@@ -12,6 +13,7 @@ import { contractNotice, isKeyPlayer } from './contracts.js'
 import { cupRun, cupWinner } from './cups.js'
 import { growLeadership } from './experience.js'
 import { lockFaces } from './faces.js'
+import { buildWeeks } from './facilities.js'
 import { leaguePrize, pay, prizeUnit } from './finance.js'
 import { formerPlayers } from './formerPlayers.js'
 import { IDLE_MAX, hireFromPool, poolOf, toFree, worth } from './freeAgents.js'
@@ -25,6 +27,7 @@ import { clamp, createRng, hashSeed } from './rng.js'
 import { returns } from '../data/training.js'
 import { DRILLS } from './training.js'
 import { MIN_FIELD, MIN_KEEPERS, SQUAD_SIZE, squadOf } from './squads.js'
+import { renewSponsors, settleSponsors } from './sponsors.js'
 import { topScorers } from './standings.js'
 import { renewStaff } from './staff.js'
 import { collectSales, emptyMarket, movePlayers } from './transfers.js'
@@ -66,7 +69,7 @@ export function closeSeason(career) {
     prizes: next.finance.ledger.filter((e) => e.type === 'prize').reduce((s, e) => s + e.amount, 0),
     awards,
   }
-  next = { ...next, history: [...next.history, entry] }
+  next = settleSponsors({ ...next, history: [...next.history, entry] }, entry)
   return notify(next, 'season', `עונת ${seasonLabel(career.year)} הסתיימה: ${champions.league === clubId ? 'אלופים' : `מקום ${position + 1} בעונה הסדירה`}.`)
 }
 
@@ -252,12 +255,14 @@ export function startNextSeason(career) {
     youth,
     staff: staffed.staff,
     staffMarket: former,
+    sponsors: renewSponsors(base).sponsors,
     nextId,
     seeds,
     training: { ...career.training, ...Object.fromEntries(Object.keys(DRILLS).map((k) => [k, (career.training[k] + 50) / 2])) },
     freeAgents: poolOf(pool),
     market: emptyMarket(null, career.market.listed.filter((id) => players[id]?.clubId === career.clubId)),
   })
+  next = buildWeeks(next, SUMMER_WEEKS)
   next = collectSales(next, done)
   next = lockFaces(next, done.map((d) => d.playerId))
   next = settleCaptains(career, next, new Set(retired.map((p) => p.id)))

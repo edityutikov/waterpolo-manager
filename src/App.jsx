@@ -26,6 +26,7 @@ export default function App() {
   const [newSlot, setNewSlot] = useState(null)
   const [tab, setTab] = useState(resumed?.tab ?? 'home')
   const [view, setView] = useState(resumed?.view ?? 'seniors') // תת-הלשונית במסך הקבוצה
+  const [financeView, setFinanceView] = useState(resumed?.financeView ?? 'budget') // תת-הלשונית במסך הכספים
   const [reportId, setReportId] = useState(resumed?.reportId ?? null) // המועדון שהדוח שלו פתוח מעל הלשונית
   const [offerId, setOfferId] = useState(null) // השחקן שהשוק נפתח עליו מתוך דוח
   const [prepFrom, setPrepFrom] = useState('home') // מאיזו לשונית נכנסו לאירוע ההכנה, ולאן חוזרים ממנו
@@ -39,8 +40,8 @@ export default function App() {
 
   // משחק חי לא נשמר באמצע, ולכן סגירה בתוכו מחזירה למסך הבית
   useEffect(() => {
-    if (open) savePlace(inMatch ? { slot, tab: inMatch.game ? 'prep' : 'home' } : { slot, tab, view, reportId })
-  }, [open, slot, tab, view, reportId, inMatch])
+    if (open) savePlace(inMatch ? { slot, tab: inMatch.game ? 'prep' : 'home' } : { slot, tab, view, financeView, reportId })
+  }, [open, slot, tab, view, financeView, reportId, inMatch])
 
   let screen
   if (!career) {
@@ -58,11 +59,13 @@ export default function App() {
     screen = <MatchScreen hold={portrait} game={inMatch.game} onExit={() => setInMatch(null)} />
   } else {
     // playerId: לשוק. teamView: לאיזו תת-לשונית במסך הקבוצה, ובלעדיו נשארים באחרונה
-    const go = (next, { playerId = null, teamView } = {}) => {
+    // financeView: כנ"ל במסך הכספים
+    const go = (next, { playerId = null, teamView, financeView } = {}) => {
       setNewSlot(null)
       setReportId(null)
       setOfferId(playerId)
       if (teamView) setView(teamView)
+      if (financeView) setFinanceView(financeView)
       if (next === 'prep' && tab !== 'team') setPrepFrom(tab === 'schedule' ? 'schedule' : 'home')
       if (next === 'history') setHistoryFrom(tab === 'competitions' ? 'competitions' : 'home')
       setTab(next)
@@ -85,7 +88,7 @@ export default function App() {
             {tab === 'competitions' && <CompetitionsScreen onClub={setReportId} onHistory={() => go('history')} />}
             {tab === 'training' && <TrainingScreen />}
             {tab === 'market' && <MarketScreen playerId={offerId} />}
-            {tab === 'finance' && <FinanceScreen />}
+            {tab === 'finance' && <FinanceScreen view={financeView} onView={setFinanceView} />}
             {tab === 'history' && <HistoryScreen onBack={() => go(historyFrom)} />}
           </div>
         </main>

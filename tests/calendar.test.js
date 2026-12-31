@@ -61,7 +61,10 @@ test('כל לחיצה: עוצרים במשחק שלי או בתחילת שבוע
     }
     assert.ok(steps >= SEASON_WEEKS)
     assert.equal(c.finance.ledger.filter((e) => e.type === 'wages').length, SEASON_WEEKS)
-    assert.equal(c.finance.ledger.filter((e) => e.type === 'sponsor').length, SEASON_WEEKS)
+    // בלי בחירה, חוזה ברירת המחדל נחתם לפני מחזור 1 ומשלים את תחילת העונה
+    const paid = c.finance.ledger.filter((e) => e.type === 'sponsor')
+    assert.ok(paid.length > SEASON_WEEKS - 4 && paid.length <= SEASON_WEEKS)
+    assert.equal(paid.reduce((s, e) => s + e.amount, 0), c.sponsors.main.base * SEASON_WEEKS)
   }
 })
 
@@ -111,7 +114,7 @@ test('לאירוע הבא: הדילוג שווה ללחיצות שבועיות, 
       c = state.career
     }
   }
-  assert.deepEqual([...seen].sort(), ['approach', 'contract', 'end', 'injury', 'match', 'offer'])
+  assert.deepEqual([...seen].sort(), ['approach', 'contract', 'end', 'injury', 'match', 'offer', 'sponsor'])
 })
 
 test('סיבת העצירה: רק מה שחדש, ורק אצלי', () => {

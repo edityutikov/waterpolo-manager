@@ -26,7 +26,7 @@ for (const k of Object.keys(old)) {
     assert.deepEqual([a.version, b.version], [8, 10])
     const changed = ['version', 'tactics', 'players', 'youth', 'freeAgents', 'inbox', 'unread']
     for (const key of Object.keys(a)) if (!changed.includes(key)) assert.deepEqual(b[key], a[key], key)
-    assert.deepEqual(Object.keys(b).filter((key) => !(key in a)).sort(), ['captainOpen', 'captains', 'legends', 'records'])
+    assert.deepEqual(Object.keys(b).filter((key) => !(key in a)).sort(), ['captainOpen', 'captains', 'facilities', 'legends', 'records', 'sponsors'])
     assert.deepEqual(b.tactics, { ...a.tactics, manUp: '4-2', manDown: 'zone' })
     assert.deepEqual(everyone(b).map(plain), everyone(a))
     assert.deepEqual(b.inbox.slice(2), a.inbox.slice(0, b.inbox.length - 2)) // הודעה אחת לכל שלב

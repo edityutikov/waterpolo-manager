@@ -6,6 +6,7 @@ import { bosmanDate, buildCalendar } from './calendar.js'
 import { naturalCaptains } from './captain.js'
 import { openingCupFixtures } from './cups.js'
 import { lockFaces } from './faces.js'
+import { startFacilities } from './facilities.js'
 import { EURO_ENTRY, pay, payroll, seasonBudgets } from './finance.js'
 import { openingPool } from './freeAgents.js'
 import { autoLineup } from './lineup.js'
@@ -13,6 +14,7 @@ import { generateRoster, withStartContract } from './players.js'
 import { emptyRecords } from './records.js'
 import { createRng, hashSeed } from './rng.js'
 import { createSchedule } from './schedule.js'
+import { openSponsors } from './sponsors.js'
 import { leagueClubIds, squadOf } from './squads.js'
 import { createAllStaff, refreshStaffMarket } from './staff.js'
 import { contractNotice } from './contracts.js'
@@ -22,7 +24,7 @@ import { createYouth } from './youth.js'
 export const SAVE_VERSION = 10
 export const FIRST_YEAR = 2026
 
-// פתיחת עונה: לוח ליגות, הגרלות גביעים, יומן כספים, תקציבים ומועמדים חדשים לצוות. נדרש career.seeds.
+// פתיחת עונה: לוח ליגות, הגרלות גביעים, יומן כספים, תקציבים, מועמדים חדשים לצוות והצעות ספונסרים. נדרש career.seeds.
 export function openSeason(career) {
   const seed = hashSeed(career.seed, career.year)
   const calendar = buildCalendar(career.year)
@@ -41,7 +43,7 @@ export function openSeason(career) {
   for (const id of entrants) next = pay(next, id, 'prize', EURO_ENTRY, 'השתתפות בליגת האלופות')
   const budgets = seasonBudgets(next.clubs[next.clubId].budget, payroll(next))
   next = refreshStaffMarket(next)
-  return { ...next, finance: { ...next.finance, ...budgets } }
+  return openSponsors({ ...next, finance: { ...next.finance, ...budgets } })
 }
 
 // customClub (אופציונלי): { replaceId, name, colors } - מחליף מועדון קיים בליגה הישראלית
@@ -87,6 +89,7 @@ export function createCareer({ seed, managerName, clubId, customClub }) {
     records: emptyRecords(),
     staff: createAllStaff(seed, clubs),
     staffMarket: [],
+    facilities: startFacilities(clubs[clubId]),
   }
   return lockFaces(contractNotice(openSeason(createYouth(career))))
 }

@@ -5,6 +5,7 @@ import { DEFAULT_SESSIONS, loadOf } from '../data/training.js'
 import { playSharpness, restSharpness, summerSharpness, trainingFloor } from './condition.js'
 import { captainOf } from './captain.js'
 import { growLeadership } from './experience.js'
+import { facilityEffect } from './facilities.js'
 import { lockFaces } from './faces.js'
 import { notify } from './inbox.js'
 import { repairLineup } from './lineup.js'
@@ -52,7 +53,7 @@ export const exactOverall = (p) => attrsOf(p.position).reduce((s, key) => s + p.
 // מפעל שחקנים מקומיים לריצה אחת. nextId מתקדם בתוכו.
 function factory(career, rng) {
   const club = career.clubs[career.clubId]
-  const intake = effect(career, 'youth', 'intake')
+  const intake = effect(career, 'youth', 'intake') + facilityEffect(career, 'academy', 'intake')
   const used = new Set([...squadOf(career, club.id), ...(career.youth?.u18 ?? []), ...(career.youth?.u16 ?? [])].map((p) => p.name))
   const maker = {
     nextId: career.nextId,
@@ -188,7 +189,7 @@ export function restYouth(career, days) {
 export function youthWeek(career) {
   let next = playYouthRound(career, career.date)
   const rng = createRng(hashSeed(career.seed, career.year, career.date, 'youthWeek'))
-  const progress = effect(career, 'youth', 'progress')
+  const progress = effect(career, 'youth', 'progress') * facilityEffect(career, 'academy', 'progress')
   const youth = { ...next.youth, watch: { ...next.youth.watch } }
   for (const layer of LAYERS) youth[layer] = youth[layer].map((p) => develop(p, progress, rng))
   const gameRng = createRng(hashSeed(career.seed, career.year, career.date, 'youthGame'))
@@ -361,5 +362,6 @@ export function rollYouth(career, rng) {
   }
 }
 
-// השפעת מאמן הנוער של קבוצת מחשב על הצעירים שמצטרפים אליה בכל עונה
-export const intakeBonus = (career, clubId) => clamp(effect(career, 'youth', 'intake', clubId) * 0.5, -2, 2.5)
+// השפעת מאמן הנוער והאקדמיה של קבוצת מחשב על הצעירים שמצטרפים אליה בכל עונה
+export const intakeBonus = (career, clubId) =>
+  clamp((effect(career, 'youth', 'intake', clubId) + facilityEffect(career, 'academy', 'intake', clubId)) * 0.5, -2, 2.5)

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { SCREENS, TEAM_VIEWS, clearPlace, deleteCareer, resumeLast, saveCareer, savePlace } from '../src/state/saves.js'
+import { FINANCE_VIEWS, SCREENS, TEAM_VIEWS, clearPlace, deleteCareer, resumeLast, saveCareer, savePlace } from '../src/state/saves.js'
 import { make } from './helpers.js'
 
 const memory = () => {
@@ -33,6 +33,19 @@ test('מיקום שמור: תת-הלשונית ב"קבוצה" נזכרת, ומי
   assert.deepEqual([resumeLast(s).tab, resumeLast(s).view], ['team', 'seniors'])
   savePlace({ slot: 1, tab: 'team', view: 'toString' }, s)
   assert.equal(resumeLast(s).view, 'seniors')
+})
+
+test('מיקום שמור: תת-הלשונית ב"כספים" נזכרת, ומיקום ישן בלעדיה נפתח ב"תקציב ותנועות"', () => {
+  const s = memory()
+  saveCareer(1, career, s)
+  for (const financeView of FINANCE_VIEWS) {
+    savePlace({ slot: 1, tab: 'finance', financeView }, s)
+    assert.deepEqual([resumeLast(s).tab, resumeLast(s).financeView, resumeLast(s).view], ['finance', financeView, 'seniors'])
+  }
+  s.setItem('wpm-last', JSON.stringify({ slot: 1, tab: 'finance', view: 'staff', reportId: null }))
+  assert.deepEqual([resumeLast(s).financeView, resumeLast(s).view], ['budget', 'staff'])
+  savePlace({ slot: 1, tab: 'finance', financeView: 'toString' }, s)
+  assert.equal(resumeLast(s).financeView, 'budget')
 })
 
 test('מיקום שמור: יציאה יזומה מנקה אותו, והקריירה נשארת', () => {

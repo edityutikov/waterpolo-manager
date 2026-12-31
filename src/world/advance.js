@@ -1,6 +1,7 @@
 import { advanceDay } from './advanceDay.js'
 import { captainOf } from './captain.js'
 import { isSeasonOver, weekOf } from './calendar.js'
+import { SPONSOR_WEEK, vacantSlots } from './sponsors.js'
 import { prepNow, squadOf, userFixture } from './squads.js'
 
 // ההתקדמות בלוח, ביחידות של שבוע. כאן בלבד נקבע לאן קופצים.
@@ -36,6 +37,7 @@ export const STOPS = {
   approach: 'קבוצה אחרת פנתה לשחקן שלך',
   contract: 'יש עדכון על חוזים',
   captain: 'הקפטן עזב. בחר קפטן חדש',
+  sponsor: 'חסר ספונסר, והליגה נפתחת בשבוע הבא',
 }
 
 function newMessages(before, after) {
@@ -53,7 +55,10 @@ export function stopReason(before, after) {
   if (after.market.offers.some((o) => !has(before.market.offers, 'id', o))) return 'offer'
   if (after.market.approaches.some((a) => !has(before.market.approaches, 'playerId', a))) return 'approach'
   if (squadOf(after, after.clubId).some((p) => p.injury && before.players[p.id] && !before.players[p.id].injury)) return 'injury'
-  return newMessages(before, after).some((m) => m.kind === 'contract') ? 'contract' : null
+  if (newMessages(before, after).some((m) => m.kind === 'contract')) return 'contract'
+  // פעם אחת בלבד, בשבוע האחרון שבו עוד אפשר לבחור
+  const lastCall = weekOf(after) === SPONSOR_WEEK(after) && weekOf(before) < weekOf(after)
+  return lastCall && vacantSlots(after).length ? 'sponsor' : null
 }
 
 // מדלג על שבועות בלי משחק שלי עד שקורה משהו. stop = הסיבה לעצירה.

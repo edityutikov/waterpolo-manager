@@ -3,11 +3,13 @@ import { SLOTS } from '../data/positions.js'
 import { advance, advanceToEvent } from '../world/advance.js'
 import { setCaptain } from '../world/captain.js'
 import { offerContract, releasePlayer } from '../world/contracts.js'
+import { startUpgrade } from '../world/facilities.js'
 import { setWageCap } from '../world/finance.js'
 import { readInbox } from '../world/inbox.js'
 import { clearStarters, placePlayer, swapPlayers } from '../world/lineup.js'
 import { startNextSeason } from '../world/seasonEnd.js'
 import { bookCamp, bookFriendly, bookTournament, cancelPrep, playPrepGame, startPrep, toggleGuest } from '../world/prep.js'
+import { negotiate, signSponsor } from '../world/sponsors.js'
 import { rosterOf } from '../world/squads.js'
 import { answerOffer, makeOffer, toggleListed } from '../world/transfers.js'
 import { extendStaff, fireStaff, hireStaff } from '../world/staff.js'
@@ -93,6 +95,12 @@ function careerReducer(career, action) {
       return fireStaff(career, action.role)
     case 'EXTEND_STAFF':
       return extendStaff(career, action.role)
+    case 'SIGN_SPONSOR':
+      return signSponsor(career, action.offerId)
+    case 'NEGOTIATE_SPONSOR':
+      return negotiate(career, action.offerId, { base: action.base, years: action.years, goal: action.goal })
+    case 'UPGRADE_FACILITY':
+      return startUpgrade(career, action.track)
     default:
       return career
   }

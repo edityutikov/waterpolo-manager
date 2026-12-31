@@ -9,6 +9,8 @@ import { committedWages, seasonBudgets, wageBill } from '../world/finance.js'
 import { addDays, bosmanDate, isBosmanOpen, isSeasonOver } from '../world/calendar.js'
 import { naturalCaptains } from '../world/captain.js'
 import { contractNotice } from '../world/contracts.js'
+import { startFacilities } from '../world/facilities.js'
+import { legacySponsors } from '../world/sponsors.js'
 import { startTraits } from '../world/experience.js'
 import { lockFaces } from '../world/faces.js'
 import { emptyMarket, executeTransfers } from '../world/transfers.js'
@@ -348,6 +350,15 @@ function toV10(old) {
   }
   return notify(next, 'season', 'חדש במסך "היסטוריה ותארים": ארון תארים, שיאי מועדון וליגה, ופרסים בסוף כל עונה. סטטיסטיקת הקריירה נספרת מהעונה הזאת.')
 }
+
+// ---------- ספונסרים ומתקנים: נוספו בתוך גרסה 10 ----------
+
+// שמירה בלי השדות האלה מקבלת לעונה הנוכחית חוזים בגובה החסות שהייתה לה, ומתקנים לפי היוקרה
+export const withEconomy = (career) => ({
+  ...career,
+  sponsors: career.sponsors === undefined ? legacySponsors(career) : career.sponsors,
+  facilities: career.facilities === undefined ? startFacilities(career.clubs[career.clubId]) : career.facilities,
+})
 
 // מחזירה קריירה חדשה בגרסה הנוכחית בלי לשנות את המקור. אותה שמירה נותנת תמיד אותה תוצאה.
 // הקלט עוד לא נבדק: קובץ פגום עלול לזרוק שגיאה כאן, או להיפסל אחר כך ב-validateCareer.

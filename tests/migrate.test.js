@@ -42,8 +42,8 @@ function plain({ experience, leadership, face, mirrored, ...p }) {
 const plainAll = (map) => Object.fromEntries(Object.entries(map).map(([id, p]) => [id, plain(p)]))
 function before9(c) {
   assert.equal(c.version, 10)
-  const { captains, captainOpen, legends, records, ...rest } = c
-  assert.ok(legends && records)
+  const { captains, captainOpen, legends, records, sponsors, facilities, ...rest } = c
+  assert.ok(legends && records && sponsors.main && sponsors.kit && facilities.training && facilities.academy)
   assert.ok(captainOpen && Object.entries(captains).every(([id, x]) => c.players[x].clubId === id))
   return { ...rest, players: plainAll(c.players), freeAgents: plainAll(c.freeAgents), youth: { ...c.youth, u18: c.youth.u18.map(plain), u16: c.youth.u16.map(plain) } }
 }

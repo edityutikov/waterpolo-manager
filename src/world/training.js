@@ -1,6 +1,7 @@
 import { DEFAULT_SESSIONS, FOCUS_IDS, loadOf, noUnits, physicalShare, returns, unitsFor, wearOf } from '../data/training.js'
 import { WEEK_SHARE, weekOf } from './calendar.js'
 import { trainingFloor } from './condition.js'
+import { facilityEffect } from './facilities.js'
 import { withAttrs } from './players.js'
 import { clamp, createRng, hashSeed } from './rng.js'
 import { effect, levelIn } from './staff.js'
@@ -45,10 +46,11 @@ export const VETERAN = 29 // מכאן אין פוטנציאל להגיע אלי�
 
 const FITNESS = new Set(['speed', 'endurance', 'strength'])
 
-// השפעת הצוות על קצב ההתקדמות: שוער לפי מאמן השוערים, ושחקן שדה לפי עוזר המאמן ומאמן הכושר
+// השפעת הצוות והמתקנים על קצב ההתקדמות: שוער לפי מאמן השוערים, ושחקן שדה לפי עוזר המאמן ומאמן הכושר
 export function staffBoost(career, clubId) {
-  const keepers = effect(career, 'keepers', 'progress', clubId)
-  const field = effect(career, 'assistant', 'progress', clubId)
+  const facility = facilityEffect(career, 'training', 'progress', clubId)
+  const keepers = effect(career, 'keepers', 'progress', clubId) * facility
+  const field = effect(career, 'assistant', 'progress', clubId) * facility
   const fitness = effect(career, 'fitness', 'progress', clubId)
   return (p, key) => (p.position === 'GK' ? keepers : field * (FITNESS.has(key) ? fitness : 1))
 }
@@ -101,7 +103,7 @@ const planOf = (career, clubId) =>
 export function conditionOf(career, clubId = career.clubId) {
   const { sessions, units } = planOf(career, clubId)
   return {
-    recovery: loadOf(sessions).recovery - wearOf(units, sessions),
+    recovery: loadOf(sessions).recovery * facilityEffect(career, 'training', 'recovery', clubId) - wearOf(units, sessions),
     floor: trainingFloor(sessions, physicalShare(units, sessions), levelIn(career, 'fitness', clubId)),
   }
 }

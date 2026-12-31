@@ -8,6 +8,8 @@ import { TYPE_NAMES, breakOf, seasonLabel, weekOf } from '../../world/calendar.j
 import { COMP_NAMES, cupRun, roundName } from '../../world/cups.js'
 import { expiring } from '../../world/contracts.js'
 import { captainOf } from '../../world/captain.js'
+import { SLOT_NAMES } from '../../data/sponsors.js'
+import { vacantSlots } from '../../world/sponsors.js'
 import { autoLineup, emptySlots, fullLineup, teamStrength } from '../../world/lineup.js'
 import { PLAYOFF_TEAMS, clubSeries, gameName, seriesOfFixture, seriesStatus } from '../../world/playoffs.js'
 import { isSeasonOver } from '../../world/seasonEnd.js'
@@ -51,6 +53,7 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
   const start = Math.min(Math.max(0, position - 1), table.length - 3)
   const offers = career.market.offers.length
   const prep = waitingPrep(career)
+  const vacant = over ? [] : vacantSlots(career)
   const [week, setWeek] = useState(null) // השבוע שחלון ההכנה פתוח עליו
 
   return (
@@ -106,6 +109,17 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
             >
               {offers === 1 ? 'הצעת רכש אחת מחכה לתשובה' : `${offers} הצעות רכש מחכות לתשובה`}
               <ChevronLeft size={20} aria-hidden="true" />
+            </button>
+          )}
+
+          {vacant.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onGo('finance', { financeView: 'sponsors' })}
+              className="mt-2 flex min-h-11 w-full items-center justify-between gap-2 rounded-2xl border-s-4 border-buoy bg-surface px-3 py-1.5 text-start text-sm font-bold active:bg-raised"
+            >
+              {vacant.length === 2 ? 'ספונסר ראשי ומשני מחכים לבחירה' : `${SLOT_NAMES[vacant[0]]} מחכה לבחירה`} לפני מחזור 1
+              <ChevronLeft size={16} aria-hidden="true" className="shrink-0 text-mist" />
             </button>
           )}
 

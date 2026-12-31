@@ -3,6 +3,7 @@ import { CAMP_DRILLS, CAMP_FOCUSES, CAMP_LEVELS, FORMATS, PREP_NAMES, YOUTH_SIDE
 import { LEAGUE_BY_ID } from '../../data/leagues.js'
 import { useGame } from '../../state/useGame.js'
 import { campCost, campEffect, campPlace, campRivals } from '../../world/camp.js'
+import { campDiscount } from '../../world/sponsors.js'
 import { breakBlock, canCancel, friendlyRivals, prepTitle, sideClub, tournamentBlock, weekBlock } from '../../world/prep.js'
 import { candidates, forecast } from '../../world/tournament.js'
 import { weekView } from '../../world/weekView.js'
@@ -163,7 +164,7 @@ function Camp({ career, week, send }) {
         {focus === 'fitness' && official ? 'בשבוע שאחרי המחנה יש משחק רשמי, והקבוצה תעלה אליו עייפה. עדיף מחנה כושר בתחילת הפגרה.' : 'מאמן הכושר, עוזר המאמן והפיזיותרפיסט משפרים את המחנה. המספרים כאן כבר כוללים אותם.'}
       </p>
       <Confirm blocked={blocked} label="קביעת מחנה" onClick={() => send({ type: 'BOOK_CAMP', level, focus, drills: chosen })}>
-        עלות: <b>{formatMoney(cost)}</b> מתוך {formatMoney(career.clubs[career.clubId].budget)} בקופה
+        עלות: <b>{formatMoney(cost)}</b> מתוך {formatMoney(career.clubs[career.clubId].budget)} בקופה{campDiscount(career) > 0 && `, כולל ${Math.round(campDiscount(career) * 100)}% הנחת ספונסר`}
       </Confirm>
     </>
   )
