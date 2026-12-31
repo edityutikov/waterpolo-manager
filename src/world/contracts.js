@@ -7,7 +7,7 @@ import { notify } from './inbox.js'
 import { repairLineup } from './lineup.js'
 import { MAX_YEARS, isLastSeason, levelOf, priceOf } from './players.js'
 import { clamp, createRng, hashSeed } from './rng.js'
-import { futureSquadOf, hasForeignRoom, leaveBlock, roomBlock, squadOf } from './squads.js'
+import { futureSquadOf, hasForeignRoom, leaveBlock, ownerOf, roomBlock, squadOf } from './squads.js'
 import { forgetPlayer, isInterested, pendingDeal } from './transfers.js'
 import { PROMOTE_AGE, graduates, promoteBlock, promoteYouth, youthPlayers } from './youth.js'
 
@@ -116,6 +116,7 @@ function refusal(career, p, kind) {
 // למה אי אפשר לפתוח מו"מ. null = אפשר.
 export function talkBlock(career, p) {
   const kind = kindOf(career, p)
+  if (p.loan) return ownerOf(p) === career.clubId ? 'הוא מושאל. אפשר לדבר איתו על חוזה כשיחזור בסוף העונה' : `הוא מושאל, והחוזה שלו עם ${career.clubs[p.loan.from].name}`
   const deal = pendingDeal(career, p.id)
   if (deal) return deal.to === career.clubId ? 'כבר סוכם איתו: הוא יצטרף אליך' : 'השחקן כבר סיכם עם קבוצה אחרת'
   if (kind === 'renew' && p.contract > RENEW_FROM) return `החוזה תקף לעוד ${p.contract} עונות. אפשר לחדש כשנשארו עד ${RENEW_FROM}`
@@ -204,6 +205,7 @@ function sign(career, p, salary, years) {
 
 // למה אי אפשר לשחרר. null = אפשר.
 export function releaseBlock(career, p) {
+  if (p.loan) return 'הוא מושאל, והחוזה שלו לא איתך'
   if (pendingDeal(career, p.id)) return 'כבר סוכמה העברה של השחקן'
   return leaveBlock(squadOf(career, career.clubId), p) ?? leaveBlock(futureSquadOf(career, career.clubId), p)
 }
@@ -256,7 +258,7 @@ function renewRivals(career) {
     for (const p of squad) {
       const veteran = p.age >= 31
       const chance = p.contract === 2 ? EXTEND_CHANCE[veteran ? 'veteran' : 'young'] : isLastSeason(p) ? RENEW_CHANCE[isKeyPlayer(squad, p) ? 'key' : 'other'] : 0
-      if (!chance || pendingDeal(career, p.id) || !rng.chance(chance)) continue
+      if (!chance || p.loan || pendingDeal(career, p.id) || !rng.chance(chance)) continue
       players[p.id] = { ...p, contract: veteran ? rng.int(Math.max(2, p.contract), 3) : rng.int(3, MAX_YEARS), salary: priceOf(p).salary }
     }
   }

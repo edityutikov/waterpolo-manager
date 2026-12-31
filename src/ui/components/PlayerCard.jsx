@@ -1,20 +1,25 @@
+import { Star } from 'lucide-react'
 import { AWARD_NAMES, AWARD_TYPES } from '../../data/awards.js'
 import { HAND_LABELS, POSITION_LABELS, attrGroups, attrLabel } from '../../data/labels.js'
 import { LEAGUE_BY_ID } from '../../data/leagues.js'
 import { bodyOf } from '../../data/physique.js'
 import { useGame } from '../../state/useGame.js'
 import { isCaptain } from '../../world/captain.js'
-import { average, formatMoney } from '../format.js'
+import { average, formatDay, formatMoney, formatRange } from '../format.js'
 import { INJURIES, returnText } from '../../world/injuries.js'
 import { seasonLabel } from '../../world/calendar.js'
 import { careerStats, isLastSeason, isUnsigned } from '../../world/players.js'
-import { DOUBT_DAYS, isDoubtful } from '../../world/squads.js'
+import { loanEnd } from '../../world/loans.js'
+import { potentialRange } from '../../world/scoutReports.js'
+import { isShortlisted, shortlistBlock } from '../../world/shortlist.js'
+import { DOUBT_DAYS, isDoubtful, ownerOf } from '../../world/squads.js'
 import { StaminaBar } from './bits.jsx'
 import Flag from './Flag.jsx'
 import { InjuryTag, Stars, Trend } from './playerTags.jsx'
 import PlayerAvatar from './PlayerAvatar.jsx'
+import ScoutStrip from './ScoutStrip.jsx'
 import { marketValue } from '../../world/transfers.js'
-import { ContractTag, ForeignTag, MoveTag, Tag } from './transferBits.jsx'
+import { ContractTag, ForeignTag, LoanTag, MoveTag, Tag } from './transferBits.jsx'
 
 const Fact = ({ label, children }) => (
   <div>
@@ -50,12 +55,30 @@ function Career({ player: p }) {
   )
 }
 
+// מושאל: מאיפה, לאן ועד מתי
+function LoanLine({ player: p }) {
+  const { career } = useGame()
+  const from = p.loan.from === career.clubId ? null : career.clubs[p.loan.from].short
+  const to = p.clubId === career.clubId ? null : career.clubs[p.clubId].short
+  return (
+    <p className="num mt-2 rounded-xl bg-raised px-3 py-1.5 text-sm font-semibold">
+      מושאל{from && ` מ${from}`}
+      {to && ` ל${to}`} עד {formatDay(loanEnd(career))}
+    </p>
+  )
+}
+
 // כרטיס שחקן מלא. children (למשל מו"מ) מופיע מיד מתחת לכותרת, לפני הנתונים.
 // club = המועדון שביחס אליו נקבע מי זר (ברירת מחדל: שלי). youth = שחקן נוער: כוכבים במקום פוטנציאל מדויק, בלי שווי ושכר.
-export default function PlayerCard({ player: p, club, youth = false, children }) {
-  const { career } = useGame()
+// scoutOpen: פס הסקאוטינג פתוח מההתחלה (ברשימת המעקב)
+export default function PlayerCard({ player: p, club, youth = false, scoutOpen = false, children }) {
+  const { career, dispatch } = useGame()
   const form = average(p.ratings)
   const body = bodyOf(p)
+  // מעקב וסקאוטינג: רק לבוגרים שלא שלי, כולל חופשיים
+  const others = !youth && ownerOf(p) !== career.clubId && Boolean(career.players[p.id] ?? career.freeAgents[p.id])
+  const listed = others && isShortlisted(career, p.id)
+  const full = others && !listed ? shortlistBlock(career, p) : null
   return (
     <article className="rounded-2xl bg-surface p-3">
       <header className="flex items-center gap-3">
@@ -70,15 +93,34 @@ export default function PlayerCard({ player: p, club, youth = false, children })
             {POSITION_LABELS[p.position]}
             {isCaptain(career, p) && <Tag tone="bg-buoy text-deep">קפטן</Tag>}
             <ForeignTag player={p} club={club} />
+            <LoanTag player={p} />
             <InjuryTag player={p} />
             <ContractTag player={p} quiet />
             <MoveTag playerId={p.id} />
           </p>
         </div>
-        <p className="num rounded-xl bg-deep px-3 py-1 text-3xl font-black text-buoy" aria-label={`דירוג כללי ${p.overall}`}>
-          {p.overall}
-        </p>
+        <div className="flex shrink-0 flex-col items-center gap-0.5">
+          <p className="num rounded-xl bg-deep px-3 py-1 text-3xl font-black text-buoy" aria-label={`דירוג כללי ${p.overall}`}>
+            {p.overall}
+          </p>
+          {others && (
+            <button
+              type="button"
+              aria-pressed={listed}
+              aria-label={full ?? (listed ? 'הסרה מרשימת המעקב' : 'הוספה לרשימת המעקב')}
+              title={full ?? undefined}
+              disabled={Boolean(full)}
+              onClick={() => dispatch({ type: 'TOGGLE_SHORTLIST', playerId: p.id })}
+              className="grid size-11 place-items-center rounded-xl active:bg-raised disabled:opacity-45"
+            >
+              <Star size={24} aria-hidden="true" className={listed ? 'fill-buoy text-buoy' : 'text-mist'} />
+            </button>
+          )}
+        </div>
       </header>
+      {full && <p className="mt-1 text-xs text-mist">{full}.</p>}
+      {p.loan && <LoanLine player={p} />}
+      {others && <ScoutStrip key={p.id} player={p} defaultOpen={scoutOpen} />}
       {children}
       {p.injury && (
         <p className={`mt-2 rounded-xl bg-raised px-3 py-1.5 text-sm font-semibold ${isDoubtful(p) ? 'text-doubt' : 'text-rope'}`}>
@@ -138,7 +180,7 @@ export default function PlayerCard({ player: p, club, youth = false, children })
             </Fact>
             <Fact label="מורל">{p.morale}</Fact>
             <Fact label="יכולת אחרונה">{form ? form.toFixed(1) : 'אין'}</Fact>
-            <Fact label="פוטנציאל">{p.potential}</Fact>
+            <Fact label="פוטנציאל">{formatRange(potentialRange(career, p))}</Fact>
             {p.clubId ? (
               <>
                 <Fact label="שווי">{formatMoney(marketValue(career, p))}</Fact>

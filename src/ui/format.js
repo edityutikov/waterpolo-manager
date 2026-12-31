@@ -15,5 +15,13 @@ export const formatClock = (seconds) => {
   const s = Math.ceil(seconds)
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
+// טווח מספרים, עם בידוד LTR כדי שלא יתהפך. מספר אחד כשהקצוות שווים.
+export const formatRange = ([lo, hi]) => (lo === hi ? `${lo}` : `\u2066${lo}-${hi}\u2069`)
+// מצב דוח הסקאוט: אותו ניסוח בכרטיס וברשימת המעקב
+export function reportState(job, ready) {
+  if (ready) return 'דוח מוכן'
+  if (!job) return 'אין דוח'
+  return job.weeksLeft === 1 ? 'בדרך, שבוע' : `בדרך, ${job.weeksLeft} שבועות`
+}
 export const average = (list) => (list.length ? list.reduce((s, v) => s + v, 0) / list.length : null)
 export const staminaTone = (v) => (v > 60 ? 'bg-kelp' : v > 35 ? 'bg-buoy' : 'bg-rope')

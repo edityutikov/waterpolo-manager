@@ -31,8 +31,8 @@ function fourSeasons(clubId, seed) {
     valid(c)
     const next = c
     const gains = (lo, hi) => Object.values(start.players).filter((p) => p.age >= lo && p.age <= hi && next.players[p.id]).map((p) => next.players[p.id].overall - p.overall)
-    const singles = Object.values(start.players).filter((p) => next.players[p.id]).map((p) => Math.max(...Object.keys(p.attrs).map((k) => next.players[p.id].attrs[k] - p.attrs[k])))
-    return { start, end, next, winter, hurt: hurt / 64, gains, singles: singles.sort((a, b) => b - a), totals: totalsByType(end.finance.ledger) }
+    const singlesOf = (test) => Object.values(start.players).filter((p) => next.players[p.id] && test(end.players[p.id])).map((p) => Math.max(...Object.keys(p.attrs).map((k) => next.players[p.id].attrs[k] - p.attrs[k]))).sort((a, b) => b - a)
+    return { start, end, next, winter, hurt: hurt / 64, gains, singles: singlesOf((p) => !p?.loan), loaned: singlesOf((p) => p?.loan), totals: totalsByType(end.finance.ledger) }
   })
 }
 
@@ -46,6 +46,8 @@ for (const [clubId, seed] of [['isr-9', 42], ['hun-7', 7]]) {
       assert.ok(young >= 1.8 && young <= 4, `צעירים, עונה ${i + 1}: ${young}`)
       assert.ok(prime > 0 && prime <= 1.5 && old < young, `בשלים: ${prime}, ותיקים: ${old}`)
       assert.ok(y.singles[0] < 10.5 && y.singles[Math.floor(y.singles.length / 100)] <= 8, `תכונה בודדת: ${y.singles[0]}`)
+      // מושאל שמשחק מתקדם מהר יותר, ולכן התקרה שלו גבוהה יותר. נמדד: עד 11.9.
+      assert.ok(y.loaned[0] < 12.5, `תכונה בודדת של מושאל: ${y.loaned[0]}`)
       assert.ok(y.hurt > 2.5 && y.hurt < 7, `פציעות: ${y.hurt}`)
       assert.ok(elite(y.end, 85) >= 30 && elite(y.end, 85) <= 65, `85+: ${elite(y.end, 85)}`)
       assert.ok(y.end.training.cohesion > 65 && y.end.training.powerplay === 50)

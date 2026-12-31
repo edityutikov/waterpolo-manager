@@ -270,6 +270,7 @@ export function returnBlock(career, player) {
   if (!isYouthAge(player)) return `אפשר להחזיר לנוער רק בגיל ${PROMOTE_AGE}-${GRADUATE_AGE}`
   if (isOver(career)) return 'העונה הסתיימה. אפשר להחזיר לנוער מתחילת העונה הבאה'
   if (captainOf(career) === player.id) return 'הוא הקפטן. אי אפשר להחזיר אותו לנוער'
+  if (player.loan) return 'הוא מושאל, ולא שלך'
   if (pendingDeal(career, player.id)) return 'כבר סוכמה העברה של השחקן'
   if (player.injury) return 'השחקן פצוע. אפשר להחזיר אותו לנוער אחרי שיחלים'
   const block = leaveBlock(squadOf(career, career.clubId), player) ?? leaveBlock(futureSquadOf(career, career.clubId), player)

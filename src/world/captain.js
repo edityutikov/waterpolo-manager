@@ -9,7 +9,8 @@ export const captainOf = (career, clubId = career.clubId) => career.captains[clu
 export const isCaptain = (career, p) => Boolean(p.clubId) && captainOf(career, p.clubId) === p.id
 
 const captainScore = (p) => p.leadership * 0.6 + p.experience * 0.3 + p.overall * 0.1
-export const captainCandidates = (squad) => [...squad].sort((a, b) => captainScore(b) - captainScore(a) || a.id.localeCompare(b.id))
+// מושאל לא יכול להיות קפטן: הוא חוזר בסוף העונה
+export const captainCandidates = (squad) => squad.filter((p) => !p.loan).sort((a, b) => captainScore(b) - captainScore(a) || a.id.localeCompare(b.id))
 
 export const naturalCaptains = (career) =>
   Object.fromEntries(Object.keys(career.clubs).map((id) => [id, captainCandidates(squadOf(career, id))[0].id]))
@@ -19,7 +20,7 @@ export const captainBlock = (career) =>
   career.captainOpen || captainOf(career) === null ? null : 'הקפטן נבחר לכל העונה. אפשר להחליף אותו רק לפני המשחק הרשמי הראשון, או אם הוא עוזב'
 
 export function setCaptain(career, id) {
-  if (career.players[id]?.clubId !== career.clubId || captainBlock(career) || captainOf(career) === id) return career
+  if (career.players[id]?.clubId !== career.clubId || career.players[id].loan || captainBlock(career) || captainOf(career) === id) return career
   return { ...career, captains: { ...career.captains, [career.clubId]: id } }
 }
 
@@ -41,7 +42,7 @@ export function settleCaptains(before, career, retired = new Set()) {
     const blow = retired.has(id) ? 0 : leaveBlow(old)
     if (blow) blows.set(clubId, blow)
     captains[clubId] = clubId === career.clubId ? null : captainCandidates(squadOf(career, clubId))[0].id
-    if (clubId === career.clubId) next = notify(next, 'captain', `דחוף: הקפטן ${old.name} ${blow ? `עזב, והמורל של כל הסגל ירד ב-${blow}` : 'פרש'}. צריך לבחור קפטן חדש ב"קבוצה", בלשונית "בוגרים".`)
+    if (clubId === career.clubId) next = notify(next, 'captain', `דחוף: הקפטן ${old.name} ${blow ? `${career.players[id]?.loan ? 'יצא להשאלה' : 'עזב'}, והמורל של כל הסגל ירד ב-${blow}` : 'פרש'}. צריך לבחור קפטן חדש ב"קבוצה", בלשונית "בוגרים".`)
   }
   if (Object.entries(captains).every(([id, x]) => x === career.captains[id])) return career
   const hit = (p) => (blows.has(p.clubId) ? { ...p, morale: clamp(p.morale - blows.get(p.clubId), 20, 100) } : p)

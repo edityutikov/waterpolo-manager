@@ -28,7 +28,7 @@ import { MIN_FIELD, MIN_KEEPERS, SQUAD_SIZE, foreignCap, foreignCount, squadOf }
 import { toDates } from './calendarV7.js'
 
 // גרסאות שאפשר להמשיך מהן. v1 הייתה לפני הגביעים, הכספים והעונות.
-const MIGRATABLE = [2, 3, 4, 5, 6, 7, 8, 9]
+const MIGRATABLE = [2, 3, 4, 5, 6, 7, 8, 9, 10]
 export const canMigrate = (version) => MIGRATABLE.includes(version)
 
 const isKeeper = (p) => p.position === 'GK'
@@ -351,19 +351,32 @@ function toV10(old) {
   return notify(next, 'season', 'חדש במסך "היסטוריה ותארים": ארון תארים, שיאי מועדון וליגה, ופרסים בסוף כל עונה. סטטיסטיקת הקריירה נספרת מהעונה הזאת.')
 }
 
-// ---------- ספונסרים ומתקנים: נוספו בתוך גרסה 10 ----------
+// ---------- v10 לגרסה 11: השאלות, מעקב וסקאוטינג ----------
 
-// שמירה בלי השדות האלה מקבלת לעונה הנוכחית חוזים בגובה החסות שהייתה לה, ומתקנים לפי היוקרה
-export const withEconomy = (career) => ({
+// הספונסרים והמתקנים נוספו בתוך גרסה 10. שמירה בלי השדות האלה מקבלת לעונה הנוכחית חוזים בגובה החסות שהייתה לה, ומתקנים לפי היוקרה
+const withEconomy = (career) => ({
   ...career,
   sponsors: career.sponsors === undefined ? legacySponsors(career) : career.sponsors,
   facilities: career.facilities === undefined ? startFacilities(career.clubs[career.clubId]) : career.facilities,
 })
 
+// אין השאלות מהעבר, המעקב ריק ואף סקאוט לא בדרך. שום שחקן לא משתנה.
+function toV11(old) {
+  const { loanListed, loanOffers, loanTalks, rivalBids } = emptyMarket()
+  const next = {
+    ...withEconomy(old),
+    version: 11,
+    market: { ...old.market, loanListed, loanOffers, loanTalks, rivalBids },
+    shortlist: {},
+    scouting: { jobs: [], reports: [] },
+  }
+  return notify(next, 'season', 'חדש במסך "העברות": השאלות לשני הכיוונים, רשימת מעקב ושליחת סקאוט. הפוטנציאל של שחקנים אחרים הוא עכשיו הערכה, לפי רמת האנליסט.')
+}
+
 // מחזירה קריירה חדשה בגרסה הנוכחית בלי לשנות את המקור. אותה שמירה נותנת תמיד אותה תוצאה.
 // הקלט עוד לא נבדק: קובץ פגום עלול לזרוק שגיאה כאן, או להיפסל אחר כך ב-validateCareer.
 export function migrateCareer(old) {
-  const steps = [toV5, toV6, toV7, toV8, toV9, toV10]
+  const steps = [toV5, toV6, toV7, toV8, toV9, toV10, toV11]
   const dated = old.version < 8 ? toDates(old) : { prep: [], ...old } // prep נוסף בתוך גרסה 8
   const first = old.version <= 3 ? toV4(dated) : dated
   return steps.slice(first.version - 4).reduce((career, step) => step(career), first)

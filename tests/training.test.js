@@ -82,17 +82,19 @@ test('עונה אחת: צעירים 2 עד 4, בשלים עד 1, ותכונה ב
   const young = []
   const adult = []
   const best = []
+  const loaned = [] // מושאל שמשחק מתאמן בקצב של עד פי 1.75, ולכן יש לו תקרה משלו
   for (const p of Object.values(start.players)) {
     const now = end.players[p.id]
     if (!now) continue
     const gain = now.overall - p.overall
     if (p.age <= 21) young.push(gain)
     else if (p.age <= 27) adult.push(gain)
-    best.push(Math.max(...Object.keys(p.attrs).map((k) => now.attrs[k] - p.attrs[k])))
+    ;(now.loan ? loaned : best).push(Math.max(...Object.keys(p.attrs).map((k) => now.attrs[k] - p.attrs[k])))
   }
   assert.ok(mean(young) > 1.2 && mean(young) < 3.5, `${mean(young)}`)
   assert.ok(mean(adult) >= 0 && mean(adult) < 1, `${mean(adult)}`)
   assert.ok(Math.max(...best) <= 8.5, `${Math.max(...best)}`)
+  assert.ok(Math.max(...loaned) <= 11, `${Math.max(...loaned)}`)
 })
 
 test('ארבע עונות: ממוצע הליגה יציב, ומספר הכוכבים לא מתנפח', () => {

@@ -6,8 +6,11 @@ import { offerContract, releasePlayer } from '../world/contracts.js'
 import { startUpgrade } from '../world/facilities.js'
 import { setWageCap } from '../world/finance.js'
 import { readInbox } from '../world/inbox.js'
+import { answerLoan, requestLoan, toggleLoanListed } from '../world/loans.js'
 import { clearStarters, placePlayer, swapPlayers } from '../world/lineup.js'
+import { sendScout } from '../world/scoutReports.js'
 import { startNextSeason } from '../world/seasonEnd.js'
+import { toggleShortlist } from '../world/shortlist.js'
 import { bookCamp, bookFriendly, bookTournament, cancelPrep, playPrepGame, startPrep, toggleGuest } from '../world/prep.js'
 import { negotiate, signSponsor } from '../world/sponsors.js'
 import { rosterOf } from '../world/squads.js'
@@ -81,6 +84,16 @@ function careerReducer(career, action) {
       return toggleListed(career, action.playerId)
     case 'ANSWER_OFFER':
       return answerOffer(career, action.offerId, action.accept)
+    case 'TOGGLE_LOAN_LISTED':
+      return toggleLoanListed(career, action.playerId)
+    case 'ANSWER_LOAN':
+      return answerLoan(career, action.offerId, action.accept)
+    case 'REQUEST_LOAN':
+      return requestLoan(career, action.playerId, action.share, action.fee)
+    case 'TOGGLE_SHORTLIST':
+      return toggleShortlist(career, action.playerId)
+    case 'SEND_SCOUT':
+      return sendScout(career, action.playerId)
     case 'PROMOTE_YOUTH':
       return promoteYouth(career, action.playerId)
     case 'RETURN_TO_YOUTH':

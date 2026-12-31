@@ -20,10 +20,14 @@ import { canField, isLegalLineup } from '../world/lineup.js'
 import { leagueRounds } from '../world/schedule.js'
 import { CAMP_DRILLS, FORMATS, MAX_GUESTS, YOUTH_SIDE } from '../data/prep.js'
 import { validCamp } from '../world/camp.js'
-import { SQUAD_MAX, futureSquads, isLegalSquad, leagueClubIds, rosterOf, squadOf } from '../world/squads.js'
+import { LOAN_MAX, LOAN_ROLES } from '../world/loans.js'
+import { RIVAL_MAX } from '../world/rivalBids.js'
+import { REPORT_MAX } from '../world/scoutReports.js'
+import { SHORTLIST_MAX, STATUSES } from '../world/shortlist.js'
+import { SQUAD_MAX, futureSquads, isLegalSquad, leagueClubIds, loanedIn, loanedOut, ownerOf, rosterOf, squadOf } from '../world/squads.js'
 import { DRILLS } from '../world/training.js'
 import { LAYERS, LAYER_MAX, LAYER_MIN, MARKS } from '../world/youth.js'
-import { canMigrate, migrateCareer, withEconomy } from './migrate.js'
+import { canMigrate, migrateCareer } from './migrate.js'
 
 export const SLOT_IDS = [1, 2, 3]
 const keyOf = (slot) => `waterpolo-manager:save:${slot}`
@@ -68,17 +72,22 @@ function validPlayer(p, id) {
   )
 }
 
+// השאלה: מועדון אם אחר, חלוקת שכר, ולא בעונה האחרונה בחוזה, כי הוא חייב לחזור לפני שהחוזה נגמר
+const validLoan = ({ loan, clubId, contract }, clubs) =>
+  loan === undefined ||
+  (isObject(loan) && Object.hasOwn(clubs, loan.from) && loan.from !== clubId && isInt(loan.share, 50, 100) && LOAN_ROLES.includes(loan.role) && isDate(loan.since) &&
+    isList(loan.start, 4, (n) => isInt(n, 0, 1e5)) && loan.start.length === 4 && contract !== 1)
 // בבוגרים יש שכר אם ורק אם יש חוזה
-const validSenior = (p, id, clubs) => validPlayer(p, id) && Object.hasOwn(clubs, p.clubId) && p.contract > 0 === p.salary > 0
+const validSenior = (p, id, clubs) => validPlayer(p, id) && Object.hasOwn(clubs, p.clubId) && p.contract > 0 === p.salary > 0 && validLoan(p, clubs)
 
 const validFreeAgents = (c) =>
   isObject(c.freeAgents) && Object.keys(c.freeAgents).length <= POOL_MAX &&
-  Object.entries(c.freeAgents).every(([id, p]) => validPlayer(p, id) && p.clubId === null && p.contract === 0 && p.salary === 0 && isInt(p.idle, 0, 100) && !Object.hasOwn(c.players, id))
+  Object.entries(c.freeAgents).every(([id, p]) => validPlayer(p, id) && p.clubId === null && p.loan === undefined && p.contract === 0 && p.salary === 0 && isInt(p.idle, 0, 100) && !Object.hasOwn(c.players, id))
 
 // קפטן אחד לכל קבוצה, מהסגל שלה. רק אצל המשתמש הוא יכול לחסור.
 const validCaptains = (c) =>
   typeof c.captainOpen === 'boolean' && isObject(c.captains) && Object.keys(c.captains).length === CLUBS.length &&
-  CLUBS.every(({ id }) => (c.captains[id] === null ? id === c.clubId : Object.hasOwn(c.players, c.captains[id] ?? '') && c.players[c.captains[id]].clubId === id))
+  CLUBS.every(({ id }) => (c.captains[id] === null ? id === c.clubId : Object.hasOwn(c.players, c.captains[id] ?? '') && c.players[c.captains[id]].clubId === id && !c.players[c.captains[id]].loan))
 
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))
 
@@ -206,19 +215,20 @@ const isSalary = (v) => isInt(v, 1, 1e6)
 const validDeal = (d, player) =>
   d.free ? d.free === true && d.fee === 0 && isSalary(d.salary) && isInt(d.years, 1, MAX_YEARS) && isInt(d.bonus, 0, 1e8) && player.contract === 1 : isInt(d.fee, 1, 1e10)
 
-// עסקה ממתינה: השחקן עדיין אצל המוכרת, אחת הצדדים הוא המשתמש, ואין שתיים על אותו שחקן
+// עסקה ממתינה: השחקן עדיין שייך למוכרת (גם אם הוא מושאל אצלי), אחת הצדדים הוא המשתמש, ואין שתיים על אותו שחקן
 function validPending(list, c) {
   const club = (id) => Object.hasOwn(c.clubs, id)
   return (
     isList(list, 60, (d) =>
-      isObject(d) && Object.hasOwn(c.players, d.playerId) && c.players[d.playerId].clubId === d.from &&
+      isObject(d) && Object.hasOwn(c.players, d.playerId) && ownerOf(c.players[d.playerId]) === d.from &&
       club(d.from) && club(d.to) && d.from !== d.to && (d.from === c.clubId || d.to === c.clubId) && validDeal(d, c.players[d.playerId]),
     ) && new Set(list.map((d) => d.playerId)).size === list.length
   )
 }
 
 function validMarket(m, c) {
-  const mine = (id) => Object.hasOwn(c.players, id) && c.players[id].clubId === c.clubId
+  const mine = (id) => Object.hasOwn(c.players, id) && c.players[id].clubId === c.clubId && !c.players[id].loan
+  const rival = (id) => id !== c.clubId && Object.hasOwn(c.clubs, id)
   return (
     isObject(m) && isList(m.listed, SQUAD_MAX, mine) && isDate(m.approachFrom) &&
     isList(m.approaches, 10, (a) => isObject(a) && mine(a.playerId) && a.clubId !== c.clubId && Object.hasOwn(c.clubs, a.clubId) && isDate(a.until)) &&
@@ -234,9 +244,26 @@ function validMarket(m, c) {
       ([id, t]) =>
         Object.hasOwn(c.players, id) && isObject(t) && isInt(t.attempts, 1, 3) && isInt(t.lastOffer, 1, 1e10) &&
         (t.counter === null || isInt(t.counter, 1, 1e10)) && (t.closedUntil === undefined || isDate(t.closedUntil)),
-    )
+    ) &&
+    isList(m.loanListed, SQUAD_MAX, mine) &&
+    isList(m.loanOffers, 60, (o) => isObject(o) && isText(o.id, 80) && mine(o.playerId) && rival(o.clubId) && isInt(o.share, 50, 100) && LOAN_ROLES.includes(o.role)) &&
+    isObject(m.loanTalks) &&
+    Object.entries(m.loanTalks).every(
+      ([id, t]) =>
+        Object.hasOwn(c.players, id) && isObject(t) && isInt(t.attempts, 1, 3) && isInt(t.share, 50, 100) && isInt(t.fee, 0, 1e10) &&
+        isNum(t.factor, 0, 1) && (t.closedUntil === undefined || isDate(t.closedUntil)),
+    ) &&
+    isList(m.rivalBids, RIVAL_MAX, (b) => isObject(b) && Object.hasOwn(c.players, b.playerId) && rival(b.clubId) && isInt(b.amount, 1, 1e10) && isDate(b.until))
   )
 }
+
+const unique = (list) => new Set(list.map((x) => x.playerId)).size === list.length
+// שחקן שבמעקב יכול להיעלם באמצע השבוע (המאגר מלא, פרישה). הרשימה מתנקה בבדיקה השבועית, ולכן נבדק רק המבנה.
+const validScouting = ({ shortlist, scouting }) =>
+  isObject(shortlist) && Object.keys(shortlist).length <= SHORTLIST_MAX && Object.entries(shortlist).every(([id, told]) => isText(id, 40) && isList(told, STATUSES.length, (s) => STATUSES.includes(s))) &&
+  isObject(scouting) &&
+  isList(scouting.jobs, 4, (j) => isObject(j) && isText(j.playerId, 40) && isInt(j.weeksLeft, 1, 2)) && unique(scouting.jobs) &&
+  isList(scouting.reports, REPORT_MAX, (r) => isObject(r) && isText(r.playerId, 40) && isYear(r.year)) && unique(scouting.reports)
 
 const validFormer = (f, clubs) => isObject(f) && Object.hasOwn(clubs, f.clubId) && SLOTS.includes(f.position) && isInt(f.number, 1, 99) && validFace(f)
 const validPerson = (x, clubs) =>
@@ -262,7 +289,7 @@ function validYouth(c) {
     ids.size === all.length &&
     LAYERS.every(
       (layer) =>
-        isList(youth[layer], LAYER_MAX, (p) => validPlayer(p, p?.id) && p.age <= 18 && p.injury === null && p.clubId === c.clubId && !Object.hasOwn(c.players, p.id) && isList(p.marks, MARKS, (m) => isNum(m, 1, 99))) &&
+        isList(youth[layer], LAYER_MAX, (p) => validPlayer(p, p?.id) && p.age <= 18 && p.injury === null && p.loan === undefined && p.clubId === c.clubId && !Object.hasOwn(c.players, p.id) && isList(p.marks, MARKS, (m) => isNum(m, 1, 99))) &&
         (youth[layer].length >= LAYER_MIN || isSeasonOver(c)) &&
         (youth[layer].some((p) => p.position === 'GK') || isSeasonOver(c)) &&
         isObject(youth.tables[layer]) &&
@@ -318,6 +345,7 @@ export function validateCareer(c) {
   }
   check(Object.entries(c.players).every(([id, p]) => validSenior(p, id, c.clubs)) && validFreeAgents(c))
   check(CLUBS.every((club) => isLegalSquad(squadOf(c, club.id)) && canField(squadOf(c, club.id))))
+  check(loanedOut(c).length <= LOAN_MAX && loanedIn(c).length <= LOAN_MAX && validScouting(c))
   check(validCaptains(c))
   check(isObject(c.market) && validPending(c.market.pending, c))
   const future = futureSquads(c)
@@ -352,10 +380,10 @@ const isNewer = (version) => Number.isInteger(version) && version > SAVE_VERSION
 // המקור לא משתנה. הוא מוחלף רק בשמירה הבאה, אחרי שהקריירה נפתחה.
 function readCareer(career) {
   if (isNewer(career?.version)) throw new Error('השמירה נוצרה בגרסה חדשה יותר של המשחק. צריך לעדכן את המשחק כדי לפתוח אותה')
-  if (!canMigrate(career?.version) && career?.version !== SAVE_VERSION) return validateCareer(career)
+  if (!canMigrate(career?.version)) return validateCareer(career)
   let next
   try {
-    next = withEconomy(canMigrate(career.version) ? migrateCareer(career) : career)
+    next = migrateCareer(career)
   } catch {
     throw new Error(INVALID)
   }
@@ -367,15 +395,16 @@ export function loadCareer(slot, storage = localStorage) {
   return raw ? readCareer(JSON.parse(raw).career) : null
 }
 
-// המיקום האחרון באפליקציה: משבצת, מסך, תת-לשונית ב"קבוצה" וב"כספים", והמועדון שהדוח שלו פתוח. נמחק רק ביציאה יזומה לתפריט.
+// המיקום האחרון באפליקציה: משבצת, מסך, תת-לשונית ב"קבוצה", ב"כספים" וב"העברות", והמועדון שהדוח שלו פתוח. נמחק רק ביציאה יזומה לתפריט.
 const PLACE_KEY = 'wpm-last'
 export const SCREENS = ['home', 'prep', 'team', 'schedule', 'competitions', 'training', 'market', 'finance', 'history']
 export const TEAM_VIEWS = ['seniors', 'youth', 'staff']
 export const FINANCE_VIEWS = ['budget', 'sponsors', 'facilities']
+export const MARKET_VIEWS = ['buy', 'sell', 'loans', 'watch', 'pending']
 
-export function savePlace({ slot, tab, view = 'seniors', financeView = 'budget', reportId = null }, storage = localStorage) {
+export function savePlace({ slot, tab, view = 'seniors', financeView = 'budget', marketView = 'buy', reportId = null }, storage = localStorage) {
   try {
-    storage.setItem(PLACE_KEY, JSON.stringify({ slot, tab, view, financeView, reportId }))
+    storage.setItem(PLACE_KEY, JSON.stringify({ slot, tab, view, financeView, marketView, reportId }))
   } catch {
     // אין מקום פנוי: בפתיחה הבאה פשוט יופיע המיקום הקודם
   }
@@ -386,7 +415,7 @@ export const clearPlace = (storage = localStorage) => storage.removeItem(PLACE_K
 // פותח את הקריירה שבה עצרו. null = מסך הפתיחה (אין מיקום, או שהשמירה חסרה או לא נפתחת).
 export function resumeLast(storage = localStorage) {
   try {
-    const { slot, tab: saved, view, financeView, reportId } = JSON.parse(storage.getItem(PLACE_KEY))
+    const { slot, tab: saved, view, financeView, marketView, reportId } = JSON.parse(storage.getItem(PLACE_KEY))
     const tab = saved === 'squad' ? 'team' : saved // לפני שמסך הסגל עבר לתוך "קבוצה"
     const career = SLOT_IDS.includes(slot) ? loadCareer(slot, storage) : null
     if (!career) return null
@@ -396,6 +425,7 @@ export function resumeLast(storage = localStorage) {
       tab: SCREENS.includes(tab) ? tab : 'home',
       view: TEAM_VIEWS.includes(view) ? view : 'seniors',
       financeView: FINANCE_VIEWS.includes(financeView) ? financeView : 'budget',
+      marketView: MARKET_VIEWS.includes(marketView) ? marketView : 'buy',
       reportId: typeof reportId === 'string' && Object.hasOwn(career.clubs, reportId) ? reportId : null,
     }
   } catch {

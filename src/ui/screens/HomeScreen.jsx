@@ -52,6 +52,7 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
   const next = userFixture(career)
   const start = Math.min(Math.max(0, position - 1), table.length - 3)
   const offers = career.market.offers.length
+  const loanOffers = career.market.loanOffers.length
   const prep = waitingPrep(career)
   const vacant = over ? [] : vacantSlots(career)
   const [week, setWeek] = useState(null) // השבוע שחלון ההכנה פתוח עליו
@@ -108,6 +109,17 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
               className="mt-2 flex min-h-11 w-full items-center justify-between rounded-2xl bg-buoy px-4 text-start font-bold text-deep"
             >
               {offers === 1 ? 'הצעת רכש אחת מחכה לתשובה' : `${offers} הצעות רכש מחכות לתשובה`}
+              <ChevronLeft size={20} aria-hidden="true" />
+            </button>
+          )}
+
+          {loanOffers > 0 && (
+            <button
+              type="button"
+              onClick={() => onGo('market', { marketView: 'loans' })}
+              className="mt-2 flex min-h-11 w-full items-center justify-between rounded-2xl bg-buoy px-4 text-start font-bold text-deep"
+            >
+              {loanOffers === 1 ? 'הצעת השאלה אחת מחכה לתשובה' : `${loanOffers} הצעות השאלה מחכות לתשובה`}
               <ChevronLeft size={20} aria-hidden="true" />
             </button>
           )}

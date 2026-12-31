@@ -1,7 +1,7 @@
 import { typicalStaffCost } from '../data/staff.js'
 import { SEASON_WEEKS, WEEK_SHARE } from './calendar.js'
 import { WAGE_BASE, levelOf } from './players.js'
-import { SQUAD_SIZE, futureSquadOf, nextSquad, squadOf } from './squads.js'
+import { SQUAD_SIZE, futureSquadOf, hostWage, loanedOut, nextSquad, parentWage, squadOf } from './squads.js'
 
 const round100 = (v) => Math.round(v / 100) * 100
 const floor10 = (v) => Math.floor(v / 10) * 10
@@ -9,8 +9,12 @@ const floor10 = (v) => Math.floor(v / 10) * 10
 export const wageBill = (squad) => squad.reduce((s, p) => s + p.salary, 0)
 // בנוער מקבל שכר רק מי שכבר יש לו חוזה בוגרים, והוא ממשיך לתפוס מקום בתקרה
 export const youthWages = ({ youth }) => (youth ? wageBill([...youth.u18, ...youth.u16].filter((p) => p.contract > 0)) : 0)
+// השכר שאני משלם על הסגל הזה: על מושאל אצלי רק החלק שלי, ועל מושאל שלי בחוץ מה שהקולטת לא משלמת.
+// bought = מזהים של מושאלים שכבר סוכם לרכוש: הם נספרים בשכר מלא.
+const squadWages = (career, squad, bought = new Set()) =>
+  squad.reduce((s, p) => s + (p.loan && !bought.has(p.id) ? hostWage(p) : p.salary), 0) + loanedOut(career).reduce((s, p) => s + parentWage(p), 0)
 // מה שיורד מהקופה בכל שבוע
-export const payroll = (career) => wageBill(squadOf(career, career.clubId)) + youthWages(career)
+export const payroll = (career) => squadWages(career, squadOf(career, career.clubId)) + youthWages(career)
 // סך השכר השבועי הצפוי למועדון ביוקרה נתונה. ממנו נגזרות ההכנסות והמענקים.
 const typicalWages = (prestige) => SQUAD_SIZE * WAGE_BASE * Math.pow(levelOf(prestige) / 50, 4)
 
@@ -45,13 +49,13 @@ const EURO_WIN = [15000, 15000, 15000, 40000, 60000, 200000]
 export const euroPrize = (stage, outcome) =>
   outcome === 'win' ? EURO_WIN[stage] : outcome === 'draw' ? 7000 : stage === 5 ? 80000 : 0
 
-// תנועה בקופה. אצל המשתמש נרשמת גם ביומן, וקנייה ומכירה משנות גם את תקציב ההעברות.
+// תנועה בקופה. אצל המשתמש נרשמת גם ביומן, וקנייה, מכירה ודמי השאלה משנים גם את תקציב ההעברות.
 export function pay(career, clubId, type, amount, note = '') {
   if (!amount) return career
   const club = career.clubs[clubId]
   const next = { ...career, clubs: { ...career.clubs, [clubId]: { ...club, budget: club.budget + amount } } }
   if (clubId === career.clubId) {
-    const transfer = type === 'buy' || type === 'sell' ? amount : 0
+    const transfer = ['buy', 'sell', 'loan'].includes(type) ? amount : 0
     next.finance = {
       ...career.finance,
       transferBudget: career.finance.transferBudget + transfer,
@@ -85,7 +89,7 @@ export function seasonBudgets(treasury, bill) {
 export const spendable = (career) => Math.max(0, Math.min(career.finance.transferBudget, career.clubs[career.clubId].budget))
 
 // שכר שבועי שכבר התחייבנו אליו, כולל העברות ממתינות
-export const committedWages = (career) => wageBill(futureSquadOf(career, career.clubId)) + youthWages(career)
+export const committedWages = (career) => squadWages(career, futureSquadOf(career, career.clubId), new Set(career.market?.pending?.map((d) => d.playerId))) + youthWages(career)
 
 // השכר השבועי שכבר חתום לעונה הבאה, כולל קדם-חוזים ובלי מי שהחוזה שלו נגמר
 export const nextWages = (career) => wageBill(nextSquad(career)) + youthWages(career)

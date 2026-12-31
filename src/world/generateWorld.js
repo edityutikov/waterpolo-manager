@@ -21,7 +21,7 @@ import { contractNotice } from './contracts.js'
 import { emptyMarket } from './transfers.js'
 import { createYouth } from './youth.js'
 
-export const SAVE_VERSION = 10
+export const SAVE_VERSION = 11
 export const FIRST_YEAR = 2026
 
 // פתיחת עונה: לוח ליגות, הגרלות גביעים, יומן כספים, תקציבים, מועמדים חדשים לצוות והצעות ספונסרים. נדרש career.seeds.
@@ -82,6 +82,8 @@ export function createCareer({ seed, managerName, clubId, customClub }) {
     training: { sessions: DEFAULT_SESSIONS, units: defaultUnits(), powerplay: 50, mandown: 50, cohesion: 50, zonal: 50, ...NEW_DRILLS },
     freeAgents: openingPool(seed, clubs),
     market: emptyMarket(),
+    shortlist: {},
+    scouting: { jobs: [], reports: [] },
     inbox: [],
     unread: 0,
     history: [],

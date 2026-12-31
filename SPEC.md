@@ -995,3 +995,118 @@ Four seasons with a managing coach who renews contracts at the asked salary. Inc
 - Facilities and staff at level 5 for four seasons (`ita-1`, seed 5): league average +0.70, players of 85 and over 37 to 50, ages 16-21 in the whole world gain 1.90-2.88 a season, largest rise in one attribute 7.3.
 - Old and new code, `isr-5`, seeds 3, 5, 7, 11, four seasons: league average +0.73, +0.24, +0.68, +0.42 before and +0.83, +0.19, +0.73, +0.42 after. The world did not inflate.
 - Guards: `balanceEconomy.test.js`, `balanceFacilities.test.js`. Rules: `sponsors.test.js`, `facilities.test.js`, `economyFlow.test.js`.
+
+## 24. Loans, Shortlist, Scouting and Market Tabs - Status and Decisions (built 2026-12-31, on `side-branch`, round B of two, no version bump)
+
+This section overrides the earlier ones where they differ. `SAVE_VERSION` is 11 and the version stays 1.7.0. `CHANGELOG.md` and `src/data/changelog.js` were not touched.
+
+### Data model
+- `clubId` is where the player **plays**. Only a player on loan has `player.loan = { from, share, role, since, start }`: `from` is the parent club, `share` is the percent of the salary paid by the host, `role` is `starter` or `rotation`, and `start` keeps apps, goals, saves and overall on the first day.
+- `ownerOf(p)` is `loan.from`, or `clubId`. `loanedOut` and `loanedIn` count both directions (`squads.js`).
+- New `career.market` fields: `loanListed` (ids I marked), `loanOffers = [{ id, playerId, clubId, share, role }]`, `loanTalks = { [playerId]: { attempts, share, fee, factor, closedUntil } }`, `rivalBids = [{ playerId, clubId, amount, until }]`.
+- `career.shortlist = { [playerId]: [statuses already reported] }`.
+- `career.scouting = { jobs: [{ playerId, weeksLeft }], reports: [{ playerId, year }] }`, reports from old to new.
+- A new ledger type `loan` (`דמי השאלה`). Like `buy` and `sell`, it also changes the transfer budget.
+
+### Loan rules (`src/world/loans.js`)
+- Every loan lasts until the last date of the season, and there is no early return. The contract and the salary do not change. Up to 3 loans in each direction (`LOAN_MAX`).
+- **Weekly order** (last date of the week): loans, rival bids, scouting, shortlist. Offers and new loans happen only while a transfer window is open. When it is closed, loan offers and loan talks are cleared.
+
+**Outgoing**
+- The coach marks players with the `השאלה` button, also while the window is closed. Blocked: a player in the last season of his contract, a pending deal, and a loan that would leave the squad (today or after pending transfers) under the minimum of keepers, field players or fit players.
+- Every week each marked player gets a new offer with a 75% chance, up to 3 open offers. A host has fewer than 18 players, no other player on loan, room in the foreign quota, a level close to his (his overall minus the club level is between -7 and +8), and a lineup in which he would be a starter, or on the bench if he is not a keeper.
+- The host pays 70%-100% of the salary for a starter and 50%-80% for rotation, in steps of 5%. A new offer stops `המשך לאירוע הבא`.
+
+**Incoming**
+- A player is available when: the window is open, his contract has at least 2 seasons, his club has not lent anyone, he is not its captain or in its best starting lineup, no pending deal or rival bid, and its squad can spare him. On top of that there is a chance by age (up to 21: 70%, 22-24: 45%, older: 25%), fixed for each window.
+- He refuses a club that is too weak (his overall is more than 7 above my club level). The market filter of willing players uses the same rule in the loan pool. He needs a place in today's squad and foreign quota. Next season's squad is not checked.
+- The coach picks his part of the salary (50%, 75% or 100%) and the loan fee. The asking fee is 0% of the value up to age 21, 5% for 22-24 and 8% from 25, times 0.9-1.15, plus the part of the salary that the coach did **not** take, for the weeks that are left.
+- An offer at the asking fee is signed at once. From 60% of it the club comes down by 35% of the gap. After 3 failed offers the talks close for 28 days. The share of the salary must fit the wage cap and the fee must fit the transfer budget.
+- Extension or release of a player on loan is blocked, and so are selling him and sending him to the youth.
+
+**Between computer clubs**
+- 2-4 new loans in every open week, up to 30 a season. Only players up to 24 (up to 22 are four times more likely), not captains and not starters. The host has prestige of at most the parent's + 3. Each club lends at most one player and takes at most one.
+
+**Wages**
+- I pay only the host share of a player on loan here, and `salary - host share` of my player on loan out. Computer clubs have no weekly ledger.
+
+**Return and career**
+- Return is the **first step** of the season rollover, so aging, retirement, contracts, pending deals and messages see every player at his owner. An inbox message names who came back. A computer club that trims its squad keeps the returned players.
+- An unsigned 18-year-old on loan returns first, and then signs his first contract with the parent at 19.
+- A captain who goes on loan is treated like a sold captain (squad morale drops and a new one is chosen). A player on loan cannot be a captain.
+- A player on loan counts in next season's squad and foreign quota of the parent, also while he is away.
+- Development: the normal training week of the host, with the better staff of the two clubs for every role, plus a bonus from the matches: up to `LOAN_BOOST` 0.75 of a training week, x the share of the host's matches that he played since the loan. The bonus is spread evenly over all the training subjects and does not depend on the staff, so one attribute does not jump.
+
+**Buying a player who is here on loan**
+- The seller is the parent. No new place in today's squad is needed, only next season's, and his salary replaces the host share in the wage cap check.
+- **Window open:** he becomes mine at once and keeps his cap number.
+- **Window closed (autumn):** the fee is paid now, he stays on loan, and the deal is done when the winter window opens.
+- **Window closed (after winter):** the same, and the deal is done at the season rollover.
+- **He retires before that:** the deal is cancelled and the fee is returned.
+- A player of another club who is on loan somewhere else cannot be bought until he returns. My own player on loan cannot be bought or sold.
+
+### Shortlist and rival bids (`src/world/shortlist.js`, `src/world/rivalBids.js`)
+- Up to 30 players who are not mine, also free agents. The star on the player card adds and removes.
+- Four statuses: `פתוח לקדם-חוזה`, `חופשי`, `זמין להשאלה`, `קיבל הצעה`. Only a **new** status is reported. What is true when the player is added is not reported, and loan availability is not reported twice in one window.
+- One inbox message a week (under 200 characters, the rest as `ועוד N`), and it stops `המשך לאירוע הבא`. A player who retired or left the game is removed with a line in the message. A player who became mine is removed silently.
+- **Rival bids** are only on shortlisted players of computer clubs, who are not on loan and have no pending deal. In an open window there is a 20% chance a week for one new bid, at most 2 at a time: value x 1.0-1.3, from a club of a fitting level (overall minus level between -5 and +10) with money, a place and foreign room.
+- After 1-2 weeks the bid is decided: 50% that he really moves, otherwise he stays. Both send a message. A bid that is still open when the window closes disappears without a message.
+- Until then I can get there first. The asking price is never below the rival bid, and such a player is not available for loan.
+
+### Scouting (`src/world/scoutReports.js`, `EFFECTS.analyst` in `src/data/staff.js`)
+
+| Analyst level | 0 | 1 | 2 | 3 | 4 | 5 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Checks at once | 0 | 1 | 2 | 3 | 3 | 4 |
+| Weeks for a report | - | 2 | 2 | 2 | 2 | 1 |
+| Potential error (points) | 10 | 7 | 5 | 3.5 | 2 | 1 |
+| Wage estimate error | none | 25% | 20% | 15% | 10% | 5% |
+| Price estimate error | none | 20% | 15% | 10% | 6% | 3% |
+
+- The potential of another club's player is now a range. It **always contains the truth**, the truth is not always in the middle, and it does not jump from week to week. It is exact for my players, from age 29, and with a valid report.
+- Sorting by potential uses the middle of the range.
+- A report is valid in the season it was made and in the next one. It gives exact potential with stars, his place in my squad (`פותח`, `רוטציה`, `עומק`), fit to my tactics, fair price (2% error), exact wage demand, willingness to move and loan availability.
+- A lower analyst level does not cancel checks that already run. With no analyst they are cancelled with a message. The summer finishes every check.
+- **Cap of 60 reports.** A new one first removes an older report on the same player and expired reports, then the oldest. The cap never blocks sending a scout.
+
+### Screens
+- The market header has 5 sub-tabs: `קנייה`, `מכירה`, `השאלות`, `מעקב`, `ממתינות`, with counts, and a short window status. No eighth main tab. The side menu counts sale and loan offers together.
+- `wpm-last` keeps `marketView`. An old or invalid value opens `קנייה`.
+- **Landing rule:** a target given by the button that was pressed wins. A player from a club report opens `קנייה`. Otherwise sale offers open `מכירה`, then loan offers open `השאלות`, and with nothing waiting the last sub-tab stays.
+- `קנייה` has a fourth pool, `להשאלה`, and a `להשאלה` tag in the all-clubs and last-season pools. `מכירה` has two toggles, `מכירה` and `השאלה`.
+- `השאלות` shows offers, `בחוץ` and `אצלי` (both out of 3) with apps, goals or saves, and the change in rating.
+- The player card of another club has the shortlist star and a closed `סקאוטינג` strip (open in the shortlist) with `שלח סקאוט`. The ways to sign are `רכישה`, `חינם בקיץ`, `השאלה` (`LoanCard`).
+- Also: `מושאל` tag, `מושאלים בחוץ` in the squad list (view only), a home button for loan offers, and `הצעת השאלה` in a club report.
+
+### Saves
+- `SAVE_VERSION` 11. Versions 2-10 are converted by one path (`migrateCareer`, last step `toV11`, which also includes `withEconomy` of section 23). No player changes. There are no past loans, the shortlist and scouting start empty, and an inbox message explains the new features.
+- Fixtures: `save-v10.json.gz` was made with commit `325a313` (before sponsors and facilities) and `save-v10-economy.json.gz` with `6dfdefd`.
+- `saves.js` rejects: broken loan data (unknown or same parent, share outside 50-100, last-season contract), a loan on a free agent or youth player, a captain on loan, more than 3 of my loans in either direction, broken loan lists, offers or talks, more than 2 rival bids, more than 30 shortlist entries or an unknown status, more than 4 scout jobs, weeks left outside 1-2, more than 60 reports, and two jobs or reports on the same player.
+- A save of version 11 cannot be imported into the published 1.7.0.
+
+### Known limits
+- A squad of 17 (2 keepers, 15 field players) can loan out only 2 field players, and a keeper only when a third one exists.
+- AI clubs normally have exactly 2 keepers, so keepers are almost never available for loan.
+- There is no early return.
+- If a rival bid on a player ends and a different club bids for him in the same week, the second bid is not announced again.
+
+### Calibration
+- League average after four seasons, old code (`6dfdefd`) against the final code, `fourSeasons`: mean change +0.07 over 6 runs. **The target of 0.1 holds for the mean, not for every seed.** A loan or a rival bid changes the course of the world, and one seed moved by 0.24.
+
+| Club, seed | Old | New | Change |
+| --- | --- | --- | --- |
+| `isr-1`, 42 | 72.71 | 72.72 | +0.01 |
+| `isr-1`, 11 | 72.65 | 72.74 | +0.09 |
+| `isr-10`, 7 | 73.04 | 73.06 | +0.02 |
+| `isr-10`, 12 | 73.04 | 73.28 | +0.24 |
+| `ita-1`, 5 | 73.01 | 73.08 | +0.07 |
+| `ita-1`, 13 | 72.97 | 72.96 | -0.01 |
+
+- AI loans per season: 24-28 in every season measured.
+- Development of a player who plays on loan against the same player in the same world who stays: mean x1.46 over 20 players (lowest 1.23, highest 1.88). The target was x1.3. A first version multiplied the trained subject instead of spreading the bonus, and one attribute rose by up to 13.2 in a season.
+- One attribute in one season, 4 seasons of `isr-9` seed 42 and `hun-7` seed 7: up to 11.9 for a player on loan and 9.6 for the others. `balance.test.js` and `training.test.js` keep their old limits (10.5 and 8.5) for players who are not on loan, and have separate limits for players on loan (12.5 and 11).
+- Up to three loans in at week 0 against none, final league position, 9 pairs (`isr-1`, `isr-5`, `ita-5`, seeds 1-3): mean 4.44 against 5.22.
+- A coach who never uses loans, 4 seasons, 6 seeds each, old code against new: mean position `isr-1` 2.88 -> 3.38, `isr-10` 8.21 -> 7.96. The league rivals of `isr-1` are 0.13-0.2 points stronger, because they use loans too.
+- `balanceEconomy.test.js`: the training facility of `isr-1` may now end at level 3 or 4 (was exactly 3). The old code also reached 4 with seed 5.
+- Four seasons with loans both ways: save about 940KB, the new fields take about 3KB of it.
+- Guards: `balanceLoans.test.js` (with `calibrateLoans.js`: weekly checks of every player existing once, squads, foreign quotas in all 64 clubs, wages to the euro), `loans.test.js`, `shortlist.test.js`, `scoutReports.test.js`, `migrateV10.test.js`, `place.test.js`. Tool: `node tests/calibrateLoans.js <club> [seed] [none|dev]`.

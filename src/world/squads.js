@@ -18,6 +18,15 @@ export const hasEnoughFit = (fit) => fit.length >= MIN_FIT && fit.some((p) => p.
 
 export const squadOf = (career, clubId) => Object.values(career.players).filter((p) => p.clubId === clubId)
 
+// השאלות: clubId = איפה הוא משחק, ו-player.loan = { from, share, role, since, start } קיים רק אצל מושאל (loans.js).
+// from = מועדון האם, share = כמה אחוזים מהשכר משלמת הקולטת.
+export const ownerOf = (p) => p.loan?.from ?? p.clubId
+export const loanedOut = (career, clubId = career.clubId) => Object.values(career.players).filter((p) => p.loan?.from === clubId)
+export const loanedIn = (career, clubId = career.clubId) => Object.values(career.players).filter((p) => p.loan && p.clubId === clubId)
+// חלוקת השכר השבועי. שני החלקים יחד הם תמיד השכר המלא.
+export const hostWage = (p, share = p.loan.share) => Math.round((p.salary * share) / 100)
+export const parentWage = (p) => p.salary - hostWage(p)
+
 // אירוע ההכנה של השבוע הנוכחי, אם נקבע (prep.js)
 export const prepNow = (career) => career.prep.find((e) => e.week === weekOf(career))
 // האורחים מ-עד 18, רק מרגע שהאירוע התחיל ועד שהוא נגמר. הם נשארים ברשימת הנוער.
@@ -44,19 +53,21 @@ export function futureSquadOf(career, clubId) {
   return Object.values(career.players).filter((p) => (moves.get(p.id) ?? p.clubId) === clubId)
 }
 
-// הסגל שלי בעונה הבאה לפי מה שחתום היום: בלי מי שהחוזה שלו נגמר, ועם קדם-חוזים בשכר שסוכם
+// הסגל שלי בעונה הבאה לפי מה שחתום היום: בלי מי שהחוזה שלו נגמר, ועם קדם-חוזים בשכר שסוכם.
+// כל המושאלים חוזרים: שלי שבחוץ נספרים, ומי שאצלי בהשאלה לא, אלא אם כבר סוכם לרכוש אותו.
 export function nextSquad(career) {
   const deals = new Map(career.market.pending.map((d) => [d.playerId, d]))
   return Object.values(career.players).flatMap((p) => {
     const deal = deals.get(p.id)
     if (deal) return deal.to === career.clubId ? [{ ...p, salary: deal.salary ?? p.salary }] : []
-    return p.clubId === career.clubId && p.contract !== 1 ? [p] : []
+    return ownerOf(p) === career.clubId && p.contract !== 1 ? [p] : []
   })
 }
 
 // למה אין מקום לשחקן נוסף. null = יש. player חסר: בודקים רק את הגודל. נבדק הסגל אחרי ההעברות הממתינות, ושל העונה הבאה.
-// immediate: הוא מצטרף עכשיו גם כשהחלון סגור, ולכן נבדק גם הסגל של היום. nextOnly: רק העונה הבאה, לקדם-חוזה.
-export function roomBlock(career, player, { immediate = false, nextOnly = false } = {}) {
+// immediate: הוא מצטרף עכשיו גם כשהחלון סגור, ולכן נבדק גם הסגל של היום. nextOnly: רק העונה הבאה, לקדם-חוזה ולרכישת מי שכבר אצלי בהשאלה.
+// seasonOnly: רק עד סוף העונה, להשאלה.
+export function roomBlock(career, player, { immediate = false, nextOnly = false, seasonOnly = false } = {}) {
   const club = career.clubs[career.clubId]
   const cap = foreignCap(club)
   const check = (squad, note) => {
@@ -67,7 +78,7 @@ export function roomBlock(career, player, { immediate = false, nextOnly = false 
   return (
     (nextOnly ? null : check(futureSquadOf(career, club.id), 'כולל העברות ממתינות')) ??
     (immediate ? check(squadOf(career, club.id), 'כולל מי שעוד לא עזב') : null) ??
-    check(nextSquad(career), 'בעונה הבאה, כולל קדם-חוזים')
+    (seasonOnly ? null : check(nextSquad(career), 'בעונה הבאה, כולל קדם-חוזים וחוזרים מהשאלה'))
   )
 }
 
@@ -75,14 +86,14 @@ export const isForeign = (player, club) => player.nationality !== club.leagueId
 export const foreignCap = (club) => LEAGUE_BY_ID[club.leagueId].foreignCap
 export const foreignCount = (players, club) => players.filter((p) => isForeign(p, club)).length
 
-// האם לקבוצת מחשב יש מקום לזר נוסף, היום וגם אחרי כל מה שכבר סוכם: העברות ממתינות, קדם-חוזים ופניות פתוחות
+// האם לקבוצת מחשב יש מקום לזר נוסף, היום וגם אחרי כל מה שכבר סוכם: העברות ממתינות, קדם-חוזים, פניות פתוחות והזרים שלה שיחזרו מהשאלה
 export function hasForeignRoom(career, club, player) {
   if (!isForeign(player, club)) return true
   const { pending, approaches } = career.market
   const promised = [...pending.filter((d) => d.free && d.to === club.id), ...approaches.filter((a) => a.clubId === club.id)]
     .filter((d) => d.playerId !== player.id && isForeign(career.players[d.playerId], club)).length
   const now = Math.max(foreignCount(squadOf(career, club.id), club), foreignCount(futureSquadOf(career, club.id), club))
-  return now + promised < foreignCap(club)
+  return now + promised + foreignCount(loanedOut(career, club.id), club) < foreignCap(club)
 }
 
 export const leagueClubIds = (career, leagueId) =>

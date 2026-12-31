@@ -34,6 +34,8 @@ export const STOPS = {
   prep: 'הגיע אירוע ההכנה שקבעת',
   injury: 'שחקן שלך נפצע',
   offer: 'התקבלה הצעת רכש',
+  loan: 'התקבלה הצעת השאלה',
+  watch: 'יש חדש ברשימת המעקב',
   approach: 'קבוצה אחרת פנתה לשחקן שלך',
   contract: 'יש עדכון על חוזים',
   captain: 'הקפטן עזב. בחר קפטן חדש',
@@ -53,9 +55,11 @@ export function stopReason(before, after) {
   if (captainOf(before) !== null && captainOf(after) === null) return 'captain'
   const has = (list, key, x) => list.some((y) => y[key] === x[key])
   if (after.market.offers.some((o) => !has(before.market.offers, 'id', o))) return 'offer'
+  if (after.market.loanOffers.some((o) => !has(before.market.loanOffers, 'id', o))) return 'loan'
   if (after.market.approaches.some((a) => !has(before.market.approaches, 'playerId', a))) return 'approach'
   if (squadOf(after, after.clubId).some((p) => p.injury && before.players[p.id] && !before.players[p.id].injury)) return 'injury'
   if (newMessages(before, after).some((m) => m.kind === 'contract')) return 'contract'
+  if (newMessages(before, after).some((m) => m.kind === 'shortlist')) return 'watch'
   // פעם אחת בלבד, בשבוע האחרון שבו עוד אפשר לבחור
   const lastCall = weekOf(after) === SPONSOR_WEEK(after) && weekOf(before) < weekOf(after)
   return lastCall && vacantSlots(after).length ? 'sponsor' : null

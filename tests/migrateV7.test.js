@@ -13,7 +13,7 @@ import { committedWages, payroll } from '../src/world/finance.js'
 import { champion, leagueTable } from '../src/world/playoffs.js'
 import { bookFriendly, weekBlock } from '../src/world/prep.js'
 import { startNextSeason } from '../src/world/seasonEnd.js'
-import { mine, oldSeason, playSeason, valid } from './helpers.js'
+import { before11, mine, oldSeason, playSeason, valid } from './helpers.js'
 
 const read = (name) => gunzipSync(readFileSync(new URL(`./fixtures/save-${name}.json.gz`, import.meta.url))).toString()
 const text = { mid: read('v7'), late: read('v7-late') }
@@ -28,8 +28,8 @@ const youngest = (end) => ({ ...end, youth: { ...end.youth, u18: end.youth.u18.f
 
 for (const k of ['mid', 'late']) {
   test(`${k}: תוצאות, טבלה, שחקנים, חוזים וקופה נשמרים בדיוק`, () => {
-    const [a, b] = [old[k], now[k]]
-    assert.deepEqual([a.version, b.version, 'day' in b], [7, 10, false])
+    const [a, b] = [old[k], before11(now[k])]
+    assert.deepEqual([a.version, b.version, 'day' in b], [7, 11, false])
     for (const key of ['seed', 'managerName', 'clubId', 'year', 'clubs', 'seeds', 'history', 'lineup', 'training', 'nextId']) assert.deepEqual(b[key], a[key], key)
     assert.deepEqual(b.tactics, { ...a.tactics, manUp: '4-2', manDown: 'zone' })
     assert.deepEqual(results(b), results(a))
@@ -103,7 +103,7 @@ test('עונה שהסתיימה בגרסה 7 נשארת סגורה, בלי פל�
   const c = migrateCareer(a)
   assert.ok(isSeasonOver(c) && c.date === endDate(c.calendar) && weekOf(c) === SEASON_WEEKS)
   assert.ok(!c.fixtures.some((f) => f.comp === 'playoff'))
-  assert.match(c.inbox[2].text, /מהעונה הבאה/)
+  assert.match(c.inbox[3].text, /מהעונה הבאה/)
   valid(c)
   const next = startNextSeason(youngest(c))
   assert.deepEqual(next.seeds.mne, leagueTable(c, 'mne').map((r) => r.clubId)) // בלי פלייאוף: לפי הטבלה

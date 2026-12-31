@@ -11,13 +11,17 @@ import { homeGate, pay, payroll } from './finance.js'
 import { MATCH_RISK, aggravate, contactInjuries, healDays, rollInjuries } from './injuries.js'
 import { freeWeek } from './freeAgents.js'
 import { notify } from './inbox.js'
+import { loanWeek } from './loans.js'
 import { openPlayoffs, settlePlayoffs } from './playoffs.js'
 import { healthyLineup } from './lineup.js'
 import { quickSim } from './quickSim.js'
 import { matchRating } from './rating.js'
 import { addLegend } from './records.js'
 import { clamp, createRng, hashSeed } from './rng.js'
+import { rivalWeek } from './rivalBids.js'
+import { scoutWeek } from './scoutReports.js'
 import { closeSeason } from './seasonEnd.js'
+import { shortlistWeek } from './shortlist.js'
 import { payWeek, sponsorDeadline } from './sponsors.js'
 import { MARKET_REFRESH, effect, refreshStaffMarket, staffBill, staffOf, staffReminder } from './staff.js'
 import { squadOf, userFixture } from './squads.js'
@@ -162,5 +166,7 @@ export function advanceDay(career, userResult) {
   if (isSeasonOver({ ...next, date })) next = closeSeason(next)
   // אם התאריך הבא פותח חלון העברות, העסקאות הממתינות מתבצעות לפני המשחק
   next = executeTransfers({ ...next, date })
+  // שבוע חדש בשוק: השאלות, הצעות של אחרים ודוחות סקאוט, ובסוף התראה אחת על מה שהשתנה במעקב
+  if (isWeekEnd(career)) next = shortlistWeek(scoutWeek(rivalWeek(loanWeek(next))))
   return { ...next, lineup: healthyLineup(next.lineup, squadOf(next, next.clubId)) }
 }

@@ -20,6 +20,7 @@ import { IDLE_MAX, hireFromPool, poolOf, toFree, worth } from './freeAgents.js'
 import { openSeason } from './generateWorld.js'
 import { notify } from './inbox.js'
 import { repairLineup } from './lineup.js'
+import { loanWeek, returnLoans } from './loans.js'
 import { champion, finalRanking, leagueTable, playoffRun } from './playoffs.js'
 import { AUTO_YEARS, CONTRACT_AGE, FIELD_TEMPLATE, createProspect, isUnsigned, priceOf, resetSeason, roundTo, withAttrs } from './players.js'
 import { closeRecords } from './records.js'
@@ -27,6 +28,8 @@ import { clamp, createRng, hashSeed } from './rng.js'
 import { returns } from '../data/training.js'
 import { DRILLS } from './training.js'
 import { MIN_FIELD, MIN_KEEPERS, SQUAD_SIZE, squadOf } from './squads.js'
+import { scoutWeek } from './scoutReports.js'
+import { shortlistWeek } from './shortlist.js'
 import { renewSponsors, settleSponsors } from './sponsors.js'
 import { topScorers } from './standings.js'
 import { renewStaff } from './staff.js'
@@ -131,7 +134,7 @@ function missingPositions(squad, isUser) {
   return [...keepers, ...field.slice(0, Math.max(0, short))]
 }
 
-// סגל מחשב חוזר ל-17: מי שהגיע בעסקה ממתינה נשאר, ובשאר המקומות הטובים בכל עמדה
+// סגל מחשב חוזר ל-17: מי שהגיע בעסקה ממתינה או חזר מהשאלה נשאר, ובשאר המקומות הטובים בכל עמדה
 function trim(squad, arrived) {
   const keep = squad.filter((p) => arrived.has(p.id))
   const covered = keep.map((p) => p.position)
@@ -227,8 +230,10 @@ function renewClubs(career, rankings) {
   return clubs
 }
 
-export function startNextSeason(career) {
-  if (!isSeasonOver(career)) return career
+export function startNextSeason(season) {
+  if (!isSeasonOver(season)) return season
+  // קודם כל המושאלים חוזרים לאם. מכאן והלאה הזדקנות, פרישה, חוזים, עסקאות ממתינות והודעות רואים כל שחקן אצל הבעלים שלו.
+  const { next: career, ids: returned, home, away } = returnLoans(season)
   const rng = createRng(hashSeed(career.seed, career.year, 'rollover'))
   const seeds = Object.fromEntries(LEAGUES.map((l) => [l.id, finalRanking(career, l.id)]))
   const { players: aged, retired } = ageSquads(career, rng)
@@ -240,7 +245,7 @@ export function startNextSeason(career) {
   const academy = rollYouth(base, createRng(hashSeed(career.seed, career.year, 'youthRollover')))
   const { players: staying, left: expired } = expireContracts(career, aged, done, rng)
   const pool = [...agePool(career, rng), ...expired.map(toFree)]
-  const filled = fillSquads(base, movePlayers(staying, done), new Set(done.map((d) => d.playerId)), rng, academy.recruit, pool)
+  const filled = fillSquads(base, movePlayers(staying, done), new Set([...returned, ...done.map((d) => d.playerId)]), rng, academy.recruit, pool)
   const { players, joined } = filled
   const { youth, fresh, nextId } = academy.finish(filled.nextId)
   const { next: staffed, left } = renewStaff(base)
@@ -260,14 +265,16 @@ export function startNextSeason(career) {
     seeds,
     training: { ...career.training, ...Object.fromEntries(Object.keys(DRILLS).map((k) => [k, (career.training[k] + 50) / 2])) },
     freeAgents: poolOf(pool),
-    market: emptyMarket(null, career.market.listed.filter((id) => players[id]?.clubId === career.clubId)),
+    market: emptyMarket(null, ...[career.market.listed, career.market.loanListed].map((list) => list.filter((id) => players[id]?.clubId === career.clubId))),
   })
   next = buildWeeks(next, SUMMER_WEEKS)
   next = collectSales(next, done)
-  next = lockFaces(next, done.map((d) => d.playerId))
+  next = lockFaces(next, [...new Set([...returned, ...done.map((d) => d.playerId)])].filter((id) => players[id]))
   next = settleCaptains(career, next, new Set(retired.map((p) => p.id)))
   for (const d of cancelled) next = notify(next, 'transfer', `העסקה על ${career.players[d.playerId].name} בוטלה כי הוא פרש. ${d.free ? 'מענק החתימה, אם שולם, הוחזר.' : 'דמי ההעברה הוחזרו.'}`)
   next.lineup = repairLineup(career.lineup, squadOf(next, career.clubId))
+  if (home.length) next = notify(next, 'loan', `חזרו אליך מהשאלה: ${home.map((p) => `${p.name} (${p.overall})`).join(', ')}.`.slice(0, 199))
+  if (away.length) next = notify(next, 'loan', `ההשאלה הסתיימה, והם חזרו למועדון שלהם: ${away.map((p) => p.name).join(', ')}.`.slice(0, 199))
   for (const p of mine(retired)) {
     const coach = former.find((x) => x.id === `p-${p.id}`)
     next = notify(next, 'retire', `${p.name} פרש ממשחק${coach ? ` פעיל בגיל ${p.age + 1} והצטרף לשוק הצוות. תפקיד: ${roleName(coach.role)}, רמה ${coach.level}` : ` בגיל ${p.age + 1}`}.`)
@@ -280,6 +287,7 @@ export function startNextSeason(career) {
   if (gone.length) next = notify(next, 'contract', `החוזה הסתיים ולא חודש, והם עזבו: ${gone.map((p) => p.name).join(', ')}.`.slice(0, 199))
   for (const p of joined) next = notify(next, 'youth', `${p.name}, בן ${p.age}, צורף להשלמת הסגל.`)
   for (const p of left) next = notify(next, 'staff', `החוזה של ${p.name} (${roleName(p.role)}) הסתיים והוא עזב.`)
-  next = contractNotice(next)
+  // הקיץ ארוך מכל בדיקה של סקאוט, והחלון נפתח עם העונה
+  next = contractNotice(shortlistWeek(scoutWeek(loanWeek(next), SUMMER_WEEKS)))
   return notify(next, 'season', `עונת ${seasonLabel(next.year)} נפתחת. ${fresh.length} שחקנים חדשים הצטרפו לקבוצת עד 16.`)
 }

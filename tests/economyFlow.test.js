@@ -9,21 +9,31 @@ import { totalsByType, weeklySponsor } from '../src/world/finance.js'
 import { startNextSeason } from '../src/world/seasonEnd.js'
 import { SPONSOR_WEEK, autoSignSponsors, openOffers, vacantSlots } from '../src/world/sponsors.js'
 import { graduates, releaseGraduates } from '../src/world/youth.js'
-import { at, fresh, make, playDay, playSeason, playUntil, rich, valid } from './helpers.js'
+import { at, before11, fresh, make, playDay, playSeason, playUntil, rich, valid } from './helpers.js'
 
 const act = (career, action) => gameReducer({ slot: 1, career, stop: null }, action).career
 const next = (c) => startNextSeason(releaseGraduates(c, graduates(c).map((p) => p.id)))
 const without = ({ sponsors, facilities, ...c }) => (assert.ok(sponsors && facilities), c)
+// הודעה במקום זו של ההמרה, ובלי השאלות שמועדוני מחשב כבר עשו: ב-v10 הן לא היו
+const asOld = (c) => ({
+  ...c,
+  inbox: [{ date: c.date, kind: 'season', text: 'השאלות' }, ...c.inbox],
+  unread: c.unread + 1,
+  players: Object.fromEntries(Object.entries(c.players).map(([id, p]) => {
+    const { loan: _, ...rest } = p
+    return [id, rest]
+  })),
+})
 
 test('שמירת v10 בלי השדות: חוזים בגובה החסות שהייתה, מתקנים לפי היוקרה, ותמיד אותה תוצאה', () => {
   for (const clubId of ['isr-10', 'isr-1', 'hun-5', 'ita-1']) {
-    const old = without(playUntil(make({ clubId }), at(make(), 'cup')))
+    const old = { ...before11(asOld(without(playUntil(make({ clubId }), at(make(), 'cup'))))), version: 10 }
     const source = structuredClone(old)
     const c = valid(old)
     assert.deepEqual(old, source)
     assert.deepEqual(valid(old), c)
-    assert.deepEqual(without(c), old) // שום דבר אחר לא זז
-    assert.equal(c.version, 10)
+    assert.deepEqual({ ...before11(without(c)), version: 10 }, old) // שום דבר אחר לא זז
+    assert.equal(c.version, 11)
     assert.equal(c.sponsors.main.base + c.sponsors.kit.base, weeklySponsor(c.clubs[clubId]))
     assert.deepEqual(c.facilities, make({ clubId }).facilities)
     const paid = (x) => (totalsByType(x.finance.ledger).sponsor ?? 0) + (totalsByType(x.finance.ledger).kit ?? 0)

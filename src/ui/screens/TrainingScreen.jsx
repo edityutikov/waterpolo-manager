@@ -3,12 +3,14 @@ import { useState } from 'react'
 import { TRAINING_FOCUSES } from '../../data/labels.js'
 import { MAX_SESSIONS, MIN_SESSIONS, loadLevel, loadOf, unitsFor, unitsUsed } from '../../data/training.js'
 import { useGame } from '../../state/useGame.js'
+import { potentialRange } from '../../world/scoutReports.js'
 import { squadOf } from '../../world/squads.js'
 import { conditionOf } from '../../world/training.js'
 import { Card, Column, Columns, Meter, Page, SectionTitle } from '../components/bits.jsx'
 import PlayerRow from '../components/PlayerRow.jsx'
 import PlayerCard from '../components/PlayerCard.jsx'
 import Sheet from '../components/Sheet.jsx'
+import { formatRange } from '../format.js'
 import { DRILL_NAMES } from '../weekKinds.js'
 
 const UnitButton = ({ label, ...props }) => (
@@ -109,7 +111,7 @@ export default function TrainingScreen() {
                 <PlayerRow
                   key={p.id}
                   player={p}
-                  detail={`פוטנציאל ${p.potential}`}
+                  detail={`פוטנציאל ${formatRange(potentialRange(career, p))}`}
                   onClick={() => setDetails(p)}
                   side={
                     <bdi dir="ltr" className={`num block text-sm font-bold ${gain(p) > 0 ? 'text-kelp' : gain(p) < 0 ? 'text-rope' : 'text-mist'}`}>

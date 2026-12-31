@@ -9,7 +9,7 @@ import { careerStats } from '../src/world/players.js'
 import { clubRecords, leagueRecords } from '../src/world/records.js'
 import { startNextSeason } from '../src/world/seasonEnd.js'
 import { graduates, releaseGraduates, youthPlayers } from '../src/world/youth.js'
-import { mine, oldSeason, playDay, playSeason, valid } from './helpers.js'
+import { before11, mine, oldSeason, playDay, playSeason, valid } from './helpers.js'
 
 const text = Object.fromEntries(['v9', 'v9-end', 'v9-manup'].map((k) => [k, gunzipSync(readFileSync(new URL(`./fixtures/save-${k}.json.gz`, import.meta.url))).toString()]))
 const old = Object.fromEntries(Object.entries(text).map(([k, t]) => [k, JSON.parse(t).career]))
@@ -19,13 +19,13 @@ const plain = ({ ...p }) => ({ ...p, season: oldSeason(p.season) })
 
 for (const k of Object.keys(old)) {
   test(`${k}: רק נוסף, דירוגים ופנים לא השתנו, וההמרה דטרמיניסטית`, () => {
-    const [a, b] = [old[k], now[k]]
-    assert.deepEqual([a.version, b.version], [9, 10])
+    const [a, b] = [old[k], before11(now[k])]
+    assert.deepEqual([a.version, b.version], [9, 11])
     for (const key of Object.keys(a)) if (!['version', 'tactics', 'players', 'inbox', 'unread'].includes(key)) assert.deepEqual(b[key], a[key], key)
     assert.deepEqual(Object.keys(b).filter((key) => !(key in a)).sort(), ['facilities', 'legends', 'records', 'sponsors'])
     assert.deepEqual(Object.fromEntries(Object.entries(b.players).map(([id, p]) => [id, plain(p)])), a.players)
     assert.deepEqual(b.tactics, { manUp: '4-2', manDown: 'zone', ...a.tactics })
-    assert.deepEqual(parseImport(text[k]), b)
+    assert.deepEqual(parseImport(text[k]), now[k])
     const source = structuredClone(a)
     migrateCareer(source)
     assert.deepEqual(source, a)

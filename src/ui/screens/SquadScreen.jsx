@@ -7,7 +7,7 @@ import { GOAL_LINE } from '../../render/markings.js'
 import { useGame } from '../../state/useGame.js'
 import { emptySlots, lineupIds, placePlayer, slotScore, swapPlayers } from '../../world/lineup.js'
 import { captainBlock, captainOf } from '../../world/captain.js'
-import { guestsOf, isDoubtful, isForeign, prepNow, rosterOf } from '../../world/squads.js'
+import { guestsOf, isDoubtful, isForeign, loanedOut, prepNow, rosterOf } from '../../world/squads.js'
 import { isUnsigned } from '../../world/players.js'
 import CaptainPicker from '../components/CaptainPicker.jsx'
 import { ContractActions } from '../components/ContractCard.jsx'
@@ -20,7 +20,7 @@ import { HandText, InjuryTag } from '../components/playerTags.jsx'
 import PlayerAvatar from '../components/PlayerAvatar.jsx'
 import PlayerCard from '../components/PlayerCard.jsx'
 import TacticsPicker from '../components/TacticsPicker.jsx'
-import { ContractTag, ForeignCount, ForeignTag, MoveTag, Tag } from '../components/transferBits.jsx'
+import { ContractTag, ForeignCount, ForeignTag, LoanTag, MoveTag, Tag } from '../components/transferBits.jsx'
 import { average } from '../format.js'
 
 // מיקום באחוזים על הבריכה לרוחב: תוקפים שמאלה, השער שלנו מימין. אותה כיווניות כמו במשחק החי.
@@ -46,6 +46,9 @@ export default function SquadScreen({ tabs, onEvent }) {
   const squad = rosterOf(career)
   const guests = new Set(guestsOf(career).map((p) => p.id))
   const players = Object.fromEntries(squad.map((p) => [p.id, p]))
+  // מושאלים בחוץ: רק צפייה, בלי שיבוץ
+  const away = loanedOut(career).sort((a, b) => b.overall - a.overall)
+  const shown = players[shownId] ?? away.find((p) => p.id === shownId)
   const club = career.clubs[career.clubId]
   const { lineup } = career
   const registered = new Set(lineupIds(lineup))
@@ -198,7 +201,7 @@ export default function SquadScreen({ tabs, onEvent }) {
                     style={{ background: `conic-gradient(${ring(p.stamina)} ${p.stamina}%, #0a3247 0)` }}
                   >
                     <PlayerAvatar player={p} selected={selected === p.id} size="calc(var(--ring) * 0.892)" />
-                    {pendingDeal(career, p.id) && <span className="absolute -start-[1.2em] top-0 rounded-full bg-rope px-[0.4em] text-[0.6875em] leading-[1.35] font-bold text-deep">עוזב</span>}
+                    {pendingDeal(career, p.id) && pendingDeal(career, p.id).to !== career.clubId && <span className="absolute -start-[1.2em] top-0 rounded-full bg-rope px-[0.4em] text-[0.6875em] leading-[1.35] font-bold text-deep">עוזב</span>}
                     {p.injury && <span className="absolute -end-[1.6em] top-0 rounded-full bg-doubt px-[0.4em] text-[0.6875em] leading-[1.35] font-bold text-deep">בספק</span>}
                     {isForeign(p, club) && <span className="absolute -end-[0.9em] top-[42%] rounded-full border border-aqua/70 bg-deep px-[0.4em] text-[0.6875em] leading-[1.35] font-bold text-aqua">זר</span>}
                   </span>
@@ -239,7 +242,7 @@ export default function SquadScreen({ tabs, onEvent }) {
           </p>
           <Column key={view === 'card' ? shownId : view} className="flex-1">
             {view === 'tactics' && <TacticsPicker tactics={career.tactics} onChange={(patch) => dispatch({ type: 'SET_TACTICS', patch })} />}
-            {view === 'card' && (shownId && players[shownId] ? guests.has(shownId) ? <PlayerCard player={players[shownId]} /> : <SeniorCard career={career} player={players[shownId]} onReturn={sendDown} /> : <Empty>לחץ על שחקן בבריכה או ברשימה כדי לראות את הכרטיס שלו</Empty>)}
+            {view === 'card' && (shown ? guests.has(shownId) || shown.loan ? <PlayerCard player={shown} /> : <SeniorCard career={career} player={shown} onReturn={sendDown} /> : <Empty>לחץ על שחקן בבריכה או ברשימה כדי לראות את הכרטיס שלו</Empty>)}
             {view === 'squad' && !target && captainBlock(career) === null && <CaptainRow captain={players[captainOf(career)]} onOpen={() => setChoosing(true)} />}
             {view === 'squad' &&
               groups
@@ -262,6 +265,25 @@ export default function SquadScreen({ tabs, onEvent }) {
                     </ul>
                   </section>
                 ))}
+            {view === 'squad' && !target && away.length > 0 && (
+              <section className="mb-3">
+                <SectionTitle>מושאלים בחוץ ({away.length})</SectionTitle>
+                <ul className="space-y-1.5">
+                  {away.map((p) => (
+                    <SquadRow
+                      key={p.id}
+                      player={p}
+                      host={career.clubs[p.clubId].short}
+                      onClick={() => {
+                        setSelected(null)
+                        setShownId(p.id)
+                        setView('card')
+                      }}
+                    />
+                  ))}
+                </ul>
+              </section>
+            )}
           </Column>
         </div>
       </Columns>
@@ -294,7 +316,7 @@ function SeniorCard({ career, player, onReturn }) {
   )
 }
 
-function SquadRow({ player: p, role, guest, selected, dimmed, onClick }) {
+function SquadRow({ player: p, role, guest, host, selected, dimmed, onClick }) {
   const form = average(p.ratings)
   return (
     <li>
@@ -312,11 +334,12 @@ function SquadRow({ player: p, role, guest, selected, dimmed, onClick }) {
             <Flag nation={p.nationality} />
             <span className="truncate leading-tight font-bold">{p.name}</span>
             <ForeignTag player={p} />
+            {!host && <LoanTag player={p} />}
             <InjuryTag player={p} />
             <MoveTag playerId={p.id} />
           </span>
           <span className="flex min-w-0 items-center gap-1.5">
-            {guest ? <Tag tone="bg-buoy text-deep px-1! text-[0.6875rem]!">אורח</Tag> : <ContractTag player={p} small />}
+            {host ? <Tag tone="bg-deep text-aqua px-1! text-[0.6875rem]!">ל{host}</Tag> : guest ? <Tag tone="bg-buoy text-deep px-1! text-[0.6875rem]!">אורח</Tag> : <ContractTag player={p} small />}
             <span className="num block truncate text-xs text-mist">
               {role || POSITION_LABELS[p.position]}, גיל {p.age}
               {p.hand === 'left' && <>, <HandText hand={p.hand} /></>}

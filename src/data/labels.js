@@ -108,6 +108,7 @@ export const LEDGER_LABELS = {
   facility: 'שדרוג מתקנים',
   severance: 'פיצויי פיטורים',
   buy: 'רכישת שחקנים',
+  loan: 'דמי השאלה',
   bonus: 'מענקי חתימה',
   release: 'פיצויי התרת חוזה',
   friendly: 'משחקי אימון',

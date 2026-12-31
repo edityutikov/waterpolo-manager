@@ -11,7 +11,7 @@ import { lockFaces } from '../src/world/faces.js'
 import { playPrepGame, nextGame } from '../src/world/prep.js'
 import { startNextSeason } from '../src/world/seasonEnd.js'
 import { prepNow, squadOf } from '../src/world/squads.js'
-import { make, oldSeason, playDay, playSeason, valid } from './helpers.js'
+import { before11, make, oldSeason, playDay, playSeason, valid } from './helpers.js'
 
 const text = Object.fromEntries(['v8', 'v8-end', 'v8-cup'].map((k) => [k, gunzipSync(readFileSync(new URL(`./fixtures/save-${k}.json.gz`, import.meta.url))).toString()]))
 const old = Object.fromEntries(Object.entries(text).map(([k, t]) => [k, JSON.parse(t).career]))
@@ -22,15 +22,15 @@ const plain = ({ experience, leadership, face, mirrored, ...p }) => (assert.ok(e
 
 for (const k of Object.keys(old)) {
   test(`${k}: רק נוסף, שום דבר לא השתנה, וההמרה דטרמיניסטית`, () => {
-    const [a, b] = [old[k], now[k]]
-    assert.deepEqual([a.version, b.version], [8, 10])
+    const [a, b] = [old[k], before11(now[k])]
+    assert.deepEqual([a.version, b.version], [8, 11])
     const changed = ['version', 'tactics', 'players', 'youth', 'freeAgents', 'inbox', 'unread']
     for (const key of Object.keys(a)) if (!changed.includes(key)) assert.deepEqual(b[key], a[key], key)
     assert.deepEqual(Object.keys(b).filter((key) => !(key in a)).sort(), ['captainOpen', 'captains', 'facilities', 'legends', 'records', 'sponsors'])
     assert.deepEqual(b.tactics, { ...a.tactics, manUp: '4-2', manDown: 'zone' })
     assert.deepEqual(everyone(b).map(plain), everyone(a))
     assert.deepEqual(b.inbox.slice(2), a.inbox.slice(0, b.inbox.length - 2)) // הודעה אחת לכל שלב
-    assert.deepEqual(parseImport(text[k]), b)
+    assert.deepEqual(parseImport(text[k]), now[k])
     const source = structuredClone(a)
     migrateCareer(source)
     assert.deepEqual(source, a)

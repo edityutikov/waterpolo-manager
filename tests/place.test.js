@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { FINANCE_VIEWS, SCREENS, TEAM_VIEWS, clearPlace, deleteCareer, resumeLast, saveCareer, savePlace } from '../src/state/saves.js'
+import { FINANCE_VIEWS, MARKET_VIEWS, SCREENS, TEAM_VIEWS, clearPlace, deleteCareer, resumeLast, saveCareer, savePlace } from '../src/state/saves.js'
 import { make } from './helpers.js'
 
 const memory = () => {
@@ -46,6 +46,20 @@ test('מיקום שמור: תת-הלשונית ב"כספים" נזכרת, ומי
   assert.deepEqual([resumeLast(s).financeView, resumeLast(s).view], ['budget', 'staff'])
   savePlace({ slot: 1, tab: 'finance', financeView: 'toString' }, s)
   assert.equal(resumeLast(s).financeView, 'budget')
+})
+
+test('מיקום שמור: חמש תתי-הלשוניות ב"העברות" נזכרות, וערך חסר או לא חוקי נפתח ב"קנייה"', () => {
+  const s = memory()
+  saveCareer(1, career, s)
+  assert.deepEqual(MARKET_VIEWS, ['buy', 'sell', 'loans', 'watch', 'pending'])
+  for (const marketView of MARKET_VIEWS) {
+    savePlace({ slot: 1, tab: 'market', marketView }, s)
+    assert.deepEqual([resumeLast(s).tab, resumeLast(s).marketView, resumeLast(s).financeView], ['market', marketView, 'budget'])
+  }
+  s.setItem('wpm-last', JSON.stringify({ slot: 1, tab: 'market', view: 'staff', financeView: 'sponsors', reportId: null }))
+  assert.deepEqual([resumeLast(s).marketView, resumeLast(s).financeView], ['buy', 'sponsors'])
+  savePlace({ slot: 1, tab: 'market', marketView: 'toString' }, s)
+  assert.equal(resumeLast(s).marketView, 'buy')
 })
 
 test('מיקום שמור: יציאה יזומה מנקה אותו, והקריירה נשארת', () => {

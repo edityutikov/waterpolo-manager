@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { STAFF_SALARY } from '../src/data/staff.js'
 import { isKnockout } from '../src/world/cups.js'
 import { gameReducer } from '../src/state/gameReducer.js'
@@ -67,6 +68,14 @@ export function playSeason(career, onDay) {
     onDay?.(c, before)
   }
   return c
+}
+// שמירה שהומרה, בלי מה שגרסה 11 הוסיפה (השאלות, מעקב, סקאוטינג והודעה אחת): להשוואה עם המקור
+export function before11(c) {
+  const { shortlist, scouting, market, ...rest } = c
+  const { loanListed, loanOffers, loanTalks, rivalBids, ...old } = market
+  assert.deepEqual([shortlist, scouting, loanListed, loanOffers, loanTalks, rivalBids], [{}, { jobs: [], reports: [] }, [], [], {}, []])
+  assert.ok(Object.values(c.players).every((p) => p.loan === undefined) && c.inbox[0].text.includes('השאלות'))
+  return { ...rest, market: old, inbox: c.inbox.slice(1), unread: c.unread - 1 }
 }
 // העונה בלי מה שנוסף לה בגרסה 10 לצורך הפרסים, להשוואה עם שמירה ישנה
 export function oldSeason(season) {

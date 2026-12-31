@@ -5,6 +5,7 @@ import { LEAGUE_BY_ID } from '../../data/leagues.js'
 import { bodyOf } from '../../data/physique.js'
 import { useGame } from '../../state/useGame.js'
 import { COMP_NAMES } from '../../world/cups.js'
+import { loanAvailable } from '../../world/loans.js'
 import { clubReport } from '../../world/scouting.js'
 import { offerBlock } from '../../world/transfers.js'
 import { Button, Card, Column, Columns, FormDots, Page, SectionTitle, Condition, ConditionKey } from '../components/bits.jsx'
@@ -13,7 +14,7 @@ import Flag from '../components/Flag.jsx'
 import PlayerAvatar from '../components/PlayerAvatar.jsx'
 import PlayerCard from '../components/PlayerCard.jsx'
 import { HandText, InjuryTag } from '../components/playerTags.jsx'
-import { ForeignTag, Tag } from '../components/transferBits.jsx'
+import { ForeignTag, LoanTag, Tag } from '../components/transferBits.jsx'
 
 const VENUES = { home: 'בית', away: 'חוץ', neutral: 'ניטרלי' }
 
@@ -71,10 +72,11 @@ export default function ClubReport({ clubId, onBack, onOffer }) {
 
 function OfferLink({ career, player, onOffer }) {
   const blocked = offerBlock(career, player)
-  if (blocked) return <p className="mt-2 rounded-xl bg-raised px-3 py-1.5 text-sm text-mist">{blocked}.</p>
+  const loanOnly = blocked && loanAvailable(career, player)
+  if (blocked && !loanOnly) return <p className="mt-2 rounded-xl bg-raised px-3 py-1.5 text-sm text-mist">{blocked}.</p>
   return (
     <Button variant="primary" className="mt-2 w-full" onClick={() => onOffer(player.id)}>
-      הגשת הצעה
+      {loanOnly ? 'הצעת השאלה' : 'הגשת הצעה'}
     </Button>
   )
 }
@@ -189,6 +191,7 @@ function ScoutRow({ player: p, club, slot, isKey, isScorer, selected, onClick })
             <ForeignTag player={p} club={club} />
             {isKey && <Tag tone="bg-buoy text-deep">מפתח</Tag>}
             {isScorer && <Tag tone="bg-kelp text-deep">מלך שערים</Tag>}
+            <LoanTag player={p} />
             <InjuryTag player={p} />
           </span>
           <span className="num block truncate text-xs text-mist">

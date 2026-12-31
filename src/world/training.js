@@ -1,6 +1,7 @@
 import { DEFAULT_SESSIONS, FOCUS_IDS, loadOf, noUnits, physicalShare, returns, unitsFor, wearOf } from '../data/training.js'
 import { WEEK_SHARE, weekOf } from './calendar.js'
 import { trainingFloor } from './condition.js'
+import { loanShare } from './loans.js'
 import { facilityEffect } from './facilities.js'
 import { withAttrs } from './players.js'
 import { clamp, createRng, hashSeed } from './rng.js'
@@ -108,6 +109,12 @@ export function conditionOf(career, clubId = career.clubId) {
   }
 }
 
+// מושאל שמשחק מקבל מהמשחקים תוספת של עד 0.75 שבוע אימון, אם הוא משחק בכל משחקי הקולטת. את האימון הרגיל שלו מנהל הצוות הטוב מבין שני המועדונים.
+// התוספת מתחלקת שווה בין כל הנושאים, כדי שתכונה אחת לא תזנק.
+export const LOAN_BOOST = 0.75
+const ALL_ROUND = Object.fromEntries(FOCUS_IDS.map((id) => [id, 1 / FOCUS_IDS.length]))
+const better = (a, b) => (p, key) => Math.max(a(p, key), b(p, key))
+
 // שבוע אימונים: המשתמש לפי הבחירה שלו, ושאר הקבוצות לפי התוכנית שלהן. פצועים לא מתאמנים.
 export function trainWeek(career) {
   const { units, sessions } = career.training
@@ -124,7 +131,10 @@ export function trainWeek(career) {
   const players = {}
   for (const [id, p] of Object.entries(career.players)) {
     const mine = p.clubId === career.clubId
-    const trained = isFit(p) ? trainPlayer(p, shares[p.clubId], rng, mine ? load.progress : 1, boostOf[p.clubId]) : p
+    const pace = mine ? load.progress : 1
+    const boost = p.loan ? better(boostOf[p.clubId], boostOf[p.loan.from]) : boostOf[p.clubId]
+    let trained = isFit(p) ? trainPlayer(p, shares[p.clubId], rng, pace, boost) : p
+    if (p.loan && isFit(p)) trained = trainPlayer(trained, ALL_ROUND, rng, LOAN_BOOST * loanShare(career, p))
     players[id] = mine && mood ? { ...trained, morale: clamp(trained.morale + mood, 20, 100) } : trained
   }
   const progress = effect(career, 'assistant', 'progress')
