@@ -69,9 +69,10 @@ export function playSeason(career, onDay) {
   }
   return c
 }
-// שמירה שהומרה, בלי מה שגרסה 11 הוסיפה (השאלות, מעקב, סקאוטינג והודעה אחת): להשוואה עם המקור
+// שמירה שהומרה, בלי מה שגרסה 11 הוסיפה (השאלות, מעקב, סקאוטינג, מצב משחק והודעה אחת): להשוואה עם המקור
 export function before11(c) {
-  const { shortlist, scouting, market, ...rest } = c
+  const { shortlist, scouting, market, mode, manager, board, ...rest } = c
+  assert.deepEqual([mode, board, manager.name], ['owner', null, c.managerName])
   const { loanListed, loanOffers, loanTalks, rivalBids, ...old } = market
   assert.deepEqual([shortlist, scouting, loanListed, loanOffers, loanTalks, rivalBids], [{}, { jobs: [], reports: [] }, [], [], {}, []])
   assert.ok(Object.values(c.players).every((p) => p.loan === undefined) && c.inbox[0].text.includes('השאלות'))

@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { BUILD_WEEKS, FACILITY_EFFECTS, MAX_FACILITY, TRACKS } from '../../../data/facilities.js'
 import { useGame } from '../../../state/useGame.js'
+import { requestBlock, requestPreview } from '../../../world/boardDeals.js'
 import { facilityLevel, upgradeBlock, upgradePlan, upkeepOf } from '../../../world/facilities.js'
+import { boardRuns } from '../../../world/manager.js'
 import { Button, Card, Column, Columns, Meter } from '../../components/bits.jsx'
-import { formatMoney } from '../../format.js'
+import { formatDay, formatMoney } from '../../format.js'
 
 const percent = (v) => `${Math.round(v * 1000) / 10}%`
 const points = (v) => (v > 0 ? `+${v}` : `${v}`)
@@ -37,7 +39,11 @@ function Track({ track }) {
   const weeksLeft = career.facilities?.[track.id]?.weeksLeft ?? 0
   const plan = upgradePlan(career, track.id)
   const idle = plan !== null && weeksLeft === 0
-  const blocked = idle ? upgradeBlock(career, track.id) : null
+  const manager = boardRuns(career) // הבקשה הולכת להנהלה, ולה יש סירובים משלה
+  const blocked = idle ? (manager ? requestBlock(career, track.id) : upgradeBlock(career, track.id)) : null
+  const preview = manager && idle ? requestPreview(career, track.id) : null
+  const shrinks = preview && preview.transferAfter !== null && preview.transferAfter < career.finance.transferBudget
+  const answer = manager ? career.board.requests[track.id] : null
   const total = BUILD_WEEKS[level + 1]
 
   return (
@@ -90,18 +96,26 @@ function Track({ track }) {
           רמה {plan.to}: {formatMoney(plan.cost)} מהקופה הכללית, לא מתקציב ההעברות. בנייה של {plan.weeks} שבועות.
         </p>
       )}
+      {preview && (
+        <p className={`num text-sm ${Math.round(career.board.trust) < preview.need ? 'text-rope' : 'text-mist'}`}>
+          אמון נדרש {preview.need}, האמון עכשיו {Math.round(career.board.trust)}
+        </p>
+      )}
 
       {idle &&
         (confirm && !blocked ? (
           <div className="mt-2">
-            <p className="num text-sm">לשלם {formatMoney(plan.cost)} מהקופה הכללית?</p>
+            <p className="num text-sm">
+              {manager ? `לבקש מההנהלה לשלם ${formatMoney(plan.cost)} מהקופה הכללית?` : `לשלם ${formatMoney(plan.cost)} מהקופה הכללית?`}
+            </p>
+            {shrinks && <p className="num text-sm text-doubt">תקציב ההעברות יקטן ל-{formatMoney(preview.transferAfter)}.</p>}
             <div className="mt-1.5 flex gap-2">
               <Button
                 variant="primary"
                 className="flex-1 text-sm"
                 onClick={() => {
                   setConfirm(false)
-                  dispatch({ type: 'UPGRADE_FACILITY', track: track.id })
+                  dispatch(manager ? { type: 'BOARD_REQUEST', request: track.id } : { type: 'UPGRADE_FACILITY', track: track.id })
                 }}
               >
                 אישור
@@ -112,11 +126,16 @@ function Track({ track }) {
             </div>
           </div>
         ) : (
-          <Button variant="primary" className="mt-2 w-full text-sm" aria-label={`שדרוג ${track.name} לרמה ${plan.to}`} disabled={blocked !== null} onClick={() => setConfirm(true)}>
-            שדרוג לרמה {plan.to}
+          <Button variant="primary" className="mt-2 w-full text-sm" aria-label={`${manager ? 'בקשה מההנהלה, ' : ''}שדרוג ${track.name} לרמה ${plan.to}`} disabled={blocked !== null} onClick={() => setConfirm(true)}>
+            {manager ? 'בקש מההנהלה' : `שדרוג לרמה ${plan.to}`}
           </Button>
         ))}
       {blocked && <p className="num mt-1.5 text-sm text-rope">{blocked}.</p>}
+      {answer && (
+        <p role="status" className={`num mt-1.5 text-xs ${answer.ok ? 'text-kelp' : 'text-mist'}`}>
+          תשובה אחרונה ({formatDay(answer.date)}): {answer.text}
+        </p>
+      )}
     </Card>
   )
 }

@@ -1,7 +1,9 @@
 import { CLUBS } from '../data/clubs.js'
+import { DEFAULT_NAME } from '../data/board.js'
 import { DEFAULT_TACTICS } from '../data/tactics.js'
 import { LEAGUES } from '../data/leagues.js'
 import { DEFAULT_SESSIONS, NEW_DRILLS, defaultUnits } from '../data/training.js'
+import { openBoard } from './board.js'
 import { bosmanDate, buildCalendar } from './calendar.js'
 import { naturalCaptains } from './captain.js'
 import { openingCupFixtures } from './cups.js'
@@ -10,6 +12,7 @@ import { startFacilities } from './facilities.js'
 import { EURO_ENTRY, pay, payroll, seasonBudgets } from './finance.js'
 import { openingPool } from './freeAgents.js'
 import { autoLineup } from './lineup.js'
+import { newManager } from './manager.js'
 import { generateRoster, withStartContract } from './players.js'
 import { emptyRecords } from './records.js'
 import { createRng, hashSeed } from './rng.js'
@@ -24,7 +27,8 @@ import { createYouth } from './youth.js'
 export const SAVE_VERSION = 11
 export const FIRST_YEAR = 2026
 
-// פתיחת עונה: לוח ליגות, הגרלות גביעים, יומן כספים, תקציבים, מועמדים חדשים לצוות והצעות ספונסרים. נדרש career.seeds.
+// פתיחת עונה: לוח ליגות, הגרלות גביעים, יומן כספים, תקציבים, מועמדים חדשים לצוות והצעות ספונסרים.
+// במצב "מאמן בלבד" הספונסרים כבר חתומים, וההנהלה קובעת תקציבים ויעדים. נדרש career.seeds.
 export function openSeason(career) {
   const seed = hashSeed(career.seed, career.year)
   const calendar = buildCalendar(career.year)
@@ -43,11 +47,12 @@ export function openSeason(career) {
   for (const id of entrants) next = pay(next, id, 'prize', EURO_ENTRY, 'השתתפות בליגת האלופות')
   const budgets = seasonBudgets(next.clubs[next.clubId].budget, payroll(next))
   next = refreshStaffMarket(next)
-  return openSponsors({ ...next, finance: { ...next.finance, ...budgets } })
+  return openBoard(openSponsors({ ...next, finance: { ...next.finance, ...budgets } }))
 }
 
 // customClub (אופציונלי): { replaceId, name, colors } - מחליף מועדון קיים בליגה הישראלית
-export function createCareer({ seed, managerName, clubId, customClub }) {
+export function createCareer({ seed, managerName, clubId, customClub, mode = 'owner' }) {
+  const name = managerName.trim() || DEFAULT_NAME
   const clubs = {}
   for (const club of CLUBS) {
     clubs[club.id] =
@@ -67,7 +72,10 @@ export function createCareer({ seed, managerName, clubId, customClub }) {
   const career = {
     version: SAVE_VERSION,
     seed,
-    managerName,
+    managerName: name, // זהה ל-manager.name עד גרסה 12
+    mode,
+    manager: newManager({ name, clubId, prestige: clubs[clubId].prestige, year: FIRST_YEAR }),
+    board: null,
     clubId,
     year: FIRST_YEAR,
     calendar,

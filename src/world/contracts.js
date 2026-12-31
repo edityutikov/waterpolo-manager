@@ -207,6 +207,7 @@ function sign(career, p, salary, years) {
 export function releaseBlock(career, p) {
   if (p.loan) return 'הוא מושאל, והחוזה שלו לא איתך'
   if (pendingDeal(career, p.id)) return 'כבר סוכמה העברה של השחקן'
+  if (career.mode === 'manager' && releaseCost(career, p) > Math.max(0, career.clubs[career.clubId].budget)) return 'ההנהלה לא מאשרת: אין בקופה כסף לפיצויים'
   return leaveBlock(squadOf(career, career.clubId), p) ?? leaveBlock(futureSquadOf(career, career.clubId), p)
 }
 

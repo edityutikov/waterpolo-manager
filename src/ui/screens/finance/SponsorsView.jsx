@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { PROFILES, SLOTS, SLOT_NAMES } from '../../../data/sponsors.js'
 import { useGame } from '../../../state/useGame.js'
+import { boardRuns } from '../../../world/manager.js'
 import { openOffers, perkText, sponsorStatus, sponsorsOf } from '../../../world/sponsors.js'
 import { Button, Card, Column, Columns, Meter, SectionTitle } from '../../components/bits.jsx'
 import { formatMoney } from '../../format.js'
@@ -13,19 +14,27 @@ const profileName = (id) => PROFILES[id]?.name ?? 'חוזה קודם' // legacy:
 export default function SponsorsView() {
   const { career } = useGame()
   const sponsors = sponsorsOf(career)
+  const manager = boardRuns(career) // ההנהלה חותמת, כאן רק קוראים
   const [talk, setTalk] = useState(null) // ההצעה שהחלון פתוח עליה
 
   return (
     <>
+      {manager && <p className="shrink-0 text-sm text-mist">את הספונסרים חותמת ההנהלה. הבונוסים מגדילים את הקופה של העונה הבאה.</p>}
       <Columns>
         {SLOTS.map((slot) => (
           <Column key={slot}>
             <SectionTitle>{SLOT_NAMES[slot]}</SectionTitle>
-            {sponsors[slot] ? <Contract career={career} contract={sponsors[slot]} /> : <Offers career={career} slot={slot} onOpen={setTalk} />}
+            {sponsors[slot] ? (
+              <Contract career={career} contract={sponsors[slot]} />
+            ) : manager ? (
+              <p className="text-sm text-mist">עוד אין חוזה.</p>
+            ) : (
+              <Offers career={career} slot={slot} onOpen={setTalk} />
+            )}
           </Column>
         ))}
       </Columns>
-      {talk && <SponsorSheet key={talk.id} offer={talk} onClose={() => setTalk(null)} />}
+      {talk && !manager && <SponsorSheet key={talk.id} offer={talk} onClose={() => setTalk(null)} />}
     </>
   )
 }

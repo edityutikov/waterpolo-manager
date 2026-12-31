@@ -1,5 +1,6 @@
 import { Download, Plus, Trash2, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
+import { MODES } from '../../data/board.js'
 import { deleteCareer, downloadCareer, listSaves, loadCareer, parseImport, saveCareer } from '../../state/saves.js'
 import { useGame } from '../../state/useGame.js'
 import { seasonLabel } from '../../world/calendar.js'
@@ -83,10 +84,13 @@ export default function StartScreen({ onNew }) {
                     <button type="button" onClick={() => open(s.slot)} className="flex min-w-0 flex-1 items-center gap-3 p-1 text-start">
                       <ClubBadge club={s.club} size={44} />
                       <span className="min-w-0">
-                        <span className="block truncate text-lg font-bold">{s.club.name}</span>
+                        <span className="flex items-center gap-2">
+                          <span className="truncate text-lg font-bold">{s.club.name}</span>
+                          <span className="shrink-0 rounded bg-raised px-1.5 text-xs font-semibold text-aqua">{MODES.find((m) => m.id === s.mode)?.short}</span>
+                        </span>
                         <span className="block truncate text-sm text-mist">
                           {s.managerName}, <span className="num">{seasonLabel(s.year)}</span>
-                          {s.over && ', העונה הסתיימה'}
+                          {s.jobless ? ', ללא מועדון' : s.over && ', העונה הסתיימה'}
                         </span>
                         <span className={`num block truncate text-sm ${s.converts ? 'text-aqua' : 'text-mist'}`}>
                           {s.converts ? 'תומר לגרסה החדשה בפתיחה' : `נשמר ${formatStamp(s.savedAt)}`}

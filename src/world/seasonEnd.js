@@ -7,6 +7,8 @@ import { attrsOf } from '../data/positions.js'
 import { roleName } from '../data/staff.js'
 import { isSeasonOver, seasonLabel } from './calendar.js'
 import { giveAwards } from './awards.js'
+import { closeBoard, judgeSeason, renewBoard } from './board.js'
+import { closeCoachContract } from './boardDeals.js'
 import { settleCaptains } from './captain.js'
 import { summerSharpness } from './condition.js'
 import { contractNotice, isKeyPlayer } from './contracts.js'
@@ -20,6 +22,7 @@ import { IDLE_MAX, hireFromPool, poolOf, toFree, worth } from './freeAgents.js'
 import { openSeason } from './generateWorld.js'
 import { notify } from './inbox.js'
 import { repairLineup } from './lineup.js'
+import { closeManagerSeason, isJobless } from './manager.js'
 import { loanWeek, returnLoans } from './loans.js'
 import { champion, finalRanking, leagueTable, playoffRun } from './playoffs.js'
 import { AUTO_YEARS, CONTRACT_AGE, FIELD_TEMPLATE, createProspect, isUnsigned, priceOf, resetSeason, roundTo, withAttrs } from './players.js'
@@ -73,7 +76,9 @@ export function closeSeason(career) {
     awards,
   }
   next = settleSponsors({ ...next, history: [...next.history, entry] }, entry)
-  return notify(next, 'season', `עונת ${seasonLabel(career.year)} הסתיימה: ${champions.league === clubId ? 'אלופים' : `מקום ${position + 1} בעונה הסדירה`}.`)
+  next = closeManagerSeason(closeBoard(next, entry), entry)
+  next = notify(next, 'season', `עונת ${seasonLabel(career.year)} הסתיימה: ${champions.league === clubId ? 'אלופים' : `מקום ${position + 1} בעונה הסדירה`}.`)
+  return closeCoachContract(judgeSeason(next))
 }
 
 // ---------- מעבר לעונה הבאה ----------
@@ -231,7 +236,7 @@ function renewClubs(career, rankings) {
 }
 
 export function startNextSeason(season) {
-  if (!isSeasonOver(season)) return season
+  if (!isSeasonOver(season) || isJobless(season)) return season
   // קודם כל המושאלים חוזרים לאם. מכאן והלאה הזדקנות, פרישה, חוזים, עסקאות ממתינות והודעות רואים כל שחקן אצל הבעלים שלו.
   const { next: career, ids: returned, home, away } = returnLoans(season)
   const rng = createRng(hashSeed(career.seed, career.year, 'rollover'))
@@ -261,6 +266,7 @@ export function startNextSeason(season) {
     staff: staffed.staff,
     staffMarket: former,
     sponsors: renewSponsors(base).sponsors,
+    board: renewBoard(base).board,
     nextId,
     seeds,
     training: { ...career.training, ...Object.fromEntries(Object.keys(DRILLS).map((k) => [k, (career.training[k] + 50) / 2])) },

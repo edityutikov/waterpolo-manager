@@ -127,6 +127,8 @@ export function openSponsors(career) {
   if (!vacant.length) return next
   const used = takenNames(next)
   const offers = vacant.flatMap((slot) => (slot === 'main' ? mainOffers : kitOffers)(next, used))
+  // במצב "מאמן בלבד" ההנהלה בוחרת וחותמת מיד
+  if (next.mode === 'manager') return autoSignSponsors(withSponsors(next, { offers }))
   const text = 'הצעות חסות חדשות מחכות במסך הכספים. חוזה שלא ייבחר לפני מחזור 1 ייחתם כברירת מחדל.'
   return notify(withSponsors(next, { offers }), 'finance', text)
 }

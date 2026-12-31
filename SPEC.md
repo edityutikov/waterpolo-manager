@@ -1110,3 +1110,164 @@ This section overrides the earlier ones where they differ. `SAVE_VERSION` is 11 
 - `balanceEconomy.test.js`: the training facility of `isr-1` may now end at level 3 or 4 (was exactly 3). The old code also reached 4 with seed 5.
 - Four seasons with loans both ways: save about 940KB, the new fields take about 3KB of it.
 - Guards: `balanceLoans.test.js` (with `calibrateLoans.js`: weekly checks of every player existing once, squads, foreign quotas in all 64 clubs, wages to the euro), `loans.test.js`, `shortlist.test.js`, `scoutReports.test.js`, `migrateV10.test.js`, `place.test.js`. Tool: `node tests/calibrateLoans.js <club> [seed] [none|dev]`.
+
+## 25. Game Modes, Board and Coach Career - Status and Decisions (built 2026-12-31, on `side-branch`, round A of two, no version bump)
+
+This section overrides the earlier ones where they differ. `SAVE_VERSION` stays 11 and the version stays 1.7.0. `CHANGELOG.md` and `src/data/changelog.js` were not touched. All numbers and texts are in `src/data/board.js`.
+
+### Data model
+- `career.mode` is `owner` or `manager`.
+- `career.manager = { name, reputation, seasonsManaged, matches, wins, draws, losses, trophies, stints }`, in both modes. A stint is `{ clubId, from, seasons, matches, wins, draws, losses, trophies, end }`. The totals are always the sum of the stints.
+- `manager.name` equals `career.managerName`. An empty name becomes `קואץ'`.
+- A coach is without a club when the last stint has an `end = { date, year, reason, trust }`. The reason is `ultimatum`, `season` or `contract`. There is no other flag.
+- `career.board` is `null` for an owner. For a manager: `{ trust, strength, expected, warned, played, run, goals, youthApps, log, ultimatum, graceUntil, requests, contract, talk, staffCap }`. The log holds the last 20 trust changes.
+- Code: `src/world/manager.js` (profile and reputation), `board.js` (budgets, goals, trust, ultimatum), `boardDeals.js` (requests and contract).
+
+### Modes
+| | `owner` (`מאמן ובעלים`) | `manager` (`מאמן בלבד`) |
+| --- | --- | --- |
+| Transfer budget and wage cap | Set as before, the coach converts between them | Set by the board, locked. The coach asks |
+| Sponsors | The coach chooses and negotiates | Signed by the board at once, read only |
+| Facilities | The coach pays for them | A request to the board |
+| Staff | Any salary | Weekly bill up to `staffCap` |
+| Firing a staff member or releasing a player | Allowed | Blocked when the severance is above the treasury |
+| Trust, goals, firing, coach contract | None | Yes |
+
+- **Owner results are the same as in the old code.** Checked for one season and the rollover on `isr-10` seed 7, `isr-1` seed 42, `hun-5` seed 3 and `ita-1` seed 5: the whole career is identical apart from the three new fields.
+
+### Coach profile and reputation
+- Official matches and trophies are counted for the total and for the current stint. A win or a loss by shootout counts as a win or a loss.
+- Start: `15 + (prestige - 45) x 0.75`.
+- Season end: the league position against the prestige rank (1 per place, up to 4), and for a manager +2 or -2 by the league goal.
+- At once: title +5, cup +3, Champions League +8, a cup or European win over a club at least 6 levels stronger +0.5. Firing -6. A contract that ends costs nothing.
+- A gain is multiplied by `(prestige + 25 - reputation) / 40`, limited to 0.15-1. A loss is not reduced.
+
+### Budgets (manager, at every season opening, after the sponsors)
+- `reserve` = 4 weeks of fixed costs.
+- `balance` = (main and kit sponsor bases - wages - staff - upkeep) x 38 + the gates of the home league matches + the prize for the expected place. Sponsor bonuses are not counted.
+- `free` = max(0, treasury - reserve + min(0, balance)).
+- Transfer budget = `free` x (0.35 + 0.4 x trust / 100) x (1 + contract bonus), at most 75% of `free`.
+- Wage cap = current wages + min(25% of the wages, 25% of `free` / 38), never below the committed wages.
+- Staff cap = the higher of the current staff bill and 130% of the typical cost for the prestige.
+- A player sale still adds all of its price to the transfer budget.
+
+### Goals
+- "Expected place" is the rank in the league by the mean of the prestige level and the best 13 players.
+- **League**: expected 1st: the final, or the title when the lead is 3 or more. Expected 2nd or 3rd: playoff. Otherwise the expected place + 1, but not last. The contract goal level moves it one step (modest easier, ambitious harder). A place goal is also met by reaching the playoff.
+- **Cup**: in the Champions League, a club among the 10 strongest of the 16 gets the quarter final, and the 2 strongest the semi final. Otherwise the state cup: expected 1st: final, 2nd-4th: semi final, others: one win, and always at least one win.
+- **Extra**, one of the eligible ones, picked by the seed:
+  - youth appearances (at least 2 senior players up to 21): 12 for each, counting up to 4 players,
+  - cash at season end: 80% of what the reserve and the budgets allow, only from 5,000,
+  - wages up to 95% of the cap: only when they start at 92% or less.
+- When nothing is eligible the goal is 8 youth appearances.
+
+### Trust
+- Starts at 62, range 0-100.
+- After an official match: `4 x (result - expected chance)`, x1.25 in the cup, Europe and the playoff. The chance is `1 / (1 + exp(-(level gap + 1.2 at home, - 1.2 away) / 4.5))`.
+- A run of 3 or more: +1 or -1 a match. A home loss by 6 or more: -1.5.
+- From the 5th league match, after league matches: +0.5 at or above the goal place, -0.7 at 2 places or more below it.
+- The cup goal gives +5 or -5 when it is decided. A trophy gives +10 (title), +8 (cup) or +10 (Champions League) at once.
+- Season end: league goal met +10, missed -6, missed by far -12 (2 places or more, or no playoff for a title or final goal). Extra goal +4 or -4.
+- In the summer trust moves a quarter of the way to 60.
+- The board screen shows the 3 largest reasons of the last 5 match dates.
+
+### Ultimatum and firing
+- Below 35: one warning message a season.
+- **Ultimatum**: trust below 25, at least 6 official matches this season and 3 more of mine already on the calendar. The target is 3, 4 or 6 points in the next 3 official matches, by the difficulty of the rivals.
+- A win gives 3 points and a draw 1. **A shootout win gives 3 and a shootout loss 0.**
+- Reaching the target, also before the third match: trust goes up to at least 40, and no new ultimatum for 6 matches. Otherwise the coach is fired (`ultimatum`).
+- **Season end edge**: an ultimatum that is still open does not pass to the next season. With trust below 25 the coach is fired (`season`), otherwise it is cancelled with a message.
+- At season end trust below 15 also means firing, but only after a warning in the same season.
+- A coach without a club cannot do any career action. The career stays in the save.
+
+### Board requests (`boardDeals.js`)
+- At least 6 weeks between any two requests, and 19 weeks between two of the same type.
+- The needed trust is 8 lower when the club is above the league goal, and 8 higher when it is 2 places or more below it.
+- A request that cannot be sent (cooldown, maximum level, building in progress, season over) is not sent. A refused request counts for the cooldown, and the answer gives the reason in numbers.
+- `surplus` = treasury - reserve - unused transfer budget - (wage cap - committed wages) x weeks left - max(0, (wages + staff + upkeep - sponsors) x weeks left - remaining home gates).
+
+| Request | Trust | Result |
+| --- | --- | --- |
+| Transfer budget | 50 | `surplus` x (0.3 + 0.5 x trust / 100), rounded down to 1,000, at least 2,000 |
+| Wage cap | 50 | +min(10% of the cap, half of `surplus` / 38), at least 50 |
+| Convert between the budgets | 35 | The coach picks the new cap. More transfer budget only if it stays above the reserve |
+| Training facility | 55 | The normal upgrade rules. The transfer budget shrinks to what is left above the reserve |
+| Youth academy | 45 | The same |
+
+- An approved facility also reduces an undecided cash goal by its cost.
+
+### Coach contract
+- Starts with 2 seasons, normal goal, no bonus.
+- In the last season, from week 20 and with trust 45 or more, the board offers an extension. In week 30 a message says when there is no offer. Below 35 an open offer is cancelled.
+- The coach asks for 1-3 seasons, a goal level (modest, normal, ambitious) and a bonus of 0-30% for the next transfer budget. The hidden limit depends on trust, goal and length, with a small random part.
+- A demand up to the limit is signed at once. Above it the board answers with a counter offer. After 3 rounds only the last offer can be signed.
+- At season end without an extension: with an open offer the next season button waits for a decision (sign or leave). Without an offer the stint ends (`contract`). This is not a firing.
+
+### Stops and messages
+- New stops of `המשך לאירוע הבא`: `fired` and `coach`.
+- There is deliberately no `ultimatum` stop. An ultimatum can open only right after my own match, where the loop has already stopped. The home screen then shows a red banner.
+- Board messages use the inbox kind `board`: budgets and goal at season opening, warning, ultimatum and its result, contract offer, end of the stint.
+
+### Screens
+- New career: a mode switch with one line of explanation, and an optional name.
+- Save cards have a `בעלים` or `מאמן` tag, and `ללא מועדון` after the stint ended.
+- Home (manager): a trust chip with the league goal in the header, the red ultimatum banner, a button for a contract offer, and the goals in the season summary.
+- Finance (manager): a 4th sub-tab `הנהלה` with trust, goals, contract, requests and the coach card. No eighth main tab. The budget tab shows the locked budgets, sponsors are read only, and facilities have `בקש מההנהלה`.
+- Finance (owner): the same 3 sub-tabs, with the coach card in the budget tab.
+- The staff screen shows the staff cap and why a firing is blocked.
+- A coach without a club sees only the dismissed screen: reason, period, record, trophies, trust, reputation and a button back to the start screen.
+
+### Saves
+- `SAVE_VERSION` stays 11. A save without `mode` (version 11, or converted from 2-10) gets `owner`, `board: null` and a profile rebuilt from the history and this season's matches. The fields are filled before validation, always with the same result. The official move to version 12 is for round B.
+- Fixtures `save-v11.json.gz` and `save-v11-end.json.gz` were made with commit `cd533e7`.
+- `saves.js` rejects: an unknown mode, a name different from `managerName`, reputation outside 1-100, totals that do not equal the stints, an open stint that is not the last one or not at my club, an ended last stint for an owner, a board for an owner or no board for a manager, trust outside 0-100, unknown goals, log keys or requests, and broken ultimatum, contract or talk data.
+
+### Known limits
+- After a firing or a contract end there is no other club until round B.
+- A profile rebuilt from an old save has no cup and playoff matches of past seasons. Only the league record was kept.
+- **The smallest club often gets no transfer money.** With `isr-10` the opening transfer budget was 0 for seeds 2, 3, 4, 7 and 11, 1,400 for seed 1 and 17,100 for seed 42 (the only seed in the plan's table). The reason is an expected yearly deficit of 24,000-70,000 in the other six. **Decided by the user (2026-12-31): the formula stays, with no minimum budget.** A deficit alone does not mean 0: the budget is 0 only when the deficit is bigger than the money above the reserve.
+- Clubs expected near the bottom, like `isr-10`, have little margin. Both firings of the normal coach were there.
+- Trust often reaches the maximum for a coach who beats the expectations: 21 of 55 full normal seasons ended at 100, and all 12 good ones.
+- My strength, the expected place and the goals are fixed at the season opening. Buying or selling later does not change them.
+- The fallback youth goal of 8 appearances can be set for a squad with one young player or none. Then the coach has to promote or sign a young player to meet it.
+- The trust reasons at the start of a season still show the last matches of the season before.
+
+### Calibration (`node tests/calibrateBoard.js <club> [normal|good|weak|loser|greedy] [seed] [manager|owner]`)
+43 runs, 120 seasons (108 as manager, 12 as owner), up to 4 seasons each. 17 runs were measured with the final youth goal of 12 appearances. The other 26 were measured earlier, with 8, and were not run again (all `ita-1` normal and all `good` among them). The `isr-1` owner run of the greedy table is one extra run on top of these.
+
+**Normal coach** (a contract end is not a firing)
+
+| Club | Seeds | Coached seasons | Fired | Seasons with an ultimatum |
+| --- | --- | --- | --- | --- |
+| `isr-10` | 4 | 13 | 2 (15.4%) | 2 (15.4%) |
+| `isr-5` | 2 | 8 | 0 | 0 |
+| `isr-1` | 1 | 4 | 0 | 0 |
+| `hun-5` | 4 | 16 | 0 | 0 |
+| `ita-1` | 4 | 16 | 0 | 0 |
+| **Total** | 15 | 57 | **2 (3.5%)** | **2 (3.5%)** |
+
+- The targets (firing up to 5%, ultimatum up to 15%) hold in total. **They do not hold for `isr-10`**, on both numbers. One `isr-10` run also ended by contract.
+- **Good season**: trust 100 and no firing in all 12 seasons (target 75 or more). The tool does not record contract offers.
+- **Loses everything**: fired after 11, 11, 12, 12, 14 and 14 official matches, always after an ultimatum. Target 10-16: met.
+- **Weak squad** (12 runs): **the target "an ultimatum in most first seasons" is not met**: 5 of 12. A crisis (ultimatum or trust under 35) came in 11 of 12, 6 were fired in the first season and all 12 by the end of the second.
+
+**Greedy coach, lowest treasury against an owner with the same seed (1)**
+
+| Club | Manager | Owner |
+| --- | --- | --- |
+| `isr-10` | 2K | -135K |
+| `isr-1` | 42K | -107K |
+| `hun-5` | 145K | -154K |
+| `ita-1` | 663K | 860K |
+
+- The treasury stayed above the reserve after every approved request that costs money.
+- **The target "not worse than the owner" is not met for `ita-1`.** The manager's treasury is lower there, but far above zero.
+
+**Youth goal met** (decided goals only)
+
+| Runs | 8 appearances for each | 12 appearances for each |
+| --- | --- | --- |
+| All runs with this goal | 9 of 12 (75%) | 7 of 13 (54%) |
+| Same club, style and seed, measured both ways | 7 of 9 (78%) | 4 of 9 (44%) |
+
+- Guards: `balanceBoard.test.js`. Rules: `manager.test.js`, `board.test.js`, `boardFlow.test.js`.

@@ -2,7 +2,8 @@ import { UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { EFFECTS, STAFF_ROLES, roleName } from '../../data/staff.js'
 import { useGame } from '../../state/useGame.js'
-import { MARKET_REFRESH, extendBlock, hireBlock, severance, staffBill, staffOf } from '../../world/staff.js'
+import { boardRuns } from '../../world/manager.js'
+import { MARKET_REFRESH, extendBlock, fireBlock, hireBlock, severance, staffBill, staffOf } from '../../world/staff.js'
 import { Button, Card, Column, Columns, Page, SectionTitle } from '../components/bits.jsx'
 import Flag from '../components/Flag.jsx'
 import PlayerAvatar from '../components/PlayerAvatar.jsx'
@@ -90,7 +91,8 @@ export default function StaffScreen({ tabs }) {
       tabs={tabs}
       actions={
         <p className="num min-w-0 flex-1 text-sm text-mist">
-          שכר צוות: <b className="text-foam">{formatMoney(staffBill(career))}</b> לשבוע, מהקופה הכללית
+          שכר צוות: <b className="text-foam">{formatMoney(staffBill(career))}</b>
+          {boardRuns(career) ? ` מתוך תקרה של ${formatMoney(career.board.staffCap)} לשבוע` : ' לשבוע, מהקופה הכללית'}
         </p>
       }
     >
@@ -169,6 +171,7 @@ export default function StaffScreen({ tabs }) {
 function Manage({ career, person, dispatch, onClose }) {
   const cost = severance(career, person)
   const noExtend = extendBlock(career, person)
+  const noFire = fireBlock(career, person)
   const act = (type) => {
     dispatch({ type, role: person.role })
     onClose()
@@ -187,13 +190,14 @@ function Manage({ career, person, dispatch, onClose }) {
         )}
       </p>
       {noExtend && <p className="mt-2 text-sm text-mist">{noExtend}.</p>}
+      {noFire && <p className="num mt-2 text-sm text-rope">{noFire}.</p>}
       <div className="mt-3 flex gap-2">
         {!noExtend && (
           <Button variant="primary" className="flex-1 text-sm" onClick={() => act('EXTEND_STAFF')}>
             הארכה בשנתיים
           </Button>
         )}
-        <Button variant={cost ? 'danger' : 'secondary'} className="flex-1 text-sm" onClick={() => act('FIRE_STAFF')}>
+        <Button variant={cost ? 'danger' : 'secondary'} className="flex-1 text-sm" disabled={noFire !== null} onClick={() => act('FIRE_STAFF')}>
           {cost ? 'פיטורים' : 'שחרור בחינם'}
         </Button>
       </div>

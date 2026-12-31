@@ -1,6 +1,7 @@
 import { ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 import { CLUBS } from '../../data/clubs.js'
+import { DEFAULT_NAME, MODES } from '../../data/board.js'
 import { LEAGUE_BY_ID } from '../../data/leagues.js'
 import { useGame } from '../../state/useGame.js'
 import { createCareer } from '../../world/generateWorld.js'
@@ -16,27 +17,27 @@ export default function NewCareerScreen({ slot, onBack }) {
   const [manager, setManager] = useState('')
   const [league, setLeague] = useState('isr')
   const [clubId, setClubId] = useState(null)
-  const [mode, setMode] = useState('pick')
+  const [mode, setMode] = useState('owner')
+  const [pick, setPick] = useState('pick')
   const [name, setName] = useState('')
   const [colors, setColors] = useState(['#1c4fc4', '#ffd23f'])
 
-  const creating = league === 'isr' && mode === 'create'
+  const creating = league === 'isr' && pick === 'create'
   const clubs = CLUBS.filter((c) => c.leagueId === league)
-  const missing = !manager.trim()
-    ? 'כתוב את שם המאמן'
-    : creating && name.trim().length < 2
-      ? 'כתוב שם לקבוצה'
-      : !clubId
-        ? creating
-          ? 'בחר איזו קבוצה להחליף'
-          : 'בחר קבוצה'
-        : null
+  const missing = creating && name.trim().length < 2
+    ? 'כתוב שם לקבוצה'
+    : !clubId
+      ? creating
+        ? 'בחר איזו קבוצה להחליף'
+        : 'בחר קבוצה'
+      : null
 
   const start = () => {
     const career = createCareer({
       seed: crypto.getRandomValues(new Uint32Array(1))[0],
       managerName: manager.trim(),
       clubId,
+      mode,
       customClub: creating ? { replaceId: clubId, name: name.trim(), colors } : undefined,
     })
     dispatch({ type: 'OPEN', slot, career })
@@ -55,12 +56,19 @@ export default function NewCareerScreen({ slot, onBack }) {
       </header>
       <Columns className="grid-cols-[1fr_1.25fr]">
         <Column>
-          <label className="mb-3 block">
-            <span className="mb-1 block font-semibold">שם המאמן</span>
-            <input className={FIELD} value={manager} maxLength={24} autoComplete="off" onChange={(e) => setManager(e.target.value)} />
+          {/* בלי כותרות, כדי שמצב, שם וליגה ייכנסו בגובה 330 */}
+          <Segmented
+            label="מצב משחק"
+            value={mode}
+            onChange={setMode}
+            options={MODES.map((m) => ({ id: m.id, name: m.name }))}
+          />
+          <p className="mt-1 px-1 text-xs text-mist">{MODES.find((m) => m.id === mode).hint}</p>
+          <label className="my-1.5 flex items-center gap-2">
+            <span className="shrink-0 font-semibold">שם המאמן</span>
+            <input className={`min-w-0 flex-1 ${FIELD}`} value={manager} placeholder={DEFAULT_NAME} maxLength={24} autoComplete="off" onChange={(e) => setManager(e.target.value)} />
           </label>
 
-          <h2 className="mb-1 font-semibold">ליגה</h2>
           <LeagueChips
             cols="grid-cols-3"
             value={league}
@@ -74,8 +82,8 @@ export default function NewCareerScreen({ slot, onBack }) {
           {league === 'isr' && (
             <Segmented
               label="אופן הבחירה"
-              value={mode}
-              onChange={setMode}
+              value={pick}
+              onChange={setPick}
               options={[
                 { id: 'pick', name: 'קבוצה קיימת' },
                 { id: 'create', name: 'קבוצה משלי' },

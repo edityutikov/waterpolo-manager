@@ -2,10 +2,12 @@ import { FOCUS_IDS, loadOf, trimUnits, unitsFor, unitsUsed } from '../data/train
 import { SLOTS } from '../data/positions.js'
 import { advance, advanceToEvent } from '../world/advance.js'
 import { setCaptain } from '../world/captain.js'
+import { awaitingCoach, leaveAtEnd, makeRequest, negotiateCoach } from '../world/boardDeals.js'
 import { offerContract, releasePlayer } from '../world/contracts.js'
 import { startUpgrade } from '../world/facilities.js'
 import { setWageCap } from '../world/finance.js'
 import { readInbox } from '../world/inbox.js'
+import { boardRuns, isJobless } from '../world/manager.js'
 import { answerLoan, requestLoan, toggleLoanListed } from '../world/loans.js'
 import { clearStarters, placePlayer, swapPlayers } from '../world/lineup.js'
 import { sendScout } from '../world/scoutReports.js'
@@ -21,7 +23,11 @@ import { graduates, promoteYouth, releaseGraduates, returnToYouth, toggleWatch }
 // stop = למה נעצר הדילוג האחרון (advance.js). לא נשמר.
 export const initialState = { slot: null, career: null, stop: null }
 
+// במצב "מאמן בלבד" אלה החלטות של ההנהלה, והמאמן מגיש בקשה (BOARD_REQUEST)
+const OWNER_ONLY = ['SET_WAGE_CAP', 'UPGRADE_FACILITY', 'SIGN_SPONSOR', 'NEGOTIATE_SPONSOR']
+
 function careerReducer(career, action) {
+  if (isJobless(career) || (boardRuns(career) && OWNER_ONLY.includes(action.type))) return career
   switch (action.type) {
     case 'SWAP_PLAYERS': {
       const lineup = swapPlayers(career.lineup, action.a, action.b, rosterOf(career))
@@ -66,8 +72,8 @@ function careerReducer(career, action) {
       // בלי result: סימולציה מהירה
       return playPrepGame(career, action.gameId, action.result)
     case 'NEXT_SEASON':
-      // קודם צריך להחליט על כל מי שמסיים את הנוער
-      return action.year === career.year && !graduates(career).length ? startNextSeason(career) : career
+      // קודם צריך להחליט על כל מי שמסיים את הנוער, ועל הצעת החוזה של המאמן
+      return action.year === career.year && !graduates(career).length && !awaitingCoach(career) ? startNextSeason(career) : career
     case 'READ_INBOX':
       return readInbox(career)
     case 'SET_WAGE_CAP':
@@ -114,6 +120,12 @@ function careerReducer(career, action) {
       return negotiate(career, action.offerId, { base: action.base, years: action.years, goal: action.goal })
     case 'UPGRADE_FACILITY':
       return startUpgrade(career, action.track)
+    case 'BOARD_REQUEST':
+      return makeRequest(career, action.request, action.wageCap)
+    case 'NEGOTIATE_COACH':
+      return negotiateCoach(career, { years: action.years, goal: action.goal, bonus: action.bonus })
+    case 'END_TENURE':
+      return leaveAtEnd(career)
     default:
       return career
   }

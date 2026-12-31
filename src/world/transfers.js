@@ -75,6 +75,8 @@ export function askingEstimate(career, player) {
 export const isInterested = (career, player) =>
   player.overall <= levelOf(career.clubs[career.clubId].prestige) + (player.age >= 33 ? 13 : 10)
 
+const moreMoney = (career, action) => (career.mode === 'manager' ? 'אפשר לבקש מההנהלה במסך הכספים' : `אפשר ${action} במסך הכספים`)
+
 // למה אי אפשר להגיש הצעה. null = אפשר.
 export function offerBlock(career, player) {
   const here = player.clubId === career.clubId
@@ -88,9 +90,9 @@ export function offerBlock(career, player) {
   if (full) return full
   const talk = career.market.talks[player.id]
   if (talk?.closedUntil > career.date) return 'המועדון הפסיק את המשא ומתן. אפשר לנסות שוב בעוד כמה שבועות'
-  if (committedWages(career) - (here ? hostWage(player) : 0) + moveTerms(player).salary > career.finance.wageCap) return 'השכר שלו לא נכנס בתקרת השכר. אפשר להעביר כסף לתקרה במסך הכספים'
+  if (committedWages(career) - (here ? hostWage(player) : 0) + moveTerms(player).salary > career.finance.wageCap) return `השכר שלו לא נכנס בתקרת השכר. ${moreMoney(career, 'להעביר כסף לתקרה')}`
   if (club.budget <= 0) return 'אין כסף בקופה'
-  if (career.finance.transferBudget <= 0) return 'תקציב ההעברות נגמר. אפשר להעביר אליו כסף במסך הכספים'
+  if (career.finance.transferBudget <= 0) return `תקציב ההעברות נגמר. ${moreMoney(career, 'להעביר אליו כסף')}`
   return null
 }
 

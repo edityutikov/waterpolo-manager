@@ -1,5 +1,7 @@
 import { LEAGUE_WEEKS, eventsOn, isSeasonOver, isWeekEnd, nextDate, restDays, weekOf } from './calendar.js'
 import { awardStats } from './awards.js'
+import { boardMatch } from './board.js'
+import { coachWeek } from './boardDeals.js'
 import { campFatigue } from './camp.js'
 import { playSharpness, restSharpness } from './condition.js'
 import { captainOf } from './captain.js'
@@ -14,6 +16,7 @@ import { notify } from './inbox.js'
 import { loanWeek } from './loans.js'
 import { openPlayoffs, settlePlayoffs } from './playoffs.js'
 import { healthyLineup } from './lineup.js'
+import { isJobless, recordMatch } from './manager.js'
 import { quickSim } from './quickSim.js'
 import { matchRating } from './rating.js'
 import { addLegend } from './records.js'
@@ -116,7 +119,7 @@ function settleWeek(career) {
   next = buildWeeks(pay(next, career.clubId, 'upkeep', -facilityBill(career)))
   next = staffReminder(youthWeek(next))
   if ((weekOf(career) + 1) % MARKET_REFRESH === 0) next = refreshStaffMarket(next)
-  return weeklyOffers(contractWeek(freeWeek(next)))
+  return coachWeek(weeklyOffers(contractWeek(freeWeek(next))))
 }
 
 const WARN_EVERY = 3 // סופי שבוע של ליגה
@@ -134,6 +137,12 @@ function loadWarning(career) {
   return notify(career, 'staff', `התרעת עומס מהפיזיותרפיסט: ${names.join(', ')}${more}. כדאי לתת מנוחה או להפחית אימונים.`)
 }
 
+// משחק רשמי שלי נרשם בפרופיל המאמן ואצל ההנהלה, אחרי שההגרלות והסדרות כבר התעדכנו
+function reportMatch(career, mine, userResult) {
+  const fixture = career.fixtures.find((f) => f.id === mine.id)
+  return boardMatch(recordMatch(career, fixture), fixture, userResult)
+}
+
 const LAST_ROUND = LEAGUE_WEEKS - 1
 
 // מה שהמועד הזה סוגר במפעלים: מענקים, הגרלות, פתיחת הפלייאוף והמשחק הבא בכל סדרה
@@ -145,7 +154,7 @@ const settleEvent = (career, event) => {
 
 // סוגר תאריך אחד בלוח ועובר לתאריך הבא. אם למשתמש יש בו משחק, חובה להעביר את תוצאתו.
 export function advanceDay(career, userResult) {
-  if (isSeasonOver(career)) return career
+  if (isSeasonOver(career) || isJobless(career)) return career
   const mine = userFixture(career)
   if (Boolean(mine) !== Boolean(userResult)) return career
   const matches = playMatches(career, mine, userResult)
@@ -157,6 +166,7 @@ export function advanceDay(career, userResult) {
   next = settleHomeGame(next, mine)
   if (mine) next = { ...next, captainOpen: false } // הקפטן נבחר עד המשחק הרשמי הראשון
   next = eventsOn(career).reduce(settleEvent, next)
+  if (mine) next = reportMatch(next, mine, userResult)
   if (isWeekEnd(career)) next = settleWeek(next)
   next = rest(next)
   if (isWeekEnd(career)) next = campFatigue(next, career) // אחרי ההתאוששות, ולכן היא מורגשת בשבוע הבא

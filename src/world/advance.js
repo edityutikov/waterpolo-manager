@@ -1,6 +1,7 @@
 import { advanceDay } from './advanceDay.js'
 import { captainOf } from './captain.js'
 import { isSeasonOver, weekOf } from './calendar.js'
+import { isJobless } from './manager.js'
 import { SPONSOR_WEEK, vacantSlots } from './sponsors.js'
 import { prepNow, squadOf, userFixture } from './squads.js'
 
@@ -22,7 +23,7 @@ export function advance(career, result) {
   const week = weekOf(career)
   let next = advanceDay(career, result)
   if (next === career) return career
-  while (!isSeasonOver(next) && !userFixture(next) && (weekOf(next) === week || playsLater(next))) next = advanceDay(next)
+  while (!isSeasonOver(next) && !isJobless(next) && !userFixture(next) && (weekOf(next) === week || playsLater(next))) next = advanceDay(next)
   return next
 }
 
@@ -39,6 +40,8 @@ export const STOPS = {
   approach: 'קבוצה אחרת פנתה לשחקן שלך',
   contract: 'יש עדכון על חוזים',
   captain: 'הקפטן עזב. בחר קפטן חדש',
+  fired: 'הקדנציה שלך במועדון הסתיימה',
+  coach: 'ההנהלה מציעה לך חוזה חדש',
   sponsor: 'חסר ספונסר, והליגה נפתחת בשבוע הבא',
 }
 
@@ -49,11 +52,13 @@ function newMessages(before, after) {
 
 // מה קרה בשבוע הזה שמצדיק עצירה. null = שום דבר.
 export function stopReason(before, after) {
+  if (isJobless(after)) return 'fired'
   if (isSeasonOver(after)) return 'end'
   if (userFixture(after)) return 'match'
   if (waitingPrep(after)) return 'prep'
   if (captainOf(before) !== null && captainOf(after) === null) return 'captain'
   const has = (list, key, x) => list.some((y) => y[key] === x[key])
+  if (after.board?.talk && !before.board.talk) return 'coach'
   if (after.market.offers.some((o) => !has(before.market.offers, 'id', o))) return 'offer'
   if (after.market.loanOffers.some((o) => !has(before.market.loanOffers, 'id', o))) return 'loan'
   if (after.market.approaches.some((a) => !has(before.market.approaches, 'playerId', a))) return 'approach'

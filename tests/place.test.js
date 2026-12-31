@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { FINANCE_VIEWS, MARKET_VIEWS, SCREENS, TEAM_VIEWS, clearPlace, deleteCareer, resumeLast, saveCareer, savePlace } from '../src/state/saves.js'
+import { boardRuns } from '../src/world/manager.js'
 import { make } from './helpers.js'
 
 const memory = () => {
@@ -38,6 +39,7 @@ test('מיקום שמור: תת-הלשונית ב"קבוצה" נזכרת, ומי
 test('מיקום שמור: תת-הלשונית ב"כספים" נזכרת, ומיקום ישן בלעדיה נפתח ב"תקציב ותנועות"', () => {
   const s = memory()
   saveCareer(1, career, s)
+  assert.deepEqual(FINANCE_VIEWS, ['budget', 'sponsors', 'facilities', 'board'])
   for (const financeView of FINANCE_VIEWS) {
     savePlace({ slot: 1, tab: 'finance', financeView }, s)
     assert.deepEqual([resumeLast(s).tab, resumeLast(s).financeView, resumeLast(s).view], ['finance', financeView, 'seniors'])
@@ -46,6 +48,17 @@ test('מיקום שמור: תת-הלשונית ב"כספים" נזכרת, ומי
   assert.deepEqual([resumeLast(s).financeView, resumeLast(s).view], ['budget', 'staff'])
   savePlace({ slot: 1, tab: 'finance', financeView: 'toString' }, s)
   assert.equal(resumeLast(s).financeView, 'budget')
+})
+
+// המסך עצמו (FinanceScreen) מציג "תקציב" כשאין הנהלה. כאן נבדקים הנתונים שהוא נשען עליהם.
+test('מיקום שמור: "הנהלה" שנשמרה נפתחת בקריירת בעלים בלי הנהלה, ולכן המסך מציג "תקציב"', () => {
+  const s = memory()
+  for (const [mode, runs] of [['owner', false], ['manager', true]]) {
+    saveCareer(1, make({ mode }), s)
+    savePlace({ slot: 1, tab: 'finance', financeView: 'board' }, s)
+    const back = resumeLast(s)
+    assert.deepEqual([back.financeView, boardRuns(back.career), back.career.board !== null], ['board', runs, runs])
+  }
 })
 
 test('מיקום שמור: חמש תתי-הלשוניות ב"העברות" נזכרות, וערך חסר או לא חוקי נפתח ב"קנייה"', () => {

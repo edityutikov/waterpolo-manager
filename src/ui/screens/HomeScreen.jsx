@@ -8,6 +8,9 @@ import { TYPE_NAMES, breakOf, seasonLabel, weekOf } from '../../world/calendar.j
 import { COMP_NAMES, cupRun, roundName } from '../../world/cups.js'
 import { expiring } from '../../world/contracts.js'
 import { captainOf } from '../../world/captain.js'
+import { goalViews, leagueGoalText, trustTone, ultimatumText } from '../../world/board.js'
+import { awaitingCoach } from '../../world/boardDeals.js'
+import { boardRuns } from '../../world/manager.js'
 import { SLOT_NAMES } from '../../data/sponsors.js'
 import { vacantSlots } from '../../world/sponsors.js'
 import { autoLineup, emptySlots, fullLineup, teamStrength } from '../../world/lineup.js'
@@ -19,7 +22,7 @@ import { canCancel, prepTitle, sideClub, weekBlock } from '../../world/prep.js'
 import { eventName, weekView } from '../../world/weekView.js'
 import { graduates } from '../../world/youth.js'
 import AwardList from '../components/AwardList.jsx'
-import { Button, Card, Column, Columns, FormDots, SectionTitle, StaminaBar } from '../components/bits.jsx'
+import { Button, Card, Column, Columns, FormDots, Meter, SectionTitle, StaminaBar } from '../components/bits.jsx'
 import CaptainPicker from '../components/CaptainPicker.jsx'
 import ClubBadge from '../components/ClubBadge.jsx'
 import ClubLink from '../components/ClubLink.jsx'
@@ -33,6 +36,8 @@ import WeekStrip from '../components/WeekStrip.jsx'
 import { WindowStatus } from '../components/transferBits.jsx'
 import { average, formatDay, formatMoney } from '../format.js'
 import { weekName } from '../weekKinds.js'
+
+const TRUST_TONES = { high: ['bg-kelp', 'text-kelp'], mid: ['bg-buoy', 'text-buoy'], low: ['bg-rope', 'text-rope'] }
 
 export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
   const { career, stop, dispatch } = useGame()
@@ -56,6 +61,9 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
   const prep = waitingPrep(career)
   const vacant = over ? [] : vacantSlots(career)
   const [week, setWeek] = useState(null) // השבוע שחלון ההכנה פתוח עליו
+  const board = boardRuns(career) ? career.board : null
+  const ultimatum = board ? ultimatumText(career) : null
+  const toBoard = () => onGo('finance', { financeView: 'board' })
 
   return (
     <div className="mx-auto flex h-full max-w-6xl flex-col gap-1.5">
@@ -67,6 +75,7 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
             {career.managerName}, <bdi>{league.name}</bdi> <span className="num">{seasonLabel(year)}</span>
           </p>
         </div>
+        {board && <TrustChip career={career} onOpen={toBoard} />}
         <Inbox career={career} onRead={() => dispatch({ type: 'READ_INBOX' })} />
         <button
           type="button"
@@ -81,10 +90,16 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
         </button>
       </header>
       {over ? <div className="lane-rope shrink-0" /> : <WeekStrip career={career} onOpen={() => onGo('schedule')} onPick={setWeek} />}
+      {ultimatum && (
+        <button type="button" onClick={toBoard} className="flex min-h-9 shrink-0 items-center justify-between gap-2 rounded-xl bg-rope px-3 text-start text-sm font-bold text-deep">
+          <span className="truncate">{ultimatum}</span>
+          <ChevronLeft size={18} aria-hidden="true" className="shrink-0" />
+        </button>
+      )}
       <Columns>
         <Column>
           {over ? (
-            <SeasonSummary career={career} onNext={() => dispatch({ type: 'NEXT_SEASON', year })} onYouth={() => onGo('team', { teamView: 'youth' })} onSquad={() => onGo('team', { teamView: 'seniors' })} />
+            <SeasonSummary career={career} onBoard={toBoard} onNext={() => dispatch({ type: 'NEXT_SEASON', year })} onYouth={() => onGo('team', { teamView: 'youth' })} onSquad={() => onGo('team', { teamView: 'seniors' })} />
           ) : next ? (
             <NextMatch career={career} fixture={next} table={table} onPlay={onPlay} onSquad={() => onGo('team', { teamView: 'seniors' })} onClub={onClub} />
           ) : prep ? (
@@ -100,6 +115,17 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
             />
           ) : (
             <IdleWeek career={career} stop={stop} onPrep={() => setWeek(weekOf(career))} onReport={() => onGo('prep')} onWeek={() => dispatch({ type: 'FINISH_DAY', date })} onEvent={() => dispatch({ type: 'NEXT_EVENT', date })} />
+          )}
+
+          {!over && board?.talk && (
+            <button
+              type="button"
+              onClick={toBoard}
+              className="mt-2 flex min-h-11 w-full items-center justify-between gap-2 rounded-2xl border-s-4 border-buoy bg-surface px-3 py-1.5 text-start text-sm font-bold active:bg-raised"
+            >
+              ההנהלה מציעה חוזה חדש
+              <ChevronLeft size={16} aria-hidden="true" className="shrink-0 text-mist" />
+            </button>
           )}
 
           {offers > 0 && (
@@ -192,6 +218,23 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
       </Columns>
       {week !== null && <PrepSheet week={week} onClose={() => setWeek(null)} />}
     </div>
+  )
+}
+
+// אמון ההנהלה ויעד הליגה, בגובה של כפתור כדי לא להגביה את הכותרת
+function TrustChip({ career, onOpen }) {
+  const { trust } = career.board
+  const [bar, text] = TRUST_TONES[trustTone(trust)]
+  const goal = leagueGoalText(career)
+  return (
+    <button type="button" onClick={onOpen} aria-label={`הנהלה: אמון ${Math.round(trust)}, ${goal}`} className="flex min-h-11 shrink-0 flex-col justify-center gap-1 rounded-xl bg-surface px-2.5 active:bg-raised">
+      <span className="flex items-center gap-1.5 text-xs leading-none">
+        <span className="text-mist">אמון</span>
+        <Meter value={trust} tone={bar} className="w-14" />
+        <span className={`num text-sm font-black ${text}`}>{Math.round(trust)}</span>
+      </span>
+      <span className="text-xs leading-none text-mist">{goal}</span>
+    </button>
   )
 }
 
@@ -458,7 +501,7 @@ function NextMatch({ career, fixture, table, onPlay, onSquad, onClub }) {
   )
 }
 
-function SeasonSummary({ career, onNext, onYouth, onSquad }) {
+function SeasonSummary({ career, onBoard, onNext, onYouth, onSquad }) {
   const waiting = graduates(career).length
   const ending = expiring(career)
   const h = career.history.at(-1)
@@ -492,6 +535,21 @@ function SeasonSummary({ career, onNext, onYouth, onSquad }) {
           </div>
         ))}
       </dl>
+      {boardRuns(career) && (
+        <section className="mt-3 rounded-xl bg-raised px-3 py-2 text-sm">
+          <h3 className="mb-1 font-bold">יעדי ההנהלה</h3>
+          <ul className="space-y-1">
+            {goalViews(career).map((g) => (
+              <li key={g.id} className="flex items-start justify-between gap-3">
+                <span className="min-w-0">
+                  <span className="text-mist">{g.title}:</span> {g.text}
+                </span>
+                <span className={`shrink-0 font-bold ${g.state === 'done' ? 'text-kelp' : 'text-rope'}`}>{g.state === 'done' ? 'הושג' : 'לא הושג'}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {h.awards?.length > 0 && (
         <section className="mt-3 rounded-2xl bg-linear-to-b from-buoy/20 to-transparent p-2 ring-1 ring-buoy/40">
           <h3 className="mb-1.5 text-center font-black text-buoy">פרסי העונה</h3>
@@ -515,6 +573,10 @@ function SeasonSummary({ career, onNext, onYouth, onSquad }) {
             להחלטות על הנוער ({waiting})
           </Button>
         </>
+      ) : awaitingCoach(career) ? (
+        <Button variant="primary" className="mt-3 w-full" onClick={onBoard}>
+          להחלטה על החוזה
+        </Button>
       ) : (
         <Button variant="primary" className="mt-3 w-full" onClick={onNext}>
           לעונת {seasonLabel(career.year + 1)}

@@ -8,6 +8,8 @@ import { clamp, createRng, hashSeed } from './rng.js'
 // הצוות נשמר ב-career.staff[clubId][role], ותפקיד ריק פשוט חסר. המועמדים ב-career.staffMarket.
 // איש צוות: { id, role, name, age, nationality, level, salary, years, former? }. years כולל את העונה הנוכחית, ו-former רק לשחקן עבר (formerPlayers.js).
 
+const moneyText = (v) => `\u2066€${v.toLocaleString('en-US')}\u2069`
+
 export const MARKET_REFRESH = 8 // שבועות
 const MIN_SEVERANCE = 8 // שבועות
 const NOTICE_WEEK = 30 // תזכורת על חוזים שנגמרים, לקראת הפלייאוף
@@ -81,6 +83,8 @@ export function hireBlock(career, person) {
   if (!willSign(career, person.level)) return `לא מוכן לחתום: דרושה יוקרה ${prestigeFor(person.level)}, ולמועדון יש ${career.clubs[career.clubId].prestige}`
   if (staffOf(career)[person.role]) return `התפקיד תפוס. כדי לגייס צריך קודם לפטר את ${staffOf(career)[person.role].name}`
   if (career.clubs[career.clubId].budget <= 0) return 'אין כסף בקופה'
+  const cap = career.board?.staffCap
+  if (cap !== undefined && staffBill(career) + person.salary > cap) return `חורג מתקציב הצוות שההנהלה אישרה: ${moneyText(cap)} לשבוע, ומנוצלים ${moneyText(staffBill(career))}`
   return null
 }
 
@@ -95,9 +99,15 @@ export function hireStaff(career, personId) {
 export const severance = (career, person) =>
   isSeasonOver(career) && person.years === 1 ? 0 : person.salary * Math.max(MIN_SEVERANCE, weeksLeft(career))
 
+// ההנהלה לא מאשרת פיצויים שהקופה לא מכסה. לבעלים מותר. null = אפשר.
+export const fireBlock = (career, person) => {
+  const cost = severance(career, person)
+  return career.mode === 'manager' && cost > 0 && cost > career.clubs[career.clubId].budget ? 'ההנהלה לא מאשרת: אין בקופה כסף לפיצויים' : null
+}
+
 export function fireStaff(career, role) {
   const person = staffOf(career)[role]
-  if (!person) return career
+  if (!person || fireBlock(career, person)) return career
   const cost = severance(career, person)
   const next = pay(setMine(career, without(staffOf(career), role)), career.clubId, 'severance', -cost, person.name)
   return notify(next, 'staff', cost ? `${person.name} פוטר מתפקיד ${roleName(role)} וקיבל פיצויים.` : `החוזה של ${person.name} הסתיים והוא שוחרר.`)

@@ -8,6 +8,7 @@ import { isValidLineup, lineupIds } from '../src/world/lineup.js'
 import { askingTerms, talkBlock } from '../src/world/contracts.js'
 import { isUnsigned } from '../src/world/players.js'
 import { startNextSeason } from '../src/world/seasonEnd.js'
+import { leagueClubIds } from '../src/world/squads.js'
 import { topScorers } from '../src/world/standings.js'
 import { movePlayers } from '../src/world/transfers.js'
 import { LAYER_MAX, graduates, layerOf, promoteYouth, returnBlock, returnToYouth, youthPlayers } from '../src/world/youth.js'
@@ -33,7 +34,7 @@ test('הלוך ושוב: הסטטיסטיקה של כל רמה נשמרת בנפ
   assert.deepEqual([senior.season.goals, senior.ratings.length, senior.stamina, senior.sharpness], [0, 0, 71, 77])
   assert.equal(senior.elsewhere.season.goals, 9)
   // שערי הנוער לא נספרים במלך השערים
-  assert.ok(!topScorers(c, c.clubs[c.clubId].leagueId, 500).some((x) => (x.player ?? x).id === kid.id && (x.player ?? x).season.goals > 0))
+  assert.ok(!topScorers(c.players, leagueClubIds(c, c.clubs[c.clubId].leagueId), 500).some((x) => (x.player ?? x).id === kid.id && (x.player ?? x).season.goals > 0))
   valid(c)
 
   c = patch(c, kid.id, { season: { apps: 2, goals: 3, assists: 0, saves: 0, exclusions: 0 }, ratings: [6] })

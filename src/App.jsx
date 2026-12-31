@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useState } from 'react'
 import UpdateToast from './pwa/UpdateToast.jsx'
 import { clearPlace, savePlace } from './state/saves.js'
 import { useGame } from './state/useGame.js'
+import { isJobless } from './world/manager.js'
 import RotateOverlay from './ui/components/RotateOverlay.jsx'
 import SideNav from './ui/components/SideNav.jsx'
 import ClubReport from './ui/screens/ClubReport.jsx'
 import CompetitionsScreen from './ui/screens/CompetitionsScreen.jsx'
+import DismissedScreen from './ui/screens/DismissedScreen.jsx'
 import FinanceScreen from './ui/screens/FinanceScreen.jsx'
 import HistoryScreen from './ui/screens/HistoryScreen.jsx'
 import HomeScreen from './ui/screens/HomeScreen.jsx'
@@ -81,7 +83,10 @@ export default function App() {
       clearPlace()
       go('home')
     }
-    screen = (
+    // אחרי פיטורים אין ניהול. משחק חי נסגר קודם בעצמו, כי inMatch נבדק לפניו
+    screen = isJobless(career) ? (
+      <DismissedScreen onLeave={leave} />
+    ) : (
       <div className="flex min-h-0 flex-1">
         <SideNav tab={tab === 'prep' ? prepFrom : tab === 'history' ? historyFrom : tab} onChange={(id) => go(id)} offers={career.market.offers.length + career.market.loanOffers.length} />
         <main key={tab} className="min-h-0 min-w-0 flex-1 pt-[max(0.25rem,env(safe-area-inset-top))] pr-3 pb-[env(safe-area-inset-bottom)] pl-[max(0.75rem,env(safe-area-inset-left))]">

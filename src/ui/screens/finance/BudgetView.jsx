@@ -1,18 +1,22 @@
+import { Lock } from 'lucide-react'
 import { LEDGER_LABELS } from '../../../data/labels.js'
 import { useGame } from '../../../state/useGame.js'
 import { facilityBill } from '../../../world/facilities.js'
 import { WAGE_RATE, committedWages, nextWages, payroll, spendable, totalsByType, wageCapRange } from '../../../world/finance.js'
+import { boardRuns } from '../../../world/manager.js'
 import { sponsorsOf } from '../../../world/sponsors.js'
 import { staffBill } from '../../../world/staff.js'
-import { Card, Column, Columns, Meter, SectionTitle } from '../../components/bits.jsx'
+import { Button, Card, Column, Columns, Meter, SectionTitle } from '../../components/bits.jsx'
+import ManagerCard from '../../components/ManagerCard.jsx'
 import { formatDay, formatMoney } from '../../format.js'
 
 const Amount = ({ value, className = '' }) => (
   <span className={`num font-bold ${value < 0 ? 'text-rope' : value > 0 ? 'text-kelp' : 'text-mist'} ${className}`}>{formatMoney(value, { plus: true })}</span>
 )
 
-export default function BudgetView() {
+export default function BudgetView({ onView }) {
   const { career, dispatch } = useGame()
+  const manager = boardRuns(career)
   const { opening, ledger, transferBudget, wageCap } = career.finance
   const club = career.clubs[career.clubId]
   const totals = totalsByType(ledger)
@@ -52,28 +56,45 @@ export default function BudgetView() {
           </Card>
         </div>
 
-        <SectionTitle>המרה בין התקציבים</SectionTitle>
-        <Card>
-          <label htmlFor="wage-cap" className="flex justify-between gap-2 text-sm">
-            <span className="num">להעברות: {formatMoney(transferBudget)}</span>
-            <span className="num">תקרת שכר: {formatMoney(wageCap)}</span>
-          </label>
-          {/* RTL: גרירה שמאלה מגדילה את תקרת השכר, לכיוון הכיתוב שלה */}
-          <input
-            id="wage-cap"
-            type="range"
-            min={range.min}
-            max={range.max}
-            step={10}
-            value={wageCap}
-            disabled={range.min >= range.max}
-            onChange={(e) => dispatch({ type: 'SET_WAGE_CAP', wageCap: Number(e.target.value) })}
-            className="mt-2 h-11 w-full accent-buoy disabled:opacity-45"
-          />
-          <p className="num text-xs text-mist">
-            1 לשבוע בתקרה שווה {WAGE_RATE} בתקציב ההעברות (שכר של עונה). אי אפשר לרדת מתחת לשכר שכבר התחייבת אליו, ולא לעבור את מה שהקופה מכסה.
-          </p>
-        </Card>
+        {manager ? (
+          <Card className="mt-2">
+            <p className="flex items-center gap-2 font-bold">
+              <Lock size={16} aria-hidden="true" />
+              <span className="num">
+                להעברות {formatMoney(transferBudget)}, תקרת שכר {formatMoney(wageCap)}
+              </span>
+            </p>
+            <p className="text-sm text-mist">את שני התקציבים קובעת ההנהלה.</p>
+            <Button className="mt-2 w-full text-sm" onClick={() => onView('board')}>
+              לבקשות להנהלה
+            </Button>
+          </Card>
+        ) : (
+          <>
+            <SectionTitle>המרה בין התקציבים</SectionTitle>
+            <Card>
+              <label htmlFor="wage-cap" className="flex justify-between gap-2 text-sm">
+                <span className="num">להעברות: {formatMoney(transferBudget)}</span>
+                <span className="num">תקרת שכר: {formatMoney(wageCap)}</span>
+              </label>
+              {/* RTL: גרירה שמאלה מגדילה את תקרת השכר, לכיוון הכיתוב שלה */}
+              <input
+                id="wage-cap"
+                type="range"
+                min={range.min}
+                max={range.max}
+                step={10}
+                value={wageCap}
+                disabled={range.min >= range.max}
+                onChange={(e) => dispatch({ type: 'SET_WAGE_CAP', wageCap: Number(e.target.value) })}
+                className="mt-2 h-11 w-full accent-buoy disabled:opacity-45"
+              />
+              <p className="num text-xs text-mist">
+                1 לשבוע בתקרה שווה {WAGE_RATE} בתקציב ההעברות (שכר של עונה). אי אפשר לרדת מתחת לשכר שכבר התחייבת אליו, ולא לעבור את מה שהקופה מכסה.
+              </p>
+            </Card>
+          </>
+        )}
 
         <SectionTitle>בכל שבוע</SectionTitle>
         <Card>
@@ -110,6 +131,12 @@ export default function BudgetView() {
             ))}
           </dl>
         </Card>
+
+        {!manager && (
+          <div className="mt-3">
+            <ManagerCard />
+          </div>
+        )}
       </Column>
       <Column>
         <SectionTitle>תנועות אחרונות</SectionTitle>
