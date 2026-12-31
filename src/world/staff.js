@@ -6,7 +6,7 @@ import { notify } from './inbox.js'
 import { clamp, createRng, hashSeed } from './rng.js'
 
 // הצוות נשמר ב-career.staff[clubId][role], ותפקיד ריק פשוט חסר. המועמדים ב-career.staffMarket.
-// איש צוות: { id, role, name, age, nationality, level, salary, years }. years כולל את העונה הנוכחית.
+// איש צוות: { id, role, name, age, nationality, level, salary, years, former? }. years כולל את העונה הנוכחית, ו-former רק לשחקן עבר (formerPlayers.js).
 
 export const MARKET_REFRESH = 8 // שבועות
 const MIN_SEVERANCE = 8 // שבועות
@@ -57,18 +57,19 @@ export function createStaff(seed, club) {
 
 export const createAllStaff = (seed, clubs) => Object.fromEntries(Object.values(clubs).map((club) => [club.id, createStaff(seed, club)]))
 
-// מועמדים חדשים: לכל תפקיד 2-3, ואחד מהם לפחות מוכן לחתום אצלנו
+// מועמדים חדשים: לכל תפקיד 2-3, ואחד מהם לפחות מוכן לחתום אצלנו. שחקני עבר נשארים בשוק עד סוף העונה.
 export function refreshStaffMarket(career) {
   const club = career.clubs[career.clubId]
   const rng = createRng(hashSeed(career.seed, career.year, career.date, 'staffMarket'))
-  const used = new Set(Object.values(staffOf(career)).map((x) => x.name))
+  const former = career.staffMarket.filter((x) => x.former)
+  const used = new Set([...Object.values(staffOf(career)), ...former].map((x) => x.name))
   const staffMarket = ROLE_IDS.flatMap((role) =>
     Array.from({ length: rng.int(2, 3) }, (_, i) => {
       const level = i === 0 ? rng.int(1, topLevel(club.prestige)) : rng.weighted([1, 2, 3, 4, 5], (l) => [22, 28, 26, 15, 9][l - 1])
       return createPerson(rng, { id: `m${career.date}-${role}-${i}`, role, level, homeland: club.leagueId, used })
     }),
   )
-  return { ...career, staffMarket }
+  return { ...career, staffMarket: [...former, ...staffMarket] }
 }
 
 const setMine = (career, staff) => ({ ...career, staff: { ...career.staff, [career.clubId]: staff } })

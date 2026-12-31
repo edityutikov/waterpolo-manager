@@ -59,8 +59,9 @@ test('נתונים: ברירת מחדל 4-2 ואזורית, תוויות לכל 
 test('שמירות: v9 בלי השדות מקבלת ברירת מחדל, בחירה נשמרת, וערך לא חוקי נדחה', () => {
   const { manUp, manDown, ...old } = career.tactics
   assert.deepEqual([manUp, manDown], ['4-2', 'zone'])
-  const loaded = valid({ ...career, tactics: old })
-  assert.equal(loaded.version, 9)
+  const loaded = valid({ ...career, version: 9, tactics: old })
+  assert.equal(loaded.version, 10)
+  assert.throws(() => valid({ ...career, tactics: old })) // מגרסה 10 הם חובה
   assert.deepEqual(loaded.tactics, career.tactics)
   const set = gameReducer({ slot: 1, career }, { type: 'SET_TACTICS', patch: { manUp: '3-3', manDown: 'press' } }).career
   assert.deepEqual(valid(set).tactics, { ...career.tactics, manUp: '3-3', manDown: 'press' })

@@ -16,6 +16,7 @@ import { computeStandings } from '../../world/standings.js'
 import { canCancel, prepTitle, sideClub, weekBlock } from '../../world/prep.js'
 import { eventName, weekView } from '../../world/weekView.js'
 import { graduates } from '../../world/youth.js'
+import AwardList from '../components/AwardList.jsx'
 import { Button, Card, Column, Columns, FormDots, SectionTitle, StaminaBar } from '../components/bits.jsx'
 import CaptainPicker from '../components/CaptainPicker.jsx'
 import ClubBadge from '../components/ClubBadge.jsx'
@@ -25,6 +26,7 @@ import PendingList from '../components/PendingList.jsx'
 import PrepSheet from '../components/PrepSheet.jsx'
 import Sheet from '../components/Sheet.jsx'
 import StandingsTable from '../components/StandingsTable.jsx'
+import Trophy from '../components/Trophy.jsx'
 import WeekStrip from '../components/WeekStrip.jsx'
 import { WindowStatus } from '../components/transferBits.jsx'
 import { average, formatDay, formatMoney } from '../format.js'
@@ -438,7 +440,12 @@ function SeasonSummary({ career, onNext, onYouth, onSquad }) {
   const euro = career.clubs[h.champions.euro]
   return (
     <Card>
-      <h2 className="text-2xl font-black">{h.titles.includes('league') ? 'אלופים!' : `מקום ${h.position} בעונה הסדירה`}</h2>
+      <h2 className="flex items-center gap-2 text-2xl font-black">
+        <span className="min-w-0 flex-1">{h.titles.includes('league') ? 'אלופים!' : `מקום ${h.position} בעונה הסדירה`}</span>
+        {h.titles.map((key) => (
+          <Trophy key={key} type={key} className="size-10" />
+        ))}
+      </h2>
       <p className="num mt-1 text-mist">
         {h.won} ניצחונות, {h.drawn} תיקו ו-{h.lost} הפסדים, {h.points} נקודות
       </p>
@@ -449,7 +456,8 @@ function SeasonSummary({ career, onNext, onYouth, onSquad }) {
           [COMP_NAMES.cup, h.cup === 'זוכה' ? 'זכיתם!' : (h.cup ?? 'לא שיחקתם')],
           [COMP_NAMES.euro, h.euro === 'זוכה' ? 'זכיתם!' : (h.euro ?? 'לא השתתפתם')],
           ['אלופת אירופה', euro.name],
-          ['מלך השערים', h.scorer ? `${h.scorer.name} (${h.scorer.goals})` : 'אין'],
+          // עם הפרסים הוא מופיע למטה, ובשמירה שהומרה אחרי סוף העונה יש רק אותו
+          ...(h.awards ? [] : [['מלך השערים', h.scorer ? `${h.scorer.name} (${h.scorer.goals})` : 'אין']]),
           ['מענקים העונה', formatMoney(h.prizes)],
         ].map(([label, value]) => (
           <div key={label} className="flex justify-between gap-3">
@@ -458,6 +466,12 @@ function SeasonSummary({ career, onNext, onYouth, onSquad }) {
           </div>
         ))}
       </dl>
+      {h.awards?.length > 0 && (
+        <section className="mt-3 rounded-2xl bg-linear-to-b from-buoy/20 to-transparent p-2 ring-1 ring-buoy/40">
+          <h3 className="mb-1.5 text-center font-black text-buoy">פרסי העונה</h3>
+          <AwardList awards={h.awards} />
+        </section>
+      )}
       {ending.length > 0 && (
         <div className="mt-3 rounded-xl bg-raised px-3 py-2 text-sm">
           <p>

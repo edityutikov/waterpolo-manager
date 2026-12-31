@@ -1,8 +1,9 @@
 import { PORTRAIT_NAMES } from '../art/portraits.js'
+import { AWARD_TYPES } from '../data/awards.js'
 import { CLUBS } from '../data/clubs.js'
 import { FOCUS_IDS, MAX_SESSIONS, MIN_SESSIONS, unitsFor, unitsUsed } from '../data/training.js'
 import { ATTACK_TACTICS, DEFENSE_TACTICS, INTENSITIES, LEDGER_LABELS } from '../data/labels.js'
-import { DEFAULT_TACTICS, MAN_DOWN_IDS, MAN_UP_IDS, TACTIC_SIDES, TACTIC_SPOTS, validChoice } from '../data/tactics.js'
+import { MAN_DOWN_IDS, MAN_UP_IDS, TACTIC_SIDES, TACTIC_SPOTS, validChoice } from '../data/tactics.js'
 import { LEAGUES } from '../data/leagues.js'
 import { SLOTS, attrsOf } from '../data/positions.js'
 import { MAX_CONTRACT, MAX_LEVEL, ROLE_IDS } from '../data/staff.js'
@@ -37,9 +38,14 @@ const isList = (v, max, test) => Array.isArray(v) && v.length <= max && v.every(
 const isMoney = (v) => isNum(v, -1e11, 1e11)
 
 const validStats = ({ season, ratings }) =>
-  isList(ratings, 5, (r) => isNum(r, 0, 10)) && isObject(season) && ['apps', 'goals', 'assists', 'saves', 'exclusions'].every((k) => isInt(season[k], 0, 1e5))
+  isList(ratings, 5, (r) => isNum(r, 0, 10)) && isObject(season) && ['apps', 'goals', 'assists', 'saves', 'exclusions'].every((k) => isInt(season[k], 0, 1e5)) &&
+  // קיימים רק אצל מי שכבר שיחק העונה בבוגרים, ו-conceded רק לשוער
+  (season.score === undefined ? season.rated === undefined : isNum(season.score, 0, 1e4) && isInt(season.rated, 1, season.apps)) &&
+  (season.conceded === undefined || isInt(season.conceded, 0, 1e5))
 
 const FACES = new Set(PORTRAIT_NAMES)
+const validFace = ({ face, mirrored }) => FACES.has(face) && (mirrored === undefined || typeof mirrored === 'boolean')
+const isYear = (v) => isInt(v, 2000, 3000)
 
 function validPlayer(p, id) {
   return (
@@ -52,7 +58,9 @@ function validPlayer(p, id) {
     ['left', 'right'].includes(p.hand) && isInt(p.height, 150, 230) && isInt(p.weight, 50, 160) &&
     (p.injury === null || (isObject(p.injury) && Object.hasOwn(INJURIES, p.injury.type) && isInt(p.injury.days, 1, MAX_DAYS))) &&
     validStats(p) && isInt(p.contract, 0, MAX_YEARS) &&
-    isNum(p.experience, 1, 99) && isInt(p.leadership, 1, 99) && FACES.has(p.face) && (p.mirrored === undefined || typeof p.mirrored === 'boolean') &&
+    isNum(p.experience, 1, 99) && isInt(p.leadership, 1, 99) && validFace(p) &&
+    (p.past === undefined || (isList(p.past, 3, (n) => isInt(n, 0, 1e6)) && p.past.length === 3)) &&
+    (p.awards === undefined || isList(p.awards, 200, (a) => isObject(a) && AWARD_TYPES.includes(a.type) && isYear(a.year))) &&
     // הסטטיסטיקה של הרמה השנייה, נוער או בוגרים
     (p.elsewhere === undefined || (isObject(p.elsewhere) && validStats(p.elsewhere)))
   )
@@ -172,7 +180,23 @@ function validHistory(h, clubs) {
     isObject(h.champions) && ['league', 'cup', 'euro'].every((k) => club(h.champions[k])) &&
     isList(h.titles, 3, (t) => ['league', 'cup', 'euro'].includes(t)) &&
     (h.scorer === null || (isObject(h.scorer) && isText(h.scorer.name, 60) && club(h.scorer.clubId) && isInt(h.scorer.goals, 0, 1e4))) &&
-    isMoney(h.prizes)
+    isMoney(h.prizes) &&
+    // בעונות מגרסה 9 ומטה לא חולקו פרסים
+    (h.awards === undefined || isList(h.awards, AWARD_TYPES.length, (a) =>
+      isObject(a) && AWARD_TYPES.includes(a.type) && isText(a.name, 60) && club(a.clubId) && SLOTS.includes(a.position) && isInt(a.number, 1, 99) && validFace(a) && isText(a.note, 60)))
+  )
+}
+
+function validRecords({ legends, records, clubs }) {
+  const club = (id) => Object.hasOwn(clubs, id)
+  const optional = (v, test) => v === null || (isObject(v) && isYear(v.year) && test(v))
+  const win = (w) => ['league', 'cup', 'euro', 'playoff'].includes(w.comp) && club(w.winner) && club(w.loser) && isInt(w.gf, 1, 200) && isInt(w.ga, 0, w.gf - 1)
+  return (
+    isObject(legends) && Object.keys(legends).length <= 5000 &&
+    Object.values(legends).every((x) => isObject(x) && isText(x.name, 60) && ['apps', 'goals', 'saves'].every((k) => isInt(x[k], 0, 1e6)) && isInt(x.base, 0, x.goals)) &&
+    isObject(records) && optional(records.win, win) && optional(records.leagueWin, win) &&
+    optional(records.goals, (g) => isText(g.name, 60) && isInt(g.goals, 1, 1e4)) &&
+    isObject(records.streak) && isInt(records.streak.best, 0, 1e5) && isInt(records.streak.run, 0, records.streak.best) && (records.streak.best ? isYear(records.streak.year) : records.streak.year === null)
   )
 }
 
@@ -212,15 +236,16 @@ function validMarket(m, c) {
   )
 }
 
-const validPerson = (x) =>
+const validFormer = (f, clubs) => isObject(f) && Object.hasOwn(clubs, f.clubId) && SLOTS.includes(f.position) && isInt(f.number, 1, 99) && validFace(f)
+const validPerson = (x, clubs) =>
   isObject(x) && isText(x.id, 60) && ROLE_IDS.includes(x.role) && isText(x.name, 60) && isInt(x.age, 18, 90) && has(LEAGUES, x.nationality) &&
-  isInt(x.level, 1, MAX_LEVEL) && isNum(x.salary, 0, 1e6) && isInt(x.years, 1, MAX_CONTRACT)
+  isInt(x.level, 1, MAX_LEVEL) && isNum(x.salary, 0, 1e6) && isInt(x.years, 1, MAX_CONTRACT) && (x.former === undefined || validFormer(x.former, clubs))
 
 function validStaff(c) {
   return (
     isObject(c.staff) && Object.keys(c.staff).length === CLUBS.length &&
-    CLUBS.every(({ id }) => isObject(c.staff[id]) && Object.entries(c.staff[id]).every(([role, x]) => validPerson(x) && x.role === role)) &&
-    isList(c.staffMarket, 40, validPerson)
+    CLUBS.every(({ id }) => isObject(c.staff[id]) && Object.entries(c.staff[id]).every(([role, x]) => validPerson(x, c.clubs) && x.role === role)) &&
+    isList(c.staffMarket, 40, (x) => validPerson(x, c.clubs))
   )
 }
 
@@ -291,31 +316,24 @@ export function validateCareer(c) {
   check(validMarket(c.market, c))
   check(isList(c.inbox, 40, (m) => isObject(m) && isDate(m.date) && isText(m.kind, 20) && isText(m.text, 200)))
   check(isInt(c.unread, 0, 40))
-  check(isList(c.history, 1000, (h) => validHistory(h, c.clubs)))
+  check(isList(c.history, 1000, (h) => validHistory(h, c.clubs)) && validRecords(c))
   return c
 }
 
 const isNewer = (version) => Number.isInteger(version) && version > SAVE_VERSION
 
-// שדות שנוספו בתוך גרסה 9: שמירה שנוצרה לפניהם מקבלת את ברירת המחדל
-function withNewFields(career) {
-  if (!isObject(career?.tactics)) return career
-  const { manUp, manDown } = DEFAULT_TACTICS
-  return { ...career, tactics: { manUp, manDown, ...career.tactics } }
-}
-
 // כל קריאה של שמירה, מהדפדפן או מקובץ: גרסה קודמת מומרת, והתוצאה עוברת בדיקה מלאה.
 // המקור לא משתנה. הוא מוחלף רק בשמירה הבאה, אחרי שהקריירה נפתחה.
 function readCareer(career) {
   if (isNewer(career?.version)) throw new Error('השמירה נוצרה בגרסה חדשה יותר של המשחק. צריך לעדכן את המשחק כדי לפתוח אותה')
-  if (!canMigrate(career?.version)) return validateCareer(withNewFields(career))
+  if (!canMigrate(career?.version)) return validateCareer(career)
   let next
   try {
     next = migrateCareer(career)
   } catch {
     throw new Error(INVALID)
   }
-  return validateCareer(withNewFields(next))
+  return validateCareer(next)
 }
 
 export function loadCareer(slot, storage = localStorage) {

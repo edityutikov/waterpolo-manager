@@ -68,3 +68,9 @@ export function playSeason(career, onDay) {
   }
   return c
 }
+// העונה בלי מה שנוסף לה בגרסה 10 לצורך הפרסים, להשוואה עם שמירה ישנה
+export function oldSeason(season) {
+  const next = { ...season }
+  for (const key of ['score', 'rated', 'conceded']) delete next[key]
+  return next
+}

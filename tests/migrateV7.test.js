@@ -13,7 +13,7 @@ import { committedWages, payroll } from '../src/world/finance.js'
 import { champion, leagueTable } from '../src/world/playoffs.js'
 import { bookFriendly, weekBlock } from '../src/world/prep.js'
 import { startNextSeason } from '../src/world/seasonEnd.js'
-import { mine, playSeason, valid } from './helpers.js'
+import { mine, oldSeason, playSeason, valid } from './helpers.js'
 
 const read = (name) => gunzipSync(readFileSync(new URL(`./fixtures/save-${name}.json.gz`, import.meta.url))).toString()
 const text = { mid: read('v7'), late: read('v7-late') }
@@ -23,13 +23,13 @@ const results = (c) => Object.fromEntries(c.fixtures.map((f) => [f.id, f.result]
 const round10 = (v) => Math.max(10, Math.round((v * 18) / 38 / 10) * 10)
 const strip = ({ salary, ...p }) => (assert.ok(salary >= 0), p)
 // השדות שנוספו ב-v9
-const plain = ({ experience, leadership, face, mirrored, ...p }) => (assert.ok(experience >= 1 && leadership >= 1 && face && mirrored !== false), p)
+const plain = ({ experience, leadership, face, mirrored, ...p }) => (assert.ok(experience >= 1 && leadership >= 1 && face && mirrored !== false), { ...p, season: oldSeason(p.season) })
 const youngest = (end) => ({ ...end, youth: { ...end.youth, u18: end.youth.u18.filter((p) => p.age < 18) } })
 
 for (const k of ['mid', 'late']) {
   test(`${k}: תוצאות, טבלה, שחקנים, חוזים וקופה נשמרים בדיוק`, () => {
     const [a, b] = [old[k], now[k]]
-    assert.deepEqual([a.version, b.version, 'day' in b], [7, 9, false])
+    assert.deepEqual([a.version, b.version, 'day' in b], [7, 10, false])
     for (const key of ['seed', 'managerName', 'clubId', 'year', 'clubs', 'seeds', 'history', 'lineup', 'training', 'nextId']) assert.deepEqual(b[key], a[key], key)
     assert.deepEqual(b.tactics, { ...a.tactics, manUp: '4-2', manDown: 'zone' })
     assert.deepEqual(results(b), results(a))
@@ -44,8 +44,8 @@ for (const k of ['mid', 'late']) {
     assert.ok(b.finance.wageCap >= committedWages(b) && Math.abs(b.finance.wageCap / a.finance.wageCap - 18 / 38) < 0.02)
     // שכר של עונה שלמה נשאר אותו סכום
     assert.ok(Math.abs((payroll(b) * SEASON_WEEKS) / (payroll(a) * 18) - 1) < 0.02)
-    assert.equal(b.unread, Math.min(b.inbox.length, a.unread + 3))
-    assert.deepEqual(b.inbox.slice(3).map((m) => m.text), a.inbox.slice(0, b.inbox.length - 3).map((m) => m.text))
+    assert.equal(b.unread, Math.min(b.inbox.length, a.unread + 4))
+    assert.deepEqual(b.inbox.slice(4).map((m) => m.text), a.inbox.slice(0, b.inbox.length - 4).map((m) => m.text))
     assert.ok(b.inbox.every((m, i) => i === 0 || m.date <= b.inbox[i - 1].date), 'ההודעות נשארות מהחדשה לישנה')
   })
 
@@ -103,7 +103,7 @@ test('עונה שהסתיימה בגרסה 7 נשארת סגורה, בלי פל�
   const c = migrateCareer(a)
   assert.ok(isSeasonOver(c) && c.date === endDate(c.calendar) && weekOf(c) === SEASON_WEEKS)
   assert.ok(!c.fixtures.some((f) => f.comp === 'playoff'))
-  assert.match(c.inbox[1].text, /מהעונה הבאה/)
+  assert.match(c.inbox[2].text, /מהעונה הבאה/)
   valid(c)
   const next = startNextSeason(youngest(c))
   assert.deepEqual(next.seeds.mne, leagueTable(c, 'mne').map((r) => r.clubId)) // בלי פלייאוף: לפי הטבלה

@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Medal } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { LEAGUE_BY_ID } from '../../data/leagues.js'
 import { useGame } from '../../state/useGame.js'
@@ -7,7 +7,7 @@ import { PLAYOFF_TEAMS } from '../../world/playoffs.js'
 import { leagueRounds } from '../../world/schedule.js'
 import { leagueClubIds } from '../../world/squads.js'
 import { computeStandings, topScorers } from '../../world/standings.js'
-import { Card, Column, Columns, Page, Segmented } from '../components/bits.jsx'
+import { Button, Card, Column, Columns, Page, Segmented } from '../components/bits.jsx'
 import ClubBadge from '../components/ClubBadge.jsx'
 import CupBracket from '../components/CupBracket.jsx'
 import FixtureList from '../components/FixtureList.jsx'
@@ -29,13 +29,21 @@ const VIEWS = [
   { id: 'scorers', name: 'כובשים' },
 ]
 
-export default function CompetitionsScreen({ onClub }) {
+export default function CompetitionsScreen({ onClub, onHistory }) {
   const { career } = useGame()
   const [comp, setComp] = useState('league')
   const [leagueId, setLeagueId] = useState(career.clubs[career.clubId].leagueId)
 
   return (
-    <Page title="תחרויות">
+    <Page
+      title="תחרויות"
+      actions={
+        <Button className="ms-auto px-3 text-sm" onClick={onHistory}>
+          <Medal size={16} aria-hidden="true" />
+          תארים, שיאים ופרסים
+        </Button>
+      }
+    >
       <Columns className="grid-cols-[13.5rem_1fr]">
         <Column className="space-y-2">
           <div role="group" aria-label="מפעל" className="grid grid-cols-2 gap-1.5">

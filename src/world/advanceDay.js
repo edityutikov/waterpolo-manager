@@ -1,4 +1,5 @@
 import { LEAGUE_WEEKS, eventsOn, isSeasonOver, isWeekEnd, nextDate, restDays, weekOf } from './calendar.js'
+import { awardStats } from './awards.js'
 import { campFatigue } from './camp.js'
 import { playSharpness, restSharpness } from './condition.js'
 import { captainOf } from './captain.js'
@@ -13,6 +14,7 @@ import { openPlayoffs, settlePlayoffs } from './playoffs.js'
 import { healthyLineup } from './lineup.js'
 import { quickSim } from './quickSim.js'
 import { matchRating } from './rating.js'
+import { addLegend } from './records.js'
 import { clamp, createRng, hashSeed } from './rng.js'
 import { closeSeason } from './seasonEnd.js'
 import { MARKET_REFRESH, effect, refreshStaffMarket, staffBill, staffOf, staffReminder } from './staff.js'
@@ -44,6 +46,7 @@ function afterMatch(p, stat, { comp, goalsAgainst, margin, comfort }, rng) {
     assists: p.season.assists + stat.assists,
     saves: p.season.saves + stat.saves,
     exclusions: p.season.exclusions + stat.exclusions,
+    ...awardStats(p.season, stat, p.position === 'GK', goalsAgainst, margin),
   }
   const rating = matchRating(stat, p.position === 'GK', goalsAgainst, margin)
   if (rating !== null) next.ratings = [...p.ratings, rating].slice(-5)
@@ -53,6 +56,7 @@ function afterMatch(p, stat, { comp, goalsAgainst, margin, comfort }, rng) {
 // כל המשחקים של המועד: משחק המשתמש כבר שוחק, השאר מדומים
 function playMatches(career, mine, userResult) {
   const players = { ...career.players }
+  const legends = { ...career.legends }
   const played = new Set()
   const fixtures = career.fixtures.map((f) => {
     if (f.date !== career.date) return f
@@ -67,13 +71,15 @@ function playMatches(career, mine, userResult) {
       const match = { comp: f.comp, goalsAgainst: ga, margin: gf - ga, comfort: comfortOf(career, clubId, result.players, rng) }
       for (const p of squadOf(career, clubId)) {
         players[p.id] = afterMatch(p, result.players[p.id], match, rng)
-        if (result.players[p.id]?.played) played.add(p.id)
+        if (!result.players[p.id]?.played) continue
+        played.add(p.id)
+        if (clubId === career.clubId) addLegend(legends, p, result.players[p.id])
       }
     }
     // בשמירה נשארת רק התוצאה; הסטטיסטיקה כבר נצברה אצל השחקנים
     return { ...f, result: { home: result.home, away: result.away, quarters: result.quarters, shootout: result.shootout ?? null } }
   })
-  return { next: { ...career, players, fixtures }, played }
+  return { next: { ...career, players, fixtures, legends }, played }
 }
 
 // עד המועד הבא: הרעננות חוזרת (כ-52 נקודות בשבוע מלא בעומס רגיל, פחות לוותיקים, ובפגרה היא מלאה), וכושר המשחק מתקרב לרצפת האימונים

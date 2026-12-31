@@ -29,6 +29,7 @@ export default function App() {
   const [reportId, setReportId] = useState(resumed?.reportId ?? null) // המועדון שהדוח שלו פתוח מעל הלשונית
   const [offerId, setOfferId] = useState(null) // השחקן שהשוק נפתח עליו מתוך דוח
   const [prepFrom, setPrepFrom] = useState('home') // מאיזו לשונית נכנסו לאירוע ההכנה, ולאן חוזרים ממנו
+  const [historyFrom, setHistoryFrom] = useState('home') // ההיסטוריה נפתחת מהבית או מהתחרויות, וחוזרת לשם
   const [inMatch, setInMatch] = useState(null) // { game }: משחק חי. game הוא משחק של אירוע הכנה, או null במשחק רשמי
   const portrait = usePortrait()
   const open = Boolean(career)
@@ -63,6 +64,7 @@ export default function App() {
       setOfferId(playerId)
       if (teamView) setView(teamView)
       if (next === 'prep' && tab !== 'team') setPrepFrom(tab === 'schedule' ? 'schedule' : 'home')
+      if (next === 'history') setHistoryFrom(tab === 'competitions' ? 'competitions' : 'home')
       setTab(next)
     }
     const leave = () => {
@@ -71,7 +73,7 @@ export default function App() {
     }
     screen = (
       <div className="flex min-h-0 flex-1">
-        <SideNav tab={tab === 'prep' ? prepFrom : tab === 'history' ? 'home' : tab} onChange={(id) => go(id)} offers={career.market.offers.length} />
+        <SideNav tab={tab === 'prep' ? prepFrom : tab === 'history' ? historyFrom : tab} onChange={(id) => go(id)} offers={career.market.offers.length} />
         <main key={tab} className="min-h-0 min-w-0 flex-1 pt-[max(0.25rem,env(safe-area-inset-top))] pr-3 pb-[env(safe-area-inset-bottom)] pl-[max(0.75rem,env(safe-area-inset-left))]">
           {reportId && <ClubReport key={reportId} clubId={reportId} onBack={() => setReportId(null)} onOffer={(id) => go('market', { playerId: id })} />}
           {/* המסך שמתחת לדוח נשאר טעון, כדי שחזרה תשמור על הליגה והתצוגה שנבחרו */}
@@ -80,11 +82,11 @@ export default function App() {
             {tab === 'team' && <TeamScreen view={view} onView={setView} onEvent={() => go('prep')} />}
             {tab === 'prep' && <PrepScreen onPlay={(game) => setInMatch({ game })} onSquad={() => go('team', { teamView: 'seniors' })} onBack={() => go(prepFrom)} />}
             {tab === 'schedule' && <ScheduleScreen onEvent={() => go('prep')} />}
-            {tab === 'competitions' && <CompetitionsScreen onClub={setReportId} />}
+            {tab === 'competitions' && <CompetitionsScreen onClub={setReportId} onHistory={() => go('history')} />}
             {tab === 'training' && <TrainingScreen />}
             {tab === 'market' && <MarketScreen playerId={offerId} />}
             {tab === 'finance' && <FinanceScreen />}
-            {tab === 'history' && <HistoryScreen onBack={() => go('home')} />}
+            {tab === 'history' && <HistoryScreen onBack={() => go(historyFrom)} />}
           </div>
         </main>
       </div>

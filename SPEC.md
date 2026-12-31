@@ -872,3 +872,50 @@ This section overrides the earlier ones where they differ. `SAVE_VERSION` is 9 a
 
 ### Saves
 - `SAVE_VERSION` stays 9. `withNewFields` in `saves.js` adds `4-2` and `zone` to every save without them, and an unknown value is rejected. The next save version comes in round B.
+
+## 22. Trophies, Records, Awards, Former Players and Version 1.7.0 - Status and Decisions (built 2026-12-31, on `side-branch`, round B, closes v1.7.0 together with section 21)
+
+This section overrides the earlier ones where they differ. `SAVE_VERSION` is 10 and the version is 1.7.0. `withNewFields` from section 21 is gone, because `toV10` does its work.
+
+### History screen (`src/ui/screens/HistoryScreen.jsx`)
+- No new main tab. It opens from home and from `תחרויות`, and goes back to where it was opened (`historyFrom` in `App.jsx`). Three views: `ארון תארים`, `שיאים`, `פרסים`.
+- `Trophy.jsx` draws one cup for each competition. An empty place in the cabinet is a dark silhouette.
+
+### Records (`src/world/records.js`)
+- **Every match is counted once.** Three sources that never overlap:
+  - `career.legends[playerId] = { name, apps, goals, saves, base }`: everyone who played for my club, also after he left. It grows with each official match and already includes this season, so `player.season` is never added to it. `base` is his goals before this season, for the single-season record.
+  - `career.records = { win, leagueWin, goals, streak: { best, year, run } }`: finished seasons only. Written once, in `startNextSeason`.
+  - The current season is always read from the fixtures. `recordsOf` joins it with `records` and can be called any number of times.
+- A shootout win keeps a winning streak going, and a draw stops it. A shootout is never the "biggest win". On a tie the first record stays.
+- League records use league and playoff matches. The most titles and the season goals record are read from `history`.
+
+### Career statistics (`careerStats` in `players.js`)
+- `player.past = [apps, goals, saves]`: senior official matches from finished seasons. `resetSeason` moves the season into it, once. For a youth player (`marks`) the senior season is in `elsewhere`, and youth league numbers never enter.
+- Shown as one line in `PlayerCard`, together with a tag for each award.
+
+### Season awards (`src/world/awards.js`, `src/data/awards.js`)
+
+| Award | Rule |
+| --- | --- |
+| `mvp` | season score + 0.2 x goals per match, at least 60% of the club's matches |
+| `keeper` | season score - 0.05 x conceded per match, at least 60% |
+| `rookie` | up to 21, season score + 0.05 x overall gained this season, at least 40%, not the MVP |
+| `scorer` | most goals, as in `topScorers` |
+| `euro` | the best `mvp` value in the club that won the Champions League, because statistics are not kept for each competition |
+
+- Given in `closeSeason`, so they are in the season summary. All 8 leagues get `player.awards = [{ type, year }]`. `history[].awards` keeps the full entry (name, club, face, number, note) only for my league and Europe, about 1 KB a season.
+- **Season score** (`seasonScore`): separate from the rating on screen. A live match gives higher ratings and more saves than a simulated one, so it uses only what both have, with its own weights for each. Mean in 60 live and 1,200 simulated matches: starters 6.74 and 6.70, bench 6.13 and 6.30, goalkeepers 6.44 and 6.46. Saved in `season` as `score`, `rated` and, for goalkeepers, `conceded`.
+- **Boost for one season** (`boostOf`): `mvp` and `euro` +8 morale and +10% value, the others +5 and +6%. Only the largest one counts. It is applied in `agePlayer` on a value that is built again from the overall every season, so it cannot pile up and disappears by itself. Salary does not change.
+
+### Former players (`src/world/formerPlayers.js`)
+- `legacy = 0.5 overall + 0.3 leadership + 0.2 experience` on the day he retires. Chance: `(legacy - 58)%`, between 1% and 30%, and three times that for my own players, up to 60%. At most 6 a season, mine first. In practice about 4 a season.
+- Level: under 58 is 1, from 58 is 2, from 68 is 3, from 76 is 4, from 84 is 5. Measured: 19% level 2, 50% level 3, 28% level 4, 3% level 5.
+- Role: a goalkeeper becomes `keepers`, others `assistant`, `youth`, `fitness` or `analyst` by their strongest side. Never doctor or physio.
+- `person.former = { clubId, position, number, face, mirrored }` stays with him in the market, after he is hired and through every season. He is not replaced in the refresh every 8 weeks and leaves the market at the end of the season. Salary and prestige rules are the same as for everyone. Computer clubs do not hire from this list.
+
+### Saves
+- `SAVE_VERSION` 10. `toV10` keeps `manUp` and `manDown`, and adds the defaults if they are missing. Overall, attributes and faces do not change.
+- `legends` starts from the current season of my squad, and the season goals record also from past top scorers of my club. Career statistics start in the current season. Past awards are not invented.
+- For the awards of a season in progress, the season score is estimated from the last five ratings and the conceded goals from the club's results.
+- Size: about 900 KB at the end of a season and 800 KB after the change, and it does not keep growing.
+- Fixtures: `save-v9` and `save-v9-end` were made with the code of 1.6.0, and `save-v9-manup` with round A.

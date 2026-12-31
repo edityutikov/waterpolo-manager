@@ -15,7 +15,7 @@ import { startNextSeason } from '../src/world/seasonEnd.js'
 import { foreignCount, isForeign, squadOf } from '../src/world/squads.js'
 import { offerBlock, sellBlock } from '../src/world/transfers.js'
 import { promoteBlock, promoteYouth } from '../src/world/youth.js'
-import { mine, playDay, playSeason, valid } from './helpers.js'
+import { mine, oldSeason, playDay, playSeason, valid } from './helpers.js'
 
 const read = (v) => gunzipSync(readFileSync(new URL(`./fixtures/save-${v}.json.gz`, import.meta.url))).toString()
 const text = { v2: read('v2'), v3: read('v3'), v4: read('v4'), v5: read('v5'), v6: read('v6') }
@@ -34,15 +34,16 @@ function finite(value, path = '') {
   else if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) finite(v, `${path}.${k}`)
 }
 
-// v9: לכל שחקן נוספו ניסיון, מנהיגות ופנים, ולקריירה קפטנים. בודקים שהם שם, ומחזירים את השמירה בלעדיהם כדי להשוות את כל השאר.
+// v9: לכל שחקן נוספו ניסיון, מנהיגות ופנים, ולקריירה קפטנים. v10: ציון עונתי, אגדות ושיאים. בודקים שהם שם, ומחזירים את השמירה בלעדיהם כדי להשוות את כל השאר.
 function plain({ experience, leadership, face, mirrored, ...p }) {
   assert.ok(experience >= 1 && leadership >= 1 && face && mirrored !== false, p.id)
-  return p
+  return { ...p, season: oldSeason(p.season) }
 }
 const plainAll = (map) => Object.fromEntries(Object.entries(map).map(([id, p]) => [id, plain(p)]))
 function before9(c) {
-  assert.equal(c.version, 9)
-  const { captains, captainOpen, ...rest } = c
+  assert.equal(c.version, 10)
+  const { captains, captainOpen, legends, records, ...rest } = c
+  assert.ok(legends && records)
   assert.ok(captainOpen && Object.entries(captains).every(([id, x]) => c.players[x].clubId === id))
   return { ...rest, players: plainAll(c.players), freeAgents: plainAll(c.freeAgents), youth: { ...c.youth, u18: c.youth.u18.map(plain), u16: c.youth.u16.map(plain) } }
 }
@@ -238,7 +239,7 @@ test('v5: כל השאר נשמר בדיוק, וכושר המשחק נקבע לפ
   assert.equal(b.training.units.powerplay, 14)
   const { players, youth, inbox } = b
   const changed = ['version', 'players', 'tactics', 'training', 'youth', 'inbox', 'market']
-  assert.ok(b.unread === 5 || b.unread === 6) // רק הודעות המעבר חדשות
+  assert.ok(b.unread === 6 || b.unread === 7) // רק הודעות המעבר חדשות
   assert.deepEqual(oldMarket(b.market), a.market)
   for (const key of Object.keys(a)) if (!changed.includes(key)) assert.deepEqual(b[key], a[key], key)
   assert.deepEqual(Object.keys(b).sort(), [...Object.keys(a), 'unread', 'freeAgents', 'prep'].sort())

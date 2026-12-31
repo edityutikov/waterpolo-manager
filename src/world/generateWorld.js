@@ -10,6 +10,7 @@ import { EURO_ENTRY, pay, payroll, seasonBudgets } from './finance.js'
 import { openingPool } from './freeAgents.js'
 import { autoLineup } from './lineup.js'
 import { generateRoster, withStartContract } from './players.js'
+import { emptyRecords } from './records.js'
 import { createRng, hashSeed } from './rng.js'
 import { createSchedule } from './schedule.js'
 import { leagueClubIds, squadOf } from './squads.js'
@@ -18,7 +19,7 @@ import { contractNotice } from './contracts.js'
 import { emptyMarket } from './transfers.js'
 import { createYouth } from './youth.js'
 
-export const SAVE_VERSION = 9
+export const SAVE_VERSION = 10
 export const FIRST_YEAR = 2026
 
 // פתיחת עונה: לוח ליגות, הגרלות גביעים, יומן כספים, תקציבים ומועמדים חדשים לצוות. נדרש career.seeds.
@@ -82,6 +83,8 @@ export function createCareer({ seed, managerName, clubId, customClub }) {
     inbox: [],
     unread: 0,
     history: [],
+    legends: {},
+    records: emptyRecords(),
     staff: createAllStaff(seed, clubs),
     staffMarket: [],
   }

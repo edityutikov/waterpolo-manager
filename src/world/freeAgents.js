@@ -2,7 +2,7 @@ import { LEAGUES } from '../data/leagues.js'
 import { SLOTS } from '../data/positions.js'
 import { SEASON_WEEKS, weeksLeft } from './calendar.js'
 import { lockFaces } from './faces.js'
-import { createPlayer, freeNumber, levelOf, priceOf, startContract } from './players.js'
+import { createPlayer, freeNumber, levelOf, priceOf, startContract, switchLevel } from './players.js'
 import { createRng, hashSeed } from './rng.js'
 import { SQUAD_SIZE, foreignCap, foreignCount, futureSquadOf, hasForeignRoom, isForeign, leagueClubIds, squadOf } from './squads.js'
 
@@ -29,8 +29,9 @@ export function leagueLevel(career, clubId = career.clubId) {
 // פיצוי התרה: השכר המלא עד סוף העונה, ועוד חצי מהשכר של העונות הבאות
 export const releaseCost = (career, p) => (p.contract ? Math.round(p.salary * (weeksLeft(career) + (p.contract - 1) * SEASON_WEEKS * 0.5)) : 0)
 
+// בוגר נוער מגיע עם הסטטיסטיקה שלו בבוגרים, ולא עם זו של ליגת הנוער
 export function toFree(p) {
-  const next = { ...p, clubId: null, contract: 0, salary: 0, idle: p.idle ?? 0 }
+  const next = { ...p, ...(p.marks && switchLevel(p)), clubId: null, contract: 0, salary: 0, idle: p.idle ?? 0 }
   delete next.marks
   delete next.elsewhere
   return next

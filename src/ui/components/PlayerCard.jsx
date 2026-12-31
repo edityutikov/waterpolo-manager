@@ -1,3 +1,4 @@
+import { AWARD_NAMES, AWARD_TYPES } from '../../data/awards.js'
 import { HAND_LABELS, POSITION_LABELS, attrGroups, attrLabel } from '../../data/labels.js'
 import { LEAGUE_BY_ID } from '../../data/leagues.js'
 import { bodyOf } from '../../data/physique.js'
@@ -6,7 +7,7 @@ import { isCaptain } from '../../world/captain.js'
 import { average, formatMoney } from '../format.js'
 import { INJURIES, returnText } from '../../world/injuries.js'
 import { seasonLabel } from '../../world/calendar.js'
-import { isLastSeason, isUnsigned } from '../../world/players.js'
+import { careerStats, isLastSeason, isUnsigned } from '../../world/players.js'
 import { DOUBT_DAYS, isDoubtful } from '../../world/squads.js'
 import { StaminaBar } from './bits.jsx'
 import Flag from './Flag.jsx'
@@ -24,6 +25,30 @@ const Fact = ({ label, children }) => (
 
 // "עד 2028/29": העונה האחרונה בחוזה
 const contractText = (career, p) => (isUnsigned(p) ? 'בלי חוזה' : <span className={isLastSeason(p) ? 'text-doubt' : ''}>עד {seasonLabel(career.year + p.contract - 1)}</span>)
+
+// שורה אחת: הקריירה בבוגרים, כולל העונה, ומתחתיה תג לכל פרס עם העונות שבהן זכה
+function Career({ player: p }) {
+  const { apps, goals, saves } = careerStats(p)
+  const awards = AWARD_TYPES.map((type) => [type, (p.awards ?? []).filter((a) => a.type === type).map((a) => seasonLabel(a.year))]).filter(([, years]) => years.length)
+  if (!apps && !awards.length) return null
+  return (
+    <section className="mt-2 rounded-xl bg-raised px-3 py-1.5" aria-label="קריירה">
+      <p className="num text-sm">
+        <span className="text-mist">קריירה: </span>
+        <b>{apps === 1 ? 'הופעה אחת' : `${apps} הופעות`}</b>, <b>{p.position === 'GK' ? `${saves} הצלות` : `${goals} שערים`}</b>
+      </p>
+      {awards.length > 0 && (
+        <ul className="mt-1 flex flex-wrap gap-1">
+          {awards.map(([type, years]) => (
+            <li key={type} className="num rounded bg-buoy px-1.5 text-xs leading-5 font-bold text-deep">
+              {AWARD_NAMES[type]} {years.join(', ')}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
 
 // כרטיס שחקן מלא. children (למשל מו"מ) מופיע מיד מתחת לכותרת, לפני הנתונים.
 // club = המועדון שביחס אליו נקבע מי זר (ברירת מחדל: שלי). youth = שחקן נוער: כוכבים במקום פוטנציאל מדויק, בלי שווי ושכר.
@@ -60,6 +85,7 @@ export default function PlayerCard({ player: p, club, youth = false, children })
           {INJURIES[p.injury.type].name}. {isDoubtful(p) ? `בספק: במשחק יתפקד 10% פחות והפציעה עלולה להחמיר. יחלים לגמרי בתוך ${DOUBT_DAYS} ימים.` : `חזרה בעוד ${returnText(career, p)}.`}
         </p>
       )}
+      <Career player={p} />
       <dl className="mt-3 grid grid-cols-3 gap-x-3 border-t border-line pt-2.5">
         <Fact label="יד חזקה">
           <span className={p.hand === 'left' ? 'text-buoy' : ''}>{HAND_LABELS[p.hand]}</span>

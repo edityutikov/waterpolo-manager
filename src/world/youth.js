@@ -1,3 +1,4 @@
+import { boostOf } from '../data/awards.js'
 import { WEIGHTS, attrsOf } from '../data/positions.js'
 import { WEEK_SHARE, eventsOn, isSeasonOver as isOver } from './calendar.js'
 import { DEFAULT_SESSIONS, loadOf } from '../data/training.js'
@@ -9,7 +10,7 @@ import { notify } from './inbox.js'
 import { repairLineup } from './lineup.js'
 import { pay } from './finance.js'
 import { placeGraduate, releaseCost } from './freeAgents.js'
-import { AUTO_YEARS, CONTRACT_AGE, FIELD_TEMPLATE, createPlayer, emptySeason, freeNumber, isUnsigned, levelOf, priceOf, resetSeason, withAttrs } from './players.js'
+import { AUTO_YEARS, CONTRACT_AGE, FIELD_TEMPLATE, createPlayer, freeNumber, isUnsigned, levelOf, priceOf, resetSeason, roundTo, switchLevel, withAttrs } from './players.js'
 import { clamp, createRng, hashSeed } from './rng.js'
 import { futureSquadOf, leaveBlock, roomBlock, squadOf } from './squads.js'
 import { effect, potentialError, staffOf } from './staff.js'
@@ -218,13 +219,12 @@ export function promoteBlock(career, player) {
   return roomBlock(career, player, { immediate: true })
 }
 
-// מחליף בין הסטטיסטיקה של הנוער לזו של הבוגרים, ושומר את השנייה בצד
-const switchLevel = ({ season, ratings, elsewhere }) => ({ ...(elsewhere ?? { season: emptySeason(), ratings: [] }), elsewhere: { season, ratings } })
-
 // שחקן נוער הופך לבוגר: בלי נתוני המעקב, עם מספר כובע פנוי ושווי לפי הדירוג הנוכחי.
 // מי שחתום ממשיך עם החוזה שלו, מי שכבר בן 19 חותם לפי הדירוג, וכל השאר בלי חוזה ובלי שכר.
-export function toSenior(player, squad) {
-  const { value, salary } = priceOf(player)
+// year = העונה הנוכחית: מי שזכה בפרס בעונה שלפניה שומר את תוספת השווי עד סופה, גם אם חזר לנוער ועלה שוב.
+export function toSenior(player, squad, year) {
+  const { value: base, salary } = priceOf(player)
+  const value = roundTo(base * boostOf(player, year - 1).value, 500)
   const auto = isUnsigned(player) && player.age >= CONTRACT_AGE
   const terms = auto ? { salary, contract: AUTO_YEARS } : { salary: isUnsigned(player) ? 0 : player.salary }
   const p = { ...player, number: freeNumber(squad, player.position), value, ...terms, ...switchLevel(player) }
@@ -243,7 +243,7 @@ export function promoteYouth(career, id) {
   const maker = factory(career, rng)
   if (!isOver(career)) fillLayers(youth, maker, rng) // אחרי סוף העונה השכבות מתמלאות במעבר
   const squad = squadOf(career, career.clubId)
-  const senior = toSenior(player, squad)
+  const senior = toSenior(player, squad, career.year)
   // בספסל שהתקצר בגלל פצועים הוא נכנס מיד לטופס
   const lineup = repairLineup(career.lineup, [...squad, senior])
   return notify(

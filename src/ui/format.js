@@ -5,6 +5,8 @@ const stamp = new Intl.DateTimeFormat('he-IL', { dateStyle: 'short', timeStyle: 
 // תווי הבידוד (LRI/PDI) שומרים על סדר הסימן, המטבע והמספר בתוך טקסט עברי
 export const formatMoney = (v, { plus = false } = {}) =>
   `\u2066${v < 0 ? '-' : plus && v > 0 ? '+' : ''}€${Math.abs(Math.round(v)).toLocaleString('en-US')}\u2069`
+// שם שאולי כתוב באנגלית, לפני מספר או פסיק: בלי בידוד הסדר מתהפך
+export const isolate = (text) => `\u2068${text}\u2069`
 export const formatDay = (date) => dayMonth.format(new Date(date)) // תאריך ISO
 export const formatShortDay = (date) => `${Number(date.slice(8))}.${Number(date.slice(5, 7))}`
 export const formatMonth = (date) => month.format(new Date(date))

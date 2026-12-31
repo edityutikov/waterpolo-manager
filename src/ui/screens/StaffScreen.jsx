@@ -5,7 +5,9 @@ import { useGame } from '../../state/useGame.js'
 import { MARKET_REFRESH, extendBlock, hireBlock, severance, staffBill, staffOf } from '../../world/staff.js'
 import { Button, Card, Column, Columns, Page, SectionTitle } from '../components/bits.jsx'
 import Flag from '../components/Flag.jsx'
+import PlayerAvatar from '../components/PlayerAvatar.jsx'
 import Sheet from '../components/Sheet.jsx'
+import { Tag } from '../components/transferBits.jsx'
 import { formatMoney } from '../format.js'
 
 const percent = (v) => `\u2066${v >= 1 ? '+' : '-'}${Math.round(Math.abs(v - 1) * 100)}%\u2069`
@@ -43,8 +45,10 @@ const Level = ({ level }) => (
 
 const contractText = (years) => (years === 1 ? 'חוזה עד סוף העונה' : years === 2 ? 'חוזה לשנתיים' : `חוזה ל-${years} עונות`)
 
-function Person({ person }) {
-  return (
+// לשחקן עבר יש גם פורטרט, תגית והמועדון האחרון שלו
+function Person({ person, club }) {
+  const { former } = person
+  const details = (
     <>
       <span className="flex min-w-0 items-center gap-1.5">
         <Flag nation={person.nationality} />
@@ -56,12 +60,26 @@ function Person({ person }) {
       </span>
     </>
   )
+  if (!former) return details
+  return (
+    <div className="flex items-center gap-2">
+      <PlayerAvatar player={former} portrait={{ name: former.face, flip: Boolean(former.mirrored) }} size={44} />
+      <div className="min-w-0 flex-1">
+        {details}
+        <p className="flex min-w-0 items-center gap-1.5 text-xs text-mist">
+          <Tag tone="bg-aqua text-deep">שחקן עבר</Tag>
+          <span className="truncate">{club(former.clubId).name}</span>
+        </p>
+      </div>
+    </div>
+  )
 }
 
 export default function StaffScreen({ tabs }) {
   const { career, dispatch } = useGame()
   const [role, setRole] = useState(null) // סינון השוק לתפקיד אחד
   const [managing, setManaging] = useState(null)
+  const club = (id) => career.clubs[id]
   const staff = staffOf(career)
   const person = managing && staff[managing]
   const market = career.staffMarket.filter((x) => !role || x.role === role)
@@ -88,7 +106,7 @@ export default function StaffScreen({ tabs }) {
                 <li key={id} className={`flex items-center gap-2 rounded-xl px-3 py-1.5 ${x ? 'bg-surface' : 'border border-dashed border-line'}`}>
                   <div className="min-w-0 flex-1">
                     <h3 className="text-xs font-bold text-aqua">{name}</h3>
-                    {x ? <Person person={x} /> : <p className="text-sm font-semibold text-rope">משבצת ריקה</p>}
+                    {x ? <Person person={x} club={club} /> : <p className="text-sm font-semibold text-rope">משבצת ריקה</p>}
                     <p className="text-xs text-mist">{effectText(id, x?.level ?? 0)}</p>
                   </div>
                   {x ? (
@@ -118,7 +136,7 @@ export default function StaffScreen({ tabs }) {
           >
             שוק הצוות{role && `: ${roleName(role)}`}
           </SectionTitle>
-          <p className="mb-2 text-xs text-mist">הרשימה מתחלפת כל {MARKET_REFRESH} שבועות ובתחילת כל עונה.</p>
+          <p className="mb-2 text-xs text-mist">הרשימה מתחלפת כל {MARKET_REFRESH} שבועות ובתחילת כל עונה. שחקני עבר נשארים בה עד סוף העונה.</p>
           <Card flush>
             <ul>
               {market.map((x) => {
@@ -127,7 +145,7 @@ export default function StaffScreen({ tabs }) {
                   <li key={x.id} className="flex items-center gap-2 border-t border-line px-3 py-1.5 first:border-t-0">
                     <div className="min-w-0 flex-1">
                       {!role && <h3 className="text-xs font-bold text-aqua">{roleName(x.role)}</h3>}
-                      <Person person={x} />
+                      <Person person={x} club={club} />
                       <p className={`text-xs ${blocked ? 'text-rope' : 'text-mist'}`}>{blocked ? `${blocked}.` : effectText(x.role, x.level)}</p>
                     </div>
                     {!blocked && (
@@ -157,12 +175,12 @@ function Manage({ career, person, dispatch, onClose }) {
   }
   return (
     <Sheet title={roleName(person.role)} onClose={onClose}>
-      <Person person={person} />
+      <Person person={person} club={(id) => career.clubs[id]} />
       <p className="mt-1 text-sm">{effectText(person.role, person.level)}</p>
       <p className="num mt-3 rounded-xl bg-raised px-3 py-2 text-sm">
         {cost ? (
           <>
-            פיטורים עכשיו יעלו <b className="text-rope">{formatMoney(cost)}</b> פיצויים מהקופה הכללית: השכר עד סוף העונה, ולפחות 4 שבועות.
+            פיטורים עכשיו יעלו <b className="text-rope">{formatMoney(cost)}</b> פיצויים מהקופה הכללית: השכר עד סוף העונה, ולפחות 8 שבועות.
           </>
         ) : (
           'החוזה הסתיים, והשחרור בחינם.'

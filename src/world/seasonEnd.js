@@ -1,9 +1,11 @@
 import { hasOutgrown } from '../art/portraits.js'
+import { boostOf } from '../data/awards.js'
 import { startingBudget } from '../data/clubs.js'
 import { LEAGUES } from '../data/leagues.js'
 import { attrsOf } from '../data/positions.js'
 import { roleName } from '../data/staff.js'
 import { isSeasonOver, seasonLabel } from './calendar.js'
+import { giveAwards } from './awards.js'
 import { settleCaptains } from './captain.js'
 import { summerSharpness } from './condition.js'
 import { contractNotice, isKeyPlayer } from './contracts.js'
@@ -11,12 +13,14 @@ import { cupRun, cupWinner } from './cups.js'
 import { growLeadership } from './experience.js'
 import { lockFaces } from './faces.js'
 import { leaguePrize, pay, prizeUnit } from './finance.js'
+import { formerPlayers } from './formerPlayers.js'
 import { IDLE_MAX, hireFromPool, poolOf, toFree, worth } from './freeAgents.js'
 import { openSeason } from './generateWorld.js'
 import { notify } from './inbox.js'
 import { repairLineup } from './lineup.js'
 import { champion, finalRanking, leagueTable, playoffRun } from './playoffs.js'
-import { AUTO_YEARS, CONTRACT_AGE, FIELD_TEMPLATE, createProspect, isUnsigned, priceOf, resetSeason, withAttrs } from './players.js'
+import { AUTO_YEARS, CONTRACT_AGE, FIELD_TEMPLATE, createProspect, isUnsigned, priceOf, resetSeason, roundTo, withAttrs } from './players.js'
+import { closeRecords } from './records.js'
 import { clamp, createRng, hashSeed } from './rng.js'
 import { returns } from '../data/training.js'
 import { DRILLS } from './training.js'
@@ -28,7 +32,7 @@ import { intakeBonus, rollYouth, toSenior } from './youth.js'
 
 export { isSeasonOver }
 
-// ---------- סיום: תארים, מענקים והיסטוריה ----------
+// ---------- סיום: תארים, פרסים, מענקים והיסטוריה ----------
 
 export function closeSeason(career) {
   let next = career
@@ -44,6 +48,8 @@ export function closeSeason(career) {
   const champions = { league: champion(fixtures, leagueId) ?? table[0].clubId, cup: cupWinner(fixtures, 'cup', leagueId), euro: cupWinner(fixtures, 'euro') }
   const scorer = topScorers(career.players, table.map((r) => r.clubId), 1)[0]
   const { won, drawn, lost, points } = table[position]
+  const { next: awarded, awards } = giveAwards(next)
+  next = awarded
   const entry = {
     year: career.year,
     position: position + 1,
@@ -58,6 +64,7 @@ export function closeSeason(career) {
     titles: Object.keys(champions).filter((k) => champions[k] === clubId),
     scorer: scorer ? { name: scorer.name, clubId: scorer.clubId, goals: scorer.season.goals } : null,
     prizes: next.finance.ledger.filter((e) => e.type === 'prize').reduce((s, e) => s + e.amount, 0),
+    awards,
   }
   next = { ...next, history: [...next.history, entry] }
   return notify(next, 'season', `עונת ${seasonLabel(career.year)} הסתיימה: ${champions.league === clubId ? 'אלופים' : `מקום ${position + 1} בעונה הסדירה`}.`)
@@ -76,7 +83,8 @@ const nextContract = (p, age, salary) =>
   isUnsigned(p) ? (age < CONTRACT_AGE ? { contract: 0, salary: 0 } : { contract: AUTO_YEARS, salary }) : { contract: p.contract - 1, salary: p.salary }
 
 // שינוי טבעי בין עונות: צעירים מתקרבים לפוטנציאל, ותיקים יורדים (קודם בשחייה)
-export function agePlayer(p, rng) {
+// year = העונה שהסתיימה. מי שזכה בה בפרס פותח את העונה הבאה עם יותר מורל ושווי.
+export function agePlayer(p, rng, year) {
   const age = p.age + 1
   const change =
     age <= 24 ? (p.potential - p.overall) * rng.range(0.04, 0.2) :
@@ -91,16 +99,17 @@ export function agePlayer(p, rng) {
     delete next.mirrored
   }
   const { value, salary } = priceOf(next)
+  const boost = boostOf(p, year)
   return {
     ...next,
-    value,
+    value: roundTo(value * boost.value, 500),
     ...nextContract(p, age, salary),
     startOverall: next.overall,
     leadership: growLeadership(p.leadership, age),
     injury: null, // הפגרה מספיקה להחלמה
     stamina: 100,
     sharpness: summerSharpness(p.sharpness), // הפגרה מחלידה
-    morale: Math.round((p.morale + 70) / 2),
+    morale: Math.min(100, Math.round((p.morale + 70) / 2) + boost.morale),
   }
 }
 
@@ -137,7 +146,7 @@ function ageSquads(career, rng) {
   const retired = []
   for (const p of Object.values(career.players)) {
     if (rng.chance(retireChance(p.age + 1, p.overall))) retired.push(p)
-    else players[p.id] = agePlayer(p, rng)
+    else players[p.id] = agePlayer(p, rng, career.year)
   }
   return { players, retired }
 }
@@ -162,7 +171,7 @@ function expireContracts(career, aged, done, rng) {
 const agePool = (career, rng) =>
   Object.values(career.freeAgents)
     .filter((p) => p.idle < IDLE_MAX && !rng.chance(retireChance(p.age + 1, p.overall)))
-    .map((p) => toFree(agePlayer(p, rng)))
+    .map((p) => toFree(agePlayer(p, rng, career.year)))
 
 // אחרי פרישות והעברות: כל סגל חוזר להיות מלא וחוקי. קבוצת מחשב מחפשת קודם במאגר החופשיים, והצעירים שמצטרפים תמיד מקומיים.
 // אצל המשתמש מחלקת הנוער ממלאת את החסר, ורק אם אין בה מישהו בעמדה מגיע שחקן מבחוץ.
@@ -184,7 +193,7 @@ function fillSquads(career, aged, arrived, rng, recruit, pool) {
     for (const position of missingPositions(squad, isUser)) {
       const young = isUser && recruit(position)
       const hired = !isUser && hireFromPool(pool, club, squad, position, rng)
-      const p = hired ? hired : young ? resetSeason(toSenior(young, squad)) : createProspect(rng, { id: `n${nextId++}`, club, position, squad, bonus: isUser ? 0 : intakeBonus(career, club.id) })
+      const p = hired ? hired : young ? resetSeason(toSenior(young, squad, career.year + 1)) : createProspect(rng, { id: `n${nextId++}`, club, position, squad, bonus: isUser ? 0 : intakeBonus(career, club.id) })
       players[p.id] = p
       squad.push(p)
       if (isUser) joined.push(p)
@@ -233,13 +242,16 @@ export function startNextSeason(career) {
   const { youth, fresh, nextId } = academy.finish(filled.nextId)
   const { next: staffed, left } = renewStaff(base)
   const mine = (list) => list.filter((p) => p.clubId === career.clubId)
+  const former = formerPlayers(career, retired)
   let next = openSeason({
     ...base,
+    ...closeRecords(career),
     year: career.year + 1,
     clubs: renewClubs(base, seeds),
     players,
     youth,
     staff: staffed.staff,
+    staffMarket: former,
     nextId,
     seeds,
     training: { ...career.training, ...Object.fromEntries(Object.keys(DRILLS).map((k) => [k, (career.training[k] + 50) / 2])) },
@@ -251,7 +263,10 @@ export function startNextSeason(career) {
   next = settleCaptains(career, next, new Set(retired.map((p) => p.id)))
   for (const d of cancelled) next = notify(next, 'transfer', `העסקה על ${career.players[d.playerId].name} בוטלה כי הוא פרש. ${d.free ? 'מענק החתימה, אם שולם, הוחזר.' : 'דמי ההעברה הוחזרו.'}`)
   next.lineup = repairLineup(career.lineup, squadOf(next, career.clubId))
-  for (const p of mine(retired)) next = notify(next, 'retire', `${p.name} פרש ממשחק בגיל ${p.age + 1}.`)
+  for (const p of mine(retired)) {
+    const coach = former.find((x) => x.id === `p-${p.id}`)
+    next = notify(next, 'retire', `${p.name} פרש ממשחק${coach ? ` פעיל בגיל ${p.age + 1} והצטרף לשוק הצוות. תפקיד: ${roleName(coach.role)}, רמה ${coach.level}` : ` בגיל ${p.age + 1}`}.`)
+  }
   for (const p of mine(Object.values(career.players))) {
     const now = isUnsigned(p) && players[p.id]
     if (now?.clubId === career.clubId && !isUnsigned(now)) next = notify(next, 'youth', `${p.name}, בן ${now.age}, חתם על חוזה בוגרים ראשון: ${now.salary} אירו בשבוע.`)

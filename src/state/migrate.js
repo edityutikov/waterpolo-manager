@@ -16,6 +16,7 @@ import { openingPool } from '../world/freeAgents.js'
 import { notify } from '../world/inbox.js'
 import { autoLineup, repairLineup } from '../world/lineup.js'
 import { AUTO_YEARS, BIAS, FIELD_TEMPLATE, createPlayer, freeNumber, levelOf, withStartContract } from '../world/players.js'
+import { openingRecords } from '../world/records.js'
 import { clamp, createRng, hashSeed } from '../world/rng.js'
 import { createAllStaff, refreshStaffMarket, staffOf } from '../world/staff.js'
 import { ROLE_IDS } from '../data/staff.js'
@@ -25,7 +26,7 @@ import { MIN_FIELD, MIN_KEEPERS, SQUAD_SIZE, foreignCap, foreignCount, squadOf }
 import { toDates } from './calendarV7.js'
 
 // גרסאות שאפשר להמשיך מהן. v1 הייתה לפני הגביעים, הכספים והעונות.
-const MIGRATABLE = [2, 3, 4, 5, 6, 7, 8]
+const MIGRATABLE = [2, 3, 4, 5, 6, 7, 8, 9]
 export const canMigrate = (version) => MIGRATABLE.includes(version)
 
 const isKeeper = (p) => p.position === 'GK'
@@ -311,10 +312,47 @@ function toV9(old) {
   return notify(ready, 'captain', `לכל שחקן יש ניסיון ומנהיגות, ולכל קבוצה קפטן. הקפטן שלך: ${name}. אפשר להחליף אותו ב"קבוצה" עד המשחק הרשמי הבא.`)
 }
 
+// ---------- v9 לגרסה 10: ארון תארים, שיאים, פרסים וסטטיסטיקת קריירה ----------
+
+// הפרסים של העונה הנוכחית צריכים ציון עונתי, שלא נשמר עד עכשיו: הוא מוערך מהציונים האחרונים, והספיגות מתוצאות הקבוצה
+function withAwardStats(career) {
+  const against = {}
+  for (const { home, away, result } of career.fixtures) {
+    if (!result) continue
+    for (const [id, conceded] of [[home, result.away], [away, result.home]]) {
+      against[id] ??= { games: 0, goals: 0 }
+      against[id].games++
+      against[id].goals += conceded
+    }
+  }
+  return (p) => {
+    const { apps } = p.season
+    if (!apps || p.season.rated !== undefined) return p
+    const rating = p.ratings.length ? p.ratings.reduce((s, r) => s + r, 0) / p.ratings.length : 6
+    const club = against[p.clubId]
+    const conceded = p.position === 'GK' && club && { conceded: Math.round((club.goals / club.games) * apps) }
+    return { ...p, season: { ...p.season, ...conceded, score: Math.round(rating * apps * 100) / 100, rated: apps } }
+  }
+}
+
+// דירוגים, פנים וסטטיסטיקה לא משתנים. הקריירה של כל שחקן נספרת מהעונה הנוכחית, ופרסים מהעבר לא מומצאים.
+function toV10(old) {
+  const { manUp, manDown } = DEFAULT_TACTICS // נוספו בתוך גרסה 9
+  const estimate = withAwardStats(old)
+  const next = {
+    ...old,
+    version: 10,
+    tactics: { manUp, manDown, ...old.tactics },
+    players: Object.fromEntries(Object.entries(old.players).map(([id, p]) => [id, estimate(p)])),
+    ...openingRecords(old),
+  }
+  return notify(next, 'season', 'חדש במסך "היסטוריה ותארים": ארון תארים, שיאי מועדון וליגה, ופרסים בסוף כל עונה. סטטיסטיקת הקריירה נספרת מהעונה הזאת.')
+}
+
 // מחזירה קריירה חדשה בגרסה הנוכחית בלי לשנות את המקור. אותה שמירה נותנת תמיד אותה תוצאה.
 // הקלט עוד לא נבדק: קובץ פגום עלול לזרוק שגיאה כאן, או להיפסל אחר כך ב-validateCareer.
 export function migrateCareer(old) {
-  const steps = [toV5, toV6, toV7, toV8, toV9]
+  const steps = [toV5, toV6, toV7, toV8, toV9, toV10]
   const dated = old.version < 8 ? toDates(old) : { prep: [], ...old } // prep נוסף בתוך גרסה 8
   const first = old.version <= 3 ? toV4(dated) : dated
   return steps.slice(first.version - 4).reduce((career, step) => step(career), first)

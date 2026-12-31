@@ -24,7 +24,7 @@ const NATIONS = Object.keys(NAME_POOLS)
 // 15 שחקני השדה בסגל חדש. 6 הראשונים הם הפותחים.
 const EACH = ['CF', 'CB', 'LW', 'RW', 'LD', 'RD']
 export const FIELD_TEMPLATE = [...EACH, ...EACH, 'CB', 'LD', 'RD']
-const roundTo = (v, step) => Math.round(v / step) * step
+export const roundTo = (v, step) => Math.round(v / step) * step
 
 // רמת השחקן הממוצעת במועדון לפי היוקרה שלו
 export const levelOf = (prestige) => 39 + prestige * 0.43
@@ -43,9 +43,25 @@ export function priceOf({ overall, potential, age }) {
   }
 }
 
-// עונה חדשה: הסטטיסטיקה מתאפסת, גם זו של הרמה השנייה
+// ---------- סטטיסטיקת קריירה ----------
+
+// p.past = [הופעות, שערים, הצלות] במשחקים רשמיים של הבוגרים, רק מעונות שהסתיימו. חסר = אין עדיין.
+// העונה הנוכחית נשארת ב-season, ונכנסת ל-past פעם אחת, כשהיא מתאפסת.
+// marks קיים רק אצל שחקן נוער, ואצלו עונת הבוגרים נמצאת ב-elsewhere.
+const seniorSeason = (p) => (p.marks ? p.elsewhere?.season : p.season) ?? emptySeason()
+export function careerStats(p) {
+  const [apps, goals, saves] = p.past ?? [0, 0, 0]
+  const now = seniorSeason(p)
+  return { apps: apps + now.apps, goals: goals + now.goals, saves: saves + now.saves }
+}
+
+// מחליף בין הסטטיסטיקה של הנוער לזו של הבוגרים, ושומר את השנייה בצד
+export const switchLevel = ({ season, ratings, elsewhere }) => ({ ...(elsewhere ?? { season: emptySeason(), ratings: [] }), elsewhere: { season, ratings } })
+
+// עונה חדשה: הסטטיסטיקה מתאפסת, גם זו של הרמה השנייה, ומה שנצבר בבוגרים עובר לקריירה
 export function resetSeason(p) {
-  const next = { ...p, season: emptySeason(), ratings: [] }
+  const { apps, goals, saves } = careerStats(p)
+  const next = { ...p, season: emptySeason(), ratings: [], ...(apps > 0 && { past: [apps, goals, saves] }) }
   delete next.elsewhere
   return next
 }
