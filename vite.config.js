@@ -11,6 +11,19 @@ const { version } = JSON.parse(readFileSync(new URL('./package.json', import.met
 export default defineConfig({
   base: './', // נתיבים יחסיים, כדי לעבוד גם תחת תת-תיקייה ב-GitHub Pages
   define: { __APP_VERSION__: JSON.stringify(version) }, // הגרסה מנוהלת רק ב-package.json
+  build: {
+    rolldownOptions: {
+      output: {
+        // שלושה קבצים שנטענים יחד: ספריות, עולם המשחק, ומסכים
+        codeSplitting: {
+          groups: [
+            { name: 'vendor', test: /node_modules/, priority: 2 },
+            { name: 'game', test: /[\\/]src[\\/](world|engine|data|state|art)[\\/]/, priority: 1 },
+          ],
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),

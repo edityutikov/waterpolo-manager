@@ -41,7 +41,7 @@ function plain({ experience, leadership, face, mirrored, ...p }) {
 }
 const plainAll = (map) => Object.fromEntries(Object.entries(map).map(([id, p]) => [id, plain(p)]))
 function before9(c) {
-  assert.equal(c.version, 11)
+  assert.equal(c.version, 12)
   const { captains, captainOpen, legends, records, sponsors, facilities, ...rest } = before11(c)
   assert.ok(legends && records && sponsors.main && sponsors.kit && facilities.training && facilities.academy)
   assert.ok(captainOpen && Object.entries(captains).every(([id, x]) => c.players[x].clubId === id))

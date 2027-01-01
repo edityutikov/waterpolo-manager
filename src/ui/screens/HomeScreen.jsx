@@ -11,6 +11,7 @@ import { captainOf } from '../../world/captain.js'
 import { goalViews, leagueGoalText, trustTone, ultimatumText } from '../../world/board.js'
 import { awaitingCoach } from '../../world/boardDeals.js'
 import { boardRuns } from '../../world/manager.js'
+import { jobView } from '../../world/jobs.js'
 import { SLOT_NAMES } from '../../data/sponsors.js'
 import { vacantSlots } from '../../world/sponsors.js'
 import { autoLineup, emptySlots, fullLineup, teamStrength } from '../../world/lineup.js'
@@ -27,6 +28,7 @@ import CaptainPicker from '../components/CaptainPicker.jsx'
 import ClubBadge from '../components/ClubBadge.jsx'
 import ClubLink from '../components/ClubLink.jsx'
 import FixtureList from '../components/FixtureList.jsx'
+import JobSheet from '../components/JobSheet.jsx'
 import PendingList from '../components/PendingList.jsx'
 import PrepSheet from '../components/PrepSheet.jsx'
 import Sheet from '../components/Sheet.jsx'
@@ -60,7 +62,9 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
   const loanOffers = career.market.loanOffers.length
   const prep = waitingPrep(career)
   const vacant = over ? [] : vacantSlots(career)
-  const [week, setWeek] = useState(null) // השבוע שחלון ההכנה פתוח עליו
+  const [dialog, setDialog] = useState(null) // חלון פתוח: { week } להכנה, { job } להצעת עבודה
+  const setWeek = (week) => setDialog({ week })
+  const jobOffers = boardRuns(career) ? (career.jobs?.offers ?? []) : []
   const board = boardRuns(career) ? career.board : null
   const ultimatum = board ? ultimatumText(career) : null
   const toBoard = () => onGo('finance', { financeView: 'board' })
@@ -72,7 +76,7 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-xl leading-tight font-black">{club.name}</h1>
           <p className="truncate text-sm text-mist">
-            {career.managerName}, <bdi>{league.name}</bdi> <span className="num">{seasonLabel(year)}</span>
+            <bdi>{career.manager.name}</bdi>, <bdi>{league.name}</bdi> <span className="num">{seasonLabel(year)}</span>
           </p>
         </div>
         {board && <TrustChip career={career} onOpen={toBoard} />}
@@ -127,6 +131,24 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
               <ChevronLeft size={16} aria-hidden="true" className="shrink-0 text-mist" />
             </button>
           )}
+
+          {jobOffers.map(({ clubId: id }) => {
+            const { weeksLeft } = jobView(career, id)
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setDialog({ job: id })}
+                className="mt-2 flex min-h-11 w-full items-center justify-between gap-2 rounded-2xl border-s-4 border-buoy bg-surface px-3 py-1.5 text-start text-sm font-bold active:bg-raised"
+              >
+                <span className="min-w-0">
+                  {clubs[id].name} רוצה אותך כמאמן
+                  <span className="num block text-xs font-normal text-mist">{weeksLeft === 1 ? 'נשאר שבוע אחד' : `נשארו ${weeksLeft} שבועות`}</span>
+                </span>
+                <ChevronLeft size={16} aria-hidden="true" className="shrink-0 text-mist" />
+              </button>
+            )
+          })}
 
           {offers > 0 && (
             <button
@@ -186,7 +208,7 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
           <div className="mt-2 grid grid-cols-2 gap-2">
             {[
               ['finance', 'בקופה', formatMoney(club.budget), Landmark, club.budget < 0],
-              ['history', 'תארים', career.history.reduce((s, h) => s + h.titles.length, 0), Medal, false],
+              ['history', 'תארים', Object.values(career.manager.trophies).reduce((s, n) => s + n, 0), Medal, false],
             ].map(([id, label, value, Icon, bad]) => (
               <button key={id} type="button" onClick={() => onGo(id)} className="rounded-2xl bg-surface px-3 py-2 text-start active:bg-raised">
                 <span className="flex items-center gap-1.5 text-sm text-mist">
@@ -216,7 +238,8 @@ export default function HomeScreen({ onPlay, onGo, onClub, onLeave }) {
           <LastResults career={career} leagueId={league.id} onClub={onClub} />
         </Column>
       </Columns>
-      {week !== null && <PrepSheet week={week} onClose={() => setWeek(null)} />}
+      {dialog?.week !== undefined && <PrepSheet week={dialog.week} onClose={() => setDialog(null)} />}
+      {dialog?.job && <JobSheet clubId={dialog.job} onClose={() => setDialog(null)} />}
     </div>
   )
 }
@@ -227,13 +250,13 @@ function TrustChip({ career, onOpen }) {
   const [bar, text] = TRUST_TONES[trustTone(trust)]
   const goal = leagueGoalText(career)
   return (
-    <button type="button" onClick={onOpen} aria-label={`הנהלה: אמון ${Math.round(trust)}, ${goal}`} className="flex min-h-11 shrink-0 flex-col justify-center gap-1 rounded-xl bg-surface px-2.5 active:bg-raised">
+    <button type="button" onClick={onOpen} aria-label={`הנהלה: אמון ${Math.round(trust)}${goal && `, ${goal}`}`} className="flex min-h-11 shrink-0 flex-col justify-center gap-1 rounded-xl bg-surface px-2.5 active:bg-raised">
       <span className="flex items-center gap-1.5 text-xs leading-none">
         <span className="text-mist">אמון</span>
         <Meter value={trust} tone={bar} className="w-14" />
         <span className={`num text-sm font-black ${text}`}>{Math.round(trust)}</span>
       </span>
-      <span className="text-xs leading-none text-mist">{goal}</span>
+      {goal && <span className="text-xs leading-none text-mist">{goal}</span>}
     </button>
   )
 }
@@ -501,10 +524,19 @@ function NextMatch({ career, fixture, table, onPlay, onSquad, onClub }) {
   )
 }
 
-function SeasonSummary({ career, onBoard, onNext, onYouth, onSquad }) {
-  const waiting = graduates(career).length
-  const ending = expiring(career)
+function SeasonSummary({ career, ...actions }) {
   const h = career.history.at(-1)
+  // חתמת בפגרה: אין עדיין רשומה של המועדון החדש
+  if (!h || h.year !== career.year || h.clubId !== career.clubId || h.partial) {
+    return (
+      <Card>
+        <h2 className="text-2xl leading-tight font-black">הצטרפת ל{career.clubs[career.clubId].name}</h2>
+        <p className="mt-1 text-mist">התקציבים והיעדים ייקבעו עם פתיחת העונה הבאה.</p>
+        <SeasonActions career={career} {...actions} />
+      </Card>
+    )
+  }
+  const goals = boardRuns(career) ? goalViews(career) : []
   const champion = career.clubs[h.champions.league]
   const euro = career.clubs[h.champions.euro]
   return (
@@ -535,16 +567,16 @@ function SeasonSummary({ career, onBoard, onNext, onYouth, onSquad }) {
           </div>
         ))}
       </dl>
-      {boardRuns(career) && (
+      {goals.length > 0 && (
         <section className="mt-3 rounded-xl bg-raised px-3 py-2 text-sm">
           <h3 className="mb-1 font-bold">יעדי ההנהלה</h3>
           <ul className="space-y-1">
-            {goalViews(career).map((g) => (
+            {goals.map((g) => (
               <li key={g.id} className="flex items-start justify-between gap-3">
                 <span className="min-w-0">
                   <span className="text-mist">{g.title}:</span> {g.text}
                 </span>
-                <span className={`shrink-0 font-bold ${g.state === 'done' ? 'text-kelp' : 'text-rope'}`}>{g.state === 'done' ? 'הושג' : 'לא הושג'}</span>
+                <span className={`shrink-0 font-bold ${g.state === 'done' ? 'text-kelp' : g.state === 'skip' ? 'text-mist' : 'text-rope'}`}>{g.state === 'done' ? 'הושג' : g.state === 'skip' ? 'לא נמדד' : 'לא הושג'}</span>
               </li>
             ))}
           </ul>
@@ -556,6 +588,17 @@ function SeasonSummary({ career, onBoard, onNext, onYouth, onSquad }) {
           <AwardList awards={h.awards} />
         </section>
       )}
+      <SeasonActions career={career} {...actions} />
+    </Card>
+  )
+}
+
+// מה שנשאר לעשות לפני העונה הבאה, והכפתור אליה
+function SeasonActions({ career, onBoard, onNext, onYouth, onSquad }) {
+  const waiting = graduates(career).length
+  const ending = expiring(career)
+  return (
+    <>
       {ending.length > 0 && (
         <div className="mt-3 rounded-xl bg-raised px-3 py-2 text-sm">
           <p>
@@ -582,6 +625,6 @@ function SeasonSummary({ career, onBoard, onNext, onYouth, onSquad }) {
           לעונת {seasonLabel(career.year + 1)}
         </Button>
       )}
-    </Card>
+    </>
   )
 }

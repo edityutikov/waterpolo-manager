@@ -2,7 +2,7 @@ import { CLUBS } from '../data/clubs.js'
 import { DEFAULT_NAME } from '../data/board.js'
 import { DEFAULT_TACTICS } from '../data/tactics.js'
 import { LEAGUES } from '../data/leagues.js'
-import { DEFAULT_SESSIONS, NEW_DRILLS, defaultUnits } from '../data/training.js'
+import { openingTraining } from '../data/training.js'
 import { openBoard } from './board.js'
 import { bosmanDate, buildCalendar } from './calendar.js'
 import { naturalCaptains } from './captain.js'
@@ -11,6 +11,7 @@ import { lockFaces } from './faces.js'
 import { startFacilities } from './facilities.js'
 import { EURO_ENTRY, pay, payroll, seasonBudgets } from './finance.js'
 import { openingPool } from './freeAgents.js'
+import { createJobs } from './jobs.js'
 import { autoLineup } from './lineup.js'
 import { newManager } from './manager.js'
 import { generateRoster, withStartContract } from './players.js'
@@ -24,11 +25,11 @@ import { contractNotice } from './contracts.js'
 import { emptyMarket } from './transfers.js'
 import { createYouth } from './youth.js'
 
-export const SAVE_VERSION = 11
+export const SAVE_VERSION = 12
 export const FIRST_YEAR = 2026
 
 // פתיחת עונה: לוח ליגות, הגרלות גביעים, יומן כספים, תקציבים, מועמדים חדשים לצוות והצעות ספונסרים.
-// במצב "מאמן בלבד" הספונסרים כבר חתומים, וההנהלה קובעת תקציבים ויעדים. נדרש career.seeds.
+// במצב "מאמן בלבד" הספונסרים כבר חתומים, וההנהלה קובעת תקציבים ויעדים. בלי מועדון נפתח רק העולם. נדרש career.seeds.
 export function openSeason(career) {
   const seed = hashSeed(career.seed, career.year)
   const calendar = buildCalendar(career.year)
@@ -40,11 +41,12 @@ export function openSeason(career) {
     captainOpen: true,
     market: { ...career.market, approachFrom: bosmanDate(calendar) },
     fixtures: LEAGUES.flatMap((l) => createSchedule(l.id, leagueClubIds(career, l.id), seed, calendar)),
-    finance: { opening: career.clubs[career.clubId].budget, ledger: [], transferBudget: 0, wageCap: 0 },
+    finance: { opening: career.clubs[career.clubId]?.budget ?? 0, ledger: [], transferBudget: 0, wageCap: 0 },
   }
   next.fixtures = [...next.fixtures, ...openingCupFixtures(next)]
   const entrants = new Set(next.fixtures.filter((f) => f.comp === 'euro').flatMap((f) => [f.home, f.away]))
   for (const id of entrants) next = pay(next, id, 'prize', EURO_ENTRY, 'השתתפות בליגת האלופות')
+  if (next.clubId === null) return { ...next, captainOpen: false }
   const budgets = seasonBudgets(next.clubs[next.clubId].budget, payroll(next))
   next = refreshStaffMarket(next)
   return openBoard(openSponsors({ ...next, finance: { ...next.finance, ...budgets } }))
@@ -72,7 +74,6 @@ export function createCareer({ seed, managerName, clubId, customClub, mode = 'ow
   const career = {
     version: SAVE_VERSION,
     seed,
-    managerName: name, // זהה ל-manager.name עד גרסה 12
     mode,
     manager: newManager({ name, clubId, prestige: clubs[clubId].prestige, year: FIRST_YEAR }),
     board: null,
@@ -87,7 +88,7 @@ export function createCareer({ seed, managerName, clubId, customClub, mode = 'ow
     captains: naturalCaptains({ clubs, players }),
     lineup: autoLineup(squadOf({ players }, clubId)),
     tactics: DEFAULT_TACTICS,
-    training: { sessions: DEFAULT_SESSIONS, units: defaultUnits(), powerplay: 50, mandown: 50, cohesion: 50, zonal: 50, ...NEW_DRILLS },
+    training: openingTraining(),
     freeAgents: openingPool(seed, clubs),
     market: emptyMarket(),
     shortlist: {},
@@ -97,6 +98,8 @@ export function createCareer({ seed, managerName, clubId, customClub, mode = 'ow
     history: [],
     legends: {},
     records: emptyRecords(),
+    archive: {},
+    jobs: mode === 'manager' ? createJobs() : null,
     staff: createAllStaff(seed, clubs),
     staffMarket: [],
     facilities: startFacilities(clubs[clubId]),

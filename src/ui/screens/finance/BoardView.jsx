@@ -5,6 +5,7 @@ import { useGame } from '../../../state/useGame.js'
 import { goalViews, trustReasons, trustTone, ultimatumText } from '../../../world/board.js'
 import { awaitingCoach, requestBlock, requestPreview } from '../../../world/boardDeals.js'
 import { setWageCap, wageCapRange } from '../../../world/finance.js'
+import { resignCost } from '../../../world/manager.js'
 import { Button, Card, Column, Columns, Meter, Segmented, SectionTitle } from '../../components/bits.jsx'
 import ManagerCard from '../../components/ManagerCard.jsx'
 import Sheet from '../../components/Sheet.jsx'
@@ -19,6 +20,7 @@ const STATES = {
   good: ['בדרך', 'text-aqua'],
   risk: ['בסיכון', 'text-doubt'],
   open: ['פתוח', 'text-mist'],
+  skip: ['לא נמדד', 'text-mist'],
 }
 const signed = (v) => `\u2066${v > 0 ? '+' : ''}${Math.round(v * 10) / 10}\u2069`
 
@@ -26,6 +28,7 @@ export default function BoardView() {
   const { career } = useGame()
   const [request, setRequest] = useState(null) // סוג הבקשה שהחלון פתוח עליה
   const [talking, setTalking] = useState(false)
+  const [resigning, setResigning] = useState(false)
   const { board } = career
   const trust = Math.round(board.trust)
   const reasons = trustReasons(career)
@@ -63,7 +66,8 @@ export default function BoardView() {
           )}
 
           <SectionTitle>יעדי העונה</SectionTitle>
-          <Card flush>
+          {board.goals.length === 0 && <p className="rounded-2xl bg-surface p-3 text-sm text-mist">היעדים והתקציבים ייקבעו כשהעונה הבאה תיפתח.</p>}
+          <Card flush className={board.goals.length ? '' : 'hidden'}>
             <ul>
               {goalViews(career).map((g) => (
                 <li key={g.id} className="border-t border-line px-3 py-1.5 first:border-t-0">
@@ -82,13 +86,13 @@ export default function BoardView() {
         <Column>
           <SectionTitle>חוזה המאמן</SectionTitle>
           <Card>
-            <p className="num text-sm">
+            <p className={`num text-sm ${board.goals.length ? '' : 'hidden'}`}>
               {contract.years === 1 ? 'מסתיים בסוף העונה הזאת' : `נשארו ${contract.years} עונות, כולל הנוכחית`}, יעד {COACH_GOALS[contract.goal].name}
             </p>
             {contract.bonus > 0 && <p className="num text-sm text-mist">בונוס לתקציב ההעברות: {contract.bonus}%</p>}
             {contract.next && (
               <p className="num text-sm text-kelp">
-                חתום להמשך {forYears(contract.next.years)}, יעד {COACH_GOALS[contract.next.goal].name}, בונוס {contract.next.bonus}%
+                {board.goals.length ? 'חתום להמשך' : 'החוזה מתחיל בעונה הבאה,'} {forYears(contract.next.years)}, יעד {COACH_GOALS[contract.next.goal].name}, בונוס {contract.next.bonus}%
               </p>
             )}
             {board.talk && (
@@ -99,6 +103,9 @@ export default function BoardView() {
                 </Button>
               </>
             )}
+            <Button variant="ghost" className="mt-1 w-full text-sm" onClick={() => setResigning(true)}>
+              התפטרות
+            </Button>
           </Card>
 
           <SectionTitle>בקשות להנהלה</SectionTitle>
@@ -119,7 +126,30 @@ export default function BoardView() {
       </Columns>
       {request && <RequestSheet key={request.id} type={request} onClose={() => setRequest(null)} />}
       {talking && <CoachContractSheet onClose={() => setTalking(false)} />}
+      {resigning && <ResignSheet onClose={() => setResigning(false)} />}
     </>
+  )
+}
+
+function ResignSheet({ onClose }) {
+  const { career, dispatch } = useGame()
+  const cost = resignCost(career)
+  return (
+    <Sheet title="התפטרות" bodyClass="p-3" onClose={onClose}>
+      <div className="space-y-1 text-sm">
+        <p className="font-bold">הקדנציה מסתיימת מיד.</p>
+        <p>נשארים איתך: המוניטין, היסטוריית הקריירה, רשימת המעקב ודוחות הסקאוט.</p>
+        <p>נשארים במועדון: הסגל, הנוער, הצוות והכסף.</p>
+        <p className={`num ${cost ? 'text-rope' : 'text-mist'}`}>{cost ? `המוניטין ישתנה ב-\u2066${cost}\u2069 בגלל האולטימטום.` : 'אין פגיעה במוניטין.'}</p>
+        <p>הזמן ממשיך לרוץ, ועבודה חדשה מחפשים בשוק המאמנים.</p>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <Button variant="danger" onClick={() => dispatch({ type: 'RESIGN' })}>
+          להתפטר
+        </Button>
+        <Button onClick={onClose}>ביטול</Button>
+      </div>
+    </Sheet>
   )
 }
 

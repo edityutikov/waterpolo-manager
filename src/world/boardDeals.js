@@ -164,30 +164,59 @@ export function makeRequest(career, type, wageCap) {
 
 // ---------- החוזה של המאמן ----------
 
+// המו"מ עצמו משותף להארכת חוזה ולמשרה חדשה (jobs.js): trust = האמון, או ההתעניינות של המועדון החדש, ו-luck = מזל קבוע לכל משא ומתן
+
 const preferredYears = (trust) => (trust >= 75 ? 3 : trust >= 55 ? 2 : 1)
 const validYears = (years) => Number.isInteger(years) && years >= 1 && years <= COACH.maxYears
 const validGoal = (goal) => Number.isInteger(goal) && goal >= 0 && goal < COACH_GOALS.length
 const validBonus = (bonus) => Number.isInteger(bonus) && bonus >= 0 && bonus <= COACH.maxBonus && bonus % COACH.step === 0
 
 // תקרת הבונוס הנסתרת. null = ההנהלה לא מוכנה לאורך הזה.
-export function coachLimit(career, years, goal) {
-  if (!active(career) || !validYears(years) || !validGoal(goal)) return null
-  const { trust } = career.board
+export function limitAt(trust, luck, years, goal) {
+  if (!validYears(years) || !validGoal(goal)) return null
   const preferred = preferredYears(trust)
   if (years >= preferred + 2) return null
-  const luck = createRng(hashSeed(career.seed, career.year, 'coach')).range(0, COACH.luck)
   const limit =
     (COACH.trustBonus * (trust - COACH.trust)) / (100 - COACH.trust) + COACH.goalBonus[goal] + luck - COACH.yearCost * Math.max(0, years - preferred)
   return clamp(limit, 0, COACH.maxBonus)
 }
 
-const termsText = ({ years, goal, bonus }) => `${yearsText(years)}, יעד ${COACH_GOALS[goal].name}, בונוס ${bonus}% לתקציב ההעברות`
+export function openingTerms(trust, luck) {
+  const years = preferredYears(trust)
+  return { years, goal: 1, bonus: floorStep(0.6 * limitAt(trust, luck, years, 1)), rounds: 0 }
+}
+
+const sameTerms = (a, b) => a.years === b.years && a.goal === b.goal && a.bonus === b.bonus
+
+// למה אי אפשר להציע את התנאים האלה. null = אפשר. limitOf(years, goal) = התקרה
+export function termsBlock(talk, { years, goal, bonus }, limitOf) {
+  if (!validYears(years)) return 'אורך החוזה לא אפשרי'
+  if (!validGoal(goal)) return 'רמת היעד לא אפשרית'
+  if (!validBonus(bonus)) return 'הבונוס לא אפשרי'
+  if (sameTerms({ years, goal, bonus }, talk)) return null
+  if (talk.rounds >= COACH.maxRounds) return 'זו ההצעה הסופית: אפשר לחתום עליה או לוותר'
+  return limitOf(years, goal) === null ? 'ההנהלה לא מוכנה לחוזה באורך כזה' : null
+}
+
+// null = התנאים התקבלו, ואחרת המשא ומתן עם ההצעה הנגדית שלהם. נקרא רק אחרי termsBlock.
+export function answerTerms(talk, { years, goal, bonus }, limitOf) {
+  const limit = limitOf(years, goal)
+  if (sameTerms({ years, goal, bonus }, talk) || bonus <= limit) return null
+  // ההנהלה סוגרת חצי מהפער עד התקרה. הצעה קודמת שמעל התקרה יורדת אליה.
+  const middle = (Math.min(talk.bonus, limit) + limit) / 2
+  const counter = Math.min(floorStep(limit), Math.ceil(middle / COACH.step) * COACH.step)
+  return { ...talk, years, goal, bonus: counter, rounds: talk.rounds + 1 }
+}
+
+const luckOf = (career) => createRng(hashSeed(career.seed, career.year, 'coach')).range(0, COACH.luck)
+export const coachLimit = (career, years, goal) => (active(career) ? limitAt(career.board.trust, luckOf(career), years, goal) : null)
+
+export const termsText = ({ years, goal, bonus }) => `${yearsText(years)}, יעד ${COACH_GOALS[goal].name}, בונוס ${bonus}% לתקציב ההעברות`
 
 const lastSeason = (career) => active(career) && career.board.contract.years === 1 && !career.board.contract.next
 
 function openTalk(career) {
-  const years = preferredYears(career.board.trust)
-  const talk = { years, goal: 1, bonus: floorStep(0.6 * coachLimit(career, years, 1)), rounds: 0 }
+  const talk = openingTerms(career.board.trust, luckOf(career))
   return notify(withBoard(career, { talk }), 'board', `ההנהלה מציעה להאריך את החוזה: ${termsText(talk)}.`)
 }
 
@@ -205,35 +234,19 @@ export function coachWeek(career) {
   return notify(career, 'board', text)
 }
 
-const sameTerms = (a, b) => a.years === b.years && a.goal === b.goal && a.bonus === b.bonus
-
 export function coachTalkBlock(career, terms) {
   if (!active(career) || !career.board.talk) return 'אין הצעת חוזה פתוחה'
-  if (!terms) return null
-  const { years, goal, bonus } = terms
-  if (!validYears(years)) return 'אורך החוזה לא אפשרי'
-  if (!validGoal(goal)) return 'רמת היעד לא אפשרית'
-  if (!validBonus(bonus)) return 'הבונוס לא אפשרי'
-  const { talk } = career.board
-  if (sameTerms(terms, talk)) return null
-  if (talk.rounds >= COACH.maxRounds) return 'זו ההצעה הסופית: אפשר לחתום עליה או לוותר'
-  if (coachLimit(career, years, goal) === null) return 'ההנהלה לא מוכנה לחוזה באורך כזה באמון הנוכחי'
-  return null
+  return terms ? termsBlock(career.board.talk, terms, (years, goal) => coachLimit(career, years, goal)) : null
 }
 
 export function negotiateCoach(career, terms) {
   if (!terms || coachTalkBlock(career, terms)) return career
   const { years, goal, bonus } = terms
   const { talk, contract } = career.board
-  const limit = coachLimit(career, years, goal)
-  if (sameTerms(terms, talk) || bonus <= limit) {
-    const next = withBoard(career, { contract: { ...contract, next: { years, goal, bonus } }, talk: null })
-    return notify(next, 'board', `נחתם חוזה חדש מהעונה הבאה: ${termsText(terms)}.`)
-  }
-  // ההנהלה סוגרת חצי מהפער עד התקרה. הצעה קודמת שמעל התקרה יורדת אליה.
-  const middle = (Math.min(talk.bonus, limit) + limit) / 2
-  const counter = Math.min(floorStep(limit), Math.ceil(middle / COACH.step) * COACH.step)
-  return withBoard(career, { talk: { years, goal, bonus: counter, rounds: talk.rounds + 1 } })
+  const counter = answerTerms(talk, terms, (y, g) => coachLimit(career, y, g))
+  if (counter) return withBoard(career, { talk: counter })
+  const next = withBoard(career, { contract: { ...contract, next: { years, goal, bonus } }, talk: null })
+  return notify(next, 'board', `נחתם חוזה חדש מהעונה הבאה: ${termsText(terms)}.`)
 }
 
 export const awaitingCoach = (career) => lastSeason(career) && isSeasonOver(career) && Boolean(career.board.talk)

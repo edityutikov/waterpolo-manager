@@ -1,12 +1,14 @@
 import { topScorers } from './standings.js'
 import { winnerOf } from './cups.js'
+import { sinceArrival } from './manager.js'
 import { leagueClubIds } from './squads.js'
 
 // ארון התארים נקרא מ-history, והשיאים נבנים משלושה מקורות בלי כפילות:
 // career.legends = { [playerId]: { name, apps, goals, saves, base } }: כל מי ששיחק אצלי במשחק רשמי, גם אחרי שעזב.
 //   מתעדכן אחרי כל משחק וכולל כבר את העונה הנוכחית, ולכן לא מוסיפים אליו את player.season. base = השערים שלו לפני העונה הזאת.
 // career.records = { win, leagueWin, goals, streak }: רק עונות שהסתיימו. מתעדכן פעם אחת, במעבר עונה.
-// העונה הנוכחית נקראת תמיד מהמשחקים עצמם.
+// העונה הנוכחית נקראת תמיד מהמשחקים עצמם, ורק מאז שהגעתי למועדון.
+// career.archive = { [clubId]: { records, legends } }: מועדונים שעזבתי. מי שחוזר אליהם ממשיך משם.
 
 export const emptyRecords = () => ({ win: null, leagueWin: null, goals: null, streak: { best: 0, year: null, run: 0 } })
 
@@ -51,7 +53,7 @@ export function recordsOf(career) {
   const { records, clubId, year } = career
   const { leagueId } = career.clubs[clubId]
   const games = played(career)
-  const mine = games.filter((f) => f.home === clubId || f.away === clubId)
+  const mine = games.filter((f) => (f.home === clubId || f.away === clubId) && sinceArrival(career, f))
   const league = games.filter((f) => f.leagueId === leagueId && (f.comp === 'league' || f.comp === 'playoff'))
   return {
     win: biggest([records.win, ...mine.map((f) => winOf(f, year)).filter((w) => w?.winner === clubId)]),
@@ -63,30 +65,37 @@ export function recordsOf(career) {
 
 // במעבר עונה: מה שהיה "העונה" הופך לעבר, והשערים של העונה הבאה נספרים מאפס
 export const closeRecords = (career) => ({
-  records: recordsOf(career),
+  records: career.clubId === null ? career.records : recordsOf(career),
   legends: Object.fromEntries(Object.entries(career.legends).map(([id, x]) => [id, { ...x, base: x.goals }])),
 })
 
 // ---------- מה שמוצג במסך השיאים ----------
 
-export function clubRecords(career) {
-  const legends = Object.values(career.legends)
+// המועדונים שיש להם שיאים: הנוכחי, ואחריו אלה שעזבתי
+export const recordClubs = (career) => [...(career.clubId === null ? [] : [career.clubId]), ...Object.keys(career.archive)]
+
+const recordsAt = (career, clubId) => (clubId === career.clubId ? recordsOf(career) : career.archive[clubId].records)
+
+export function clubRecords(career, clubId = career.clubId) {
+  const legends = Object.values(clubId === career.clubId ? career.legends : career.archive[clubId].legends)
   const top = (key) => best(legends.filter((x) => x[key] > 0), (x) => x[key])
-  return { ...recordsOf(career), scorer: top('goals'), apps: top('apps') }
+  return { ...recordsAt(career, clubId), scorer: top('goals'), apps: top('apps') }
 }
 
-export function leagueRecords(career) {
-  const { leagueId } = career.clubs[career.clubId]
+// רק עונות שאימנתי בליגה של המועדון הזה
+export function leagueRecords(career, clubId = career.clubId) {
+  const { leagueId } = career.clubs[clubId]
+  const history = career.history.filter((h) => h.champions && career.clubs[h.clubId].leagueId === leagueId)
   const count = {}
-  for (const h of career.history) count[h.champions.league] = (count[h.champions.league] ?? 0) + 1
+  for (const h of history) count[h.champions.league] = (count[h.champions.league] ?? 0) + 1
   const most = Math.max(0, ...Object.values(count))
-  const [now] = topScorers(career.players, leagueClubIds(career, leagueId), 1)
-  const scorers = career.history.filter((h) => h.scorer).map((h) => ({ ...h.scorer, year: h.year }))
+  const [now] = clubId === career.clubId ? topScorers(career.players, leagueClubIds(career, leagueId), 1) : []
+  const scorers = history.filter((h) => h.scorer).map((h) => ({ ...h.scorer, year: h.year }))
   if (now) scorers.push({ name: now.name, clubId: now.clubId, goals: now.season.goals, year: career.year })
   return {
     champions: most ? { count: most, clubIds: Object.keys(count).filter((id) => count[id] === most) } : null,
     goals: best(scorers, (x) => x.goals),
-    leagueWin: recordsOf(career).leagueWin,
+    leagueWin: recordsAt(career, clubId).leagueWin,
   }
 }
 

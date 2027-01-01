@@ -126,8 +126,9 @@ export function extendStaff(career, role) {
   return notify(next, 'staff', `${person.name} האריך את החוזה בעוד ${MAX_CONTRACT - 1} עונות.`)
 }
 
-export function staffReminder(career) {
-  if (weekOf(career) !== NOTICE_WEEK) return career
+export const staffReminder = (career) => (weekOf(career) === NOTICE_WEEK ? staffNotice(career) : career)
+
+export function staffNotice(career) {
   const ending = Object.values(staffOf(career)).filter((x) => x.years === 1)
   if (!ending.length) return career
   return notify(career, 'contract', `חוזים בצוות שמסתיימים בסוף העונה: ${ending.map((x) => `${x.name} (${roleName(x.role)})`).join(', ')}`.slice(0, 199))

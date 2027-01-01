@@ -25,6 +25,9 @@ export const lineupIds = (lineup) => [...SLOTS.map((s) => lineup.starters[s]).fi
 // משבצת שהמאמן רוקן היא null, והיא נשארת ריקה עד שהוא ממלא אותה. משבצת חסרה (undefined) מתמלאת לבד.
 export const emptySlots = (lineup) => SLOTS.filter((s) => lineup.starters[s] === null)
 
+// למאמן בלי מועדון
+export const emptyLineup = () => ({ starters: Object.fromEntries(SLOTS.map((s) => [s, null])), bench: [] })
+
 // מספיק כשירים כדי לעלות למים
 export function canField(players) {
   const size = benchSize(players.filter(isFit))

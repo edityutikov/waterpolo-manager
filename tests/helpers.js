@@ -69,14 +69,15 @@ export function playSeason(career, onDay) {
   }
   return c
 }
-// שמירה שהומרה, בלי מה שגרסה 11 הוסיפה (השאלות, מעקב, סקאוטינג, מצב משחק והודעה אחת): להשוואה עם המקור
+// שמירה שהומרה, בלי מה שגרסאות 11 ו-12 הוסיפו (השאלות, מעקב, סקאוטינג, מצב משחק, מועדון לכל עונה והודעה אחת): להשוואה עם המקור
 export function before11(c) {
-  const { shortlist, scouting, market, mode, manager, board, ...rest } = c
-  assert.deepEqual([mode, board, manager.name], ['owner', null, c.managerName])
+  const { shortlist, scouting, market, mode, manager, board, jobs, archive, history, ...rest } = c
+  assert.deepEqual([mode, board, jobs, archive], ['owner', null, null, {}])
+  assert.ok(history.every((h) => h.clubId === c.clubId) && manager.stints.every((s) => s.since === null))
   const { loanListed, loanOffers, loanTalks, rivalBids, ...old } = market
   assert.deepEqual([shortlist, scouting, loanListed, loanOffers, loanTalks, rivalBids], [{}, { jobs: [], reports: [] }, [], [], {}, []])
   assert.ok(Object.values(c.players).every((p) => p.loan === undefined) && c.inbox[0].text.includes('השאלות'))
-  return { ...rest, market: old, inbox: c.inbox.slice(1), unread: c.unread - 1 }
+  return { ...rest, managerName: manager.name, history: history.map((h) => Object.fromEntries(Object.entries(h).filter(([key]) => key !== 'clubId'))), market: old, inbox: c.inbox.slice(1), unread: c.unread - 1 }
 }
 // העונה בלי מה שנוסף לה בגרסה 10 לצורך הפרסים, להשוואה עם שמירה ישנה
 export function oldSeason(season) {

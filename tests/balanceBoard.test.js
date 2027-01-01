@@ -24,7 +24,7 @@ test('מפסיד הכול (isr-10): מפוטר רק אחרי אולטימטום,
   const r = season('isr-10', 'loser')
   assert.equal(r.fired?.reason, 'ultimatum')
   assert.equal(r.ultimatums, 1)
-  const { played } = r.end.board
+  const { matches: played } = r.end.manager.stints.at(-1)
   assert.ok(played >= 9 && played <= 20, `${played}`)
   valid(r.end)
 })

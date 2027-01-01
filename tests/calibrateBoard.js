@@ -123,7 +123,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     console.log([
       `${clubId} ${style} ${mode} #${seed} s${i + 1}`, `קופה ${k(start.clubs[clubId].budget)} שפל ${k(r.low)} סוף ${k(end.clubs[clubId].budget)}`, `העברות ${k(start.finance.transferBudget)} תקרה ${start.finance.wageCap}`,
       ...(b ? [`אמון ${start.board.trust}>${b.trust} (שפל ${r.lowTrust})`, `אולט ${r.ultimatums}`, `יעדים ${b.goals.map((g) => `${g.kind ?? g.comp}${g.place ?? g.stage ?? g.target ?? ''}:${g.done === null ? '?' : g.done ? 'v' : 'x'}`).join(' ')}`, `צעירים ${r.young}/${b.youthApps}`, `בקשות ${r.ok}/${r.sent} מרווח ${Number.isFinite(r.spare) ? k(r.spare) : '-'}`] : []),
-      h ? `מקום ${h.position} (צפוי ${b?.expected ?? '-'}) ${h.playoff ?? ''} ${h.titles.join('+')}` : `אחרי ${b?.played} משחקים`, `מוניטין ${end.manager.reputation}`, ...(r.fired ? [`סיום: ${r.fired.reason} אחרי ${b.played}`] : []),
+      h ? `מקום ${h.position} (צפוי ${b?.expected ?? '-'}) ${h.playoff ?? ''} ${h.titles.join('+')}` : `אחרי ${end.manager.stints.at(-1).matches} משחקים`, `מוניטין ${end.manager.reputation}`, ...(r.fired ? [`סיום: ${r.fired.reason}`] : []),
     ].join(' | '))
   })
 }

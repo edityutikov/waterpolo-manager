@@ -1,4 +1,5 @@
-// פרופיל המאמן: career.manager. קיים בשני מצבי המשחק. הקדנציה האחרונה ב-stints עם end = המאמן בלי מועדון.
+// פרופיל המאמן: career.manager. קיים בשני מצבי המשחק. הקדנציה האחרונה ב-stints עם end = המאמן בלי מועדון, ואז career.clubId הוא null.
+// stint.since = התאריך שבו הגיע באמצע הדרך. null = מפתיחת העונה של from.
 
 import { END_REASONS, REPUTATION } from '../data/board.js'
 import { CUP_FINAL, EURO_FINAL, cupWinner, isKnockout, winnerOf } from './cups.js'
@@ -23,7 +24,7 @@ const active = (career) => Boolean(career.manager) && !isJobless(career)
 export const startReputation = (prestige) =>
   clamp(Math.round(REPUTATION.base + (prestige - REPUTATION.from) * REPUTATION.slope), 1, 100)
 
-export const newStint = (clubId, year) => ({ clubId, from: year, seasons: 0, matches: 0, wins: 0, draws: 0, losses: 0, trophies: noTrophies(), end: null })
+export const newStint = (clubId, year, since = null) => ({ clubId, from: year, since, seasons: 0, matches: 0, wins: 0, draws: 0, losses: 0, trophies: noTrophies(), end: null })
 
 export const newManager = ({ name, clubId, prestige, year }) => ({
   name,
@@ -69,6 +70,9 @@ export function placeBy(career, score) {
 }
 
 export const prestigePlace = (career) => placeBy(career, (id) => career.clubs[id].prestige)
+// המשחקים של העונה הזאת שלפני ההגעה למועדון שייכים למאמן הקודם
+export const sinceArrival = (career, f) => f.date >= (currentStint(career)?.since ?? '')
+
 export const strengthPlace = (career) => placeBy(career, (id) => strengthOf(career, id))
 
 // עליות נחלשות ככל שהמוניטין גבוה מהמועדון. ירידות כמו שהן.
@@ -113,16 +117,25 @@ export function closeManagerSeason(career, entry) {
   const next = patchBoth(career, (row) =>
     'seasonsManaged' in row ? { ...row, seasonsManaged: row.seasonsManaged + 1 } : { ...row, seasons: row.seasons + 1 },
   )
-  const beat = clamp((prestigePlace(career).expected - entry.position) * REPUTATION.place, -REPUTATION.maxPlace, REPUTATION.maxPlace)
+  // המקום הסופי נזקף למאמן לפי חלק מחזורי הליגה שהוא ניהל
+  const league = career.fixtures.filter((f) => f.comp === 'league' && playsIn(f, career.clubId))
+  const share = league.length ? league.filter((f) => sinceArrival(career, f)).length / league.length : 1
+  const beat = share * clamp((prestigePlace(career).expected - entry.position) * REPUTATION.place, -REPUTATION.maxPlace, REPUTATION.maxPlace)
   const done = boardRuns(career) ? career.board?.goals.find((g) => g.id === 'league')?.done : null
   const goal = done === true ? REPUTATION.goal : done === false ? -REPUTATION.goal : 0
   return growReputation(growReputation(next, beat), goal)
 }
 
+// שינוי המוניטין בהתפטרות: רק תחת אולטימטום פעיל, ופחות מפיטורים
+export const resignCost = (career) => (career.board?.ultimatum ? REPUTATION.resigned : 0)
+const endCost = (career, reason) => (reason === 'contract' || reason === 'moved' ? 0 : reason === 'resigned' ? resignCost(career) : REPUTATION.fired)
+
+// סוגר את הקדנציה בלבד. את המועדון עצמו עוזבים ב-leaveClub (switchClub.js).
 export function endTenure(career, reason) {
   if (!active(career)) return career
-  const punished = reason === 'contract' ? career : growReputation(career, REPUTATION.fired)
-  const end = { date: career.date, year: career.year, reason, trust: career.board ? Math.round(career.board.trust) : null }
+  const cost = endCost(career, reason)
+  const punished = growReputation(career, cost)
+  const end = { date: career.date, year: career.year, reason, trust: career.board ? Math.round(career.board.trust) : null, cost }
   const stints = [...punished.manager.stints.slice(0, -1), { ...currentStint(punished), end }]
   const board = career.board && { ...career.board, ultimatum: null, talk: null }
   const next = { ...punished, manager: { ...punished.manager, stints }, board }

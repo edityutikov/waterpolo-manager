@@ -16,7 +16,7 @@ export const COOLDOWN = 28 // ימים עד שאפשר לחזור לשולחן
 const OFFER_LIFE = 21 // ימים
 // סיכוי שבועי להצעה: על שחקן ברשימת המכירה, ועל מי שלא ברשימה
 const BID = { listed: 0.25, other: 0.04 }
-const AI_SQUAD_MAX = 19
+export const AI_SQUAD_MAX = 19
 export const COUNTER_FROM = 0.6 // מתחת לזה מהמחיר המבוקש: דחייה
 const REPORT_PRICE = 0.02 // אי הדיוק במחיר אחרי דוח סקאוט
 export const round500 = (v) => Math.round(v / 500) * 500

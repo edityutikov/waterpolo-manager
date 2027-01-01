@@ -32,7 +32,7 @@ export const LAYER_KEEPERS = [2, 3]
 const TARGET = 19
 const MIN_INTAKE = 5
 export const PROMOTE_AGE = 16
-const GRADUATE_AGE = 18 // בסוף העונה הוא מגיע ל-19 וחייב לעלות או לעזוב
+export const GRADUATE_AGE = 18 // בסוף העונה הוא מגיע ל-19 וחייב לעלות או לעזוב
 const REPORT_EVERY = 4 // מחזורים
 const WATCH_STEP = 2 // כמה נקודות דירוג שוות עדכון על שחקן במעקב
 
@@ -75,18 +75,20 @@ function neededPosition(squad, rng) {
   return [...new Set(FIELD_TEMPLATE)].sort((a, b) => gap(b) - gap(a))[0]
 }
 
-const AGES = { u18: [16, 18], u16: [14, 16] }
+const YOUNGEST = { u18: 16, u16: 14 }
 const emptyTables = () => ({ u18: {}, u16: {} })
+// למאמן בלי מועדון
+export const noYouth = () => ({ u18: [], u16: [], watch: {}, tables: emptyTables() })
 
-// שתי שכבות מלאות. keep = שחקנים שכבר יש ב-עד 18 (המועמדים משמירה ישנה).
-export function createYouth(career, keep = []) {
+// שתי שכבות מלאות. keep = שחקנים שכבר יש ב-עד 18 (המועמדים משמירה ישנה). oldest = הגיל המרבי ב-עד 18.
+export function createYouth(career, keep = [], oldest = GRADUATE_AGE) {
   const rng = createRng(hashSeed(career.seed, career.year, 'youth'))
   const maker = factory({ ...career, youth: { u18: keep, u16: [] } }, rng)
-  const youth = { u18: [...keep], u16: [], watch: {}, tables: emptyTables() }
+  const youth = { ...noYouth(), u18: [...keep] }
   for (const layer of LAYERS) {
     const squad = youth[layer]
     squad.forEach((p, i) => (squad[i] = { ...p, number: freeNumber(squad.slice(0, i), p.position), marks: [] }))
-    while (squad.length < TARGET) squad.push(maker.make(neededPosition(squad, rng), rng.int(...AGES[layer]), squad))
+    while (squad.length < TARGET) squad.push(maker.make(neededPosition(squad, rng), rng.int(YOUNGEST[layer], layer === 'u18' ? oldest : PROMOTE_AGE), squad))
   }
   return { ...career, youth, nextId: maker.nextId }
 }

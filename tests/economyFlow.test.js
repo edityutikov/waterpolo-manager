@@ -33,7 +33,7 @@ test('שמירת v10 בלי השדות: חוזים בגובה החסות שהי�
     assert.deepEqual(old, source)
     assert.deepEqual(valid(old), c)
     assert.deepEqual({ ...before11(without(c)), version: 10 }, old) // שום דבר אחר לא זז
-    assert.equal(c.version, 11)
+    assert.equal(c.version, 12)
     assert.equal(c.sponsors.main.base + c.sponsors.kit.base, weeklySponsor(c.clubs[clubId]))
     assert.deepEqual(c.facilities, make({ clubId }).facilities)
     const paid = (x) => (totalsByType(x.finance.ledger).sponsor ?? 0) + (totalsByType(x.finance.ledger).kit ?? 0)

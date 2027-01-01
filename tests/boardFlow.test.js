@@ -14,7 +14,7 @@ import { wageCapRange } from '../src/world/finance.js'
 import { isJobless, matchOutcome } from '../src/world/manager.js'
 import { isSeasonOver } from '../src/world/seasonEnd.js'
 import { fireBlock, fireStaff, hireBlock, hireStaff, severance, staffBill } from '../src/world/staff.js'
-import { userFixture } from '../src/world/squads.js'
+import { squadOf, userFixture } from '../src/world/squads.js'
 import { graduates, releaseGraduates } from '../src/world/youth.js'
 import { boardSeasons } from './calibrateBoard.js'
 import { fresh, make, mine, playDay, playSeason, valid, withStaff } from './helpers.js'
@@ -26,7 +26,7 @@ const memory = (entries = {}) => {
 const open = (career) => ({ slot: 1, career, stop: null })
 const ignored = (career, action) => {
   const state = open(career)
-  assert.equal(gameReducer(state, action), state, action.type)
+  assert.ok(gameReducer(state, action) === state, action.type) // לא equal: diff של שתי קריירות שלמות גומר את הזיכרון
 }
 const run = (career, action) => gameReducer(open(career), action).career
 const budgetOf = (c, budget) => ({ ...c, clubs: { ...c.clubs, [c.clubId]: { ...c.clubs[c.clubId], budget } } })
@@ -41,6 +41,7 @@ const manager = make({ mode: 'manager' })
 // מפסיד הכול עד שמפוטר באמצע העונה
 const lost = boardSeasons('isr-1', { style: 'loser', seasons: 1 })
 const fired = lost.last
+const oldClub = fired.manager.stints.at(-1).clubId
 
 // עונה שלמה אחת של מאמן בשנה האחרונה בחוזה. המצב שלפני הצעד האחרון שבו אין משחק שלי נשמר לבדיקת העצירה.
 let quiet
@@ -81,20 +82,18 @@ test('בקשה להנהלה ומו"מ על חוזה קיימים רק במצב �
 
 test('בלי מועדון: כל פעולת ניהול מתעלמת, ו-CLOSE עובד', () => {
   assert.ok(isJobless(fired))
-  const player = mine(fired)[0]
+  const [player, other] = squadOf(fired, oldClub)
   const actions = [
-    { type: 'SWAP_PLAYERS', a: mine(fired)[0].id, b: mine(fired)[1].id },
+    { type: 'SWAP_PLAYERS', a: player.id, b: other.id },
     { type: 'CLEAR_LINEUP' },
     { type: 'PLACE_PLAYER', slot: player.position, playerId: player.id },
     { type: 'SET_TACTICS', patch: { intensity: 'high' } },
     { type: 'CHANGE_UNITS', focus: 'attack', by: -1 },
     { type: 'SET_SESSIONS', sessions: fired.training.sessions + 1 },
-    { type: 'FINISH_DAY', date: fired.date },
     { type: 'BOOK_FRIENDLY', week: 30, rivalId: 'isr-2' },
     { type: 'START_PREP' },
     { type: 'NEXT_SEASON', year: fired.year },
-    { type: 'READ_INBOX' },
-    { type: 'SET_WAGE_CAP', wageCap: fired.finance.wageCap - 10 },
+    { type: 'SET_WAGE_CAP', wageCap: 100 },
     { type: 'MAKE_OFFER', playerId: player.id, amount: 1000 },
     { type: 'OFFER_CONTRACT', playerId: player.id, salary: 1000, years: 2 },
     { type: 'RELEASE_PLAYER', playerId: player.id },
@@ -103,16 +102,15 @@ test('בלי מועדון: כל פעולת ניהול מתעלמת, ו-CLOSE ע�
     { type: 'TOGGLE_LOAN_LISTED', playerId: player.id },
     { type: 'TOGGLE_SHORTLIST', playerId: player.id },
     { type: 'SEND_SCOUT', playerId: player.id },
-    { type: 'HIRE_STAFF', personId: fired.staffMarket[0]?.id },
-    { type: 'FIRE_STAFF', role: Object.keys(fired.staff[fired.clubId])[0] },
-    { type: 'EXTEND_STAFF', role: Object.keys(fired.staff[fired.clubId])[0] },
+    { type: 'HIRE_STAFF', personId: Object.values(fired.staff[oldClub])[0].id },
+    { type: 'FIRE_STAFF', role: Object.keys(fired.staff[oldClub])[0] },
+    { type: 'EXTEND_STAFF', role: Object.keys(fired.staff[oldClub])[0] },
     { type: 'UPGRADE_FACILITY', track: 'training' },
     { type: 'BOARD_REQUEST', request: 'transfer' },
     { type: 'NEGOTIATE_COACH', years: 2, goal: 1, bonus: 0 },
     { type: 'END_TENURE' },
   ]
   for (const action of actions) ignored(fired, action)
-  assert.equal(run(fired, { type: 'NEXT_EVENT', date: fired.date }), fired)
   assert.equal(gameReducer(open(fired), { type: 'CLOSE' }), initialState)
 })
 
@@ -131,13 +129,15 @@ test('סוף חוזה: NEXT_SEASON חסום עד שמחליטים, ואחרי ח
   valid(after)
 })
 
-test('סוף חוזה: END_TENURE מסיים את הקריירה במועדון', () => {
+test('סוף חוזה: END_TENURE מסיים את הקדנציה, והעונה הבאה נפתחת בלי מועדון', () => {
   const left = run(ended, { type: 'END_TENURE' })
   assert.ok(isJobless(left))
   assert.equal(left.manager.stints.at(-1).end.reason, 'contract')
   assert.equal(left.manager.reputation, ended.manager.reputation) // סוף חוזה אינו פיטורים
-  ignored(left, { type: 'NEXT_SEASON', year: left.year })
   valid(left)
+  const next = run(left, { type: 'NEXT_SEASON', year: left.year })
+  assert.deepEqual([next.year, next.clubId, next.history.length], [left.year + 1, null, left.history.length])
+  valid(next)
 })
 
 // ---------- ספונסרים וחסימות ----------
@@ -176,20 +176,22 @@ test('פיצויים שהקופה לא מכסה חוסמים פיטורים וש
 
 // ---------- פיטורים ועצירות ----------
 
-test('מפסיד הכול: אולטימטום, פיטורים, והקריירה נשמרת כמו שהיא', () => {
+test('מפסיד הכול: אולטימטום, פיטורים, והמועדון נעזב באותו יום', () => {
   const [row] = lost.rows
   assert.equal(row.ultimatums, 1)
   assert.equal(row.fired.reason, 'ultimatum')
   assert.ok(fired.inbox.some((m) => m.text.startsWith('אולטימטום מההנהלה')))
-  assert.equal(fired.board.ultimatum, null)
+  assert.deepEqual([fired.clubId, fired.board, fired.jobs.recap], [null, null, true])
   assert.ok(!isSeasonOver(fired))
   assert.deepEqual(valid(fired), fired)
 })
 
-test('אחרי פיטורים הלוח עצור, וסיבת העצירה היא fired', () => {
+test('סיבת העצירה היא fired רק ברגע הפיטורים, ואחריו הזמן ממשיך', () => {
   assert.equal(stopReason(manager, fired), 'fired')
-  assert.equal(advance(fired), fired)
-  assert.deepEqual(advanceToEvent(fired), { career: fired, stop: null })
+  const next = advance(fired)
+  assert.ok(next.date > fired.date && next.clubId === null)
+  assert.notEqual(stopReason(fired, next), 'fired')
+  assert.notEqual(advanceToEvent(fired).stop, 'fired')
 })
 
 test('פיטורים בסוף העונה עוצרים את הדילוג', () => {
@@ -234,7 +236,7 @@ for (const name of ['v11', 'v11-end', 'v10', 'v2']) {
   test(`שמירה ${name} מלפני מצבי המשחק: בעלים, פרופיל ממה ששוחק, וממשיכים לשחק`, () => {
     const text = fixture(name)
     const c = parseImport(text)
-    assert.deepEqual([c.mode, c.board, c.manager.name], ['owner', null, c.managerName])
+    assert.deepEqual([c.mode, c.board, c.manager.name], ['owner', null, 'אדי'])
 
     const tally = { win: 0, draw: 0, loss: 0 }
     for (const h of c.history.filter((x) => x.year !== c.year)) {
@@ -275,8 +277,8 @@ test('שמירה וטעינה של קריירת מאמן לא מאבדות כל�
   assert.deepEqual(loadCareer(1, storage), ended)
   assert.deepEqual(loadCareer(2, storage), fired)
   assert.deepEqual(
-    listSaves(storage).map((s) => [s.mode, s.jobless, s.converts]),
-    [['manager', false, false], ['manager', true, false], ['owner', false, false]],
+    listSaves(storage).map((s) => [s.managerName, s.club.id, s.mode, s.jobless, s.converts]),
+    [['אדי', 'isr-10', 'manager', false, false], ['אדי', 'isr-1', 'manager', true, false], ['אדי', 'isr-1', 'owner', false, false]],
   )
 })
 
@@ -299,7 +301,7 @@ test('שמירה עם מצב, פרופיל או הנהלה פגומים נדחי
     'סוג יעד נוסף לא מוכר': (x) => (x.board.goals[2].kind = 'fame'),
     'סוג בקשה לא מוכר': (x) => (x.board.requests.stadium = x.board.requests.transfer),
     'שתי קדנציות פתוחות': (x) => x.manager.stints.push(structuredClone(x.manager.stints[0])),
-    'שם שונה בפרופיל': (x) => (x.manager.name = 'אחר'),
+    'אין שם בפרופיל': (x) => (x.manager.name = ''),
     'חוזה של 4 עונות': (x) => (x.board.contract.years = 4),
   }
   for (const [name, fn] of Object.entries(broken)) {

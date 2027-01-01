@@ -36,6 +36,9 @@ export const noUnits = () => Object.fromEntries(FOCUS_IDS.map((id) => [id, 0]))
 // חלוקה מאוזנת ל-6 אימונים: נקודת הפתיחה של קריירה חדשה
 export const defaultUnits = () => ({ ...noUnits(), shooting: 2, swimming: 2, strength: 2, attack: 2, defense: 2, tactics: 2 })
 
+// תוכנית האימונים ומדי התרגול של קריירה חדשה, ושל מאמן שהגיע למועדון חדש
+export const openingTraining = () => ({ sessions: DEFAULT_SESSIONS, units: defaultUnits(), powerplay: 50, mandown: 50, cohesion: 50, zonal: 50, ...NEW_DRILLS })
+
 // פחות אימונים: העודף יורד יחידה אחר יחידה, תמיד מהנושא הגדול ביותר
 export function trimUnits(units, total) {
   const next = { ...units }

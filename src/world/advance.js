@@ -1,6 +1,7 @@
 import { advanceDay } from './advanceDay.js'
 import { captainOf } from './captain.js'
 import { isSeasonOver, weekOf } from './calendar.js'
+import { fitJobs } from './jobs.js'
 import { isJobless } from './manager.js'
 import { SPONSOR_WEEK, vacantSlots } from './sponsors.js'
 import { prepNow, squadOf, userFixture } from './squads.js'
@@ -23,7 +24,8 @@ export function advance(career, result) {
   const week = weekOf(career)
   let next = advanceDay(career, result)
   if (next === career) return career
-  while (!isSeasonOver(next) && !isJobless(next) && !userFixture(next) && (weekOf(next) === week || playsLater(next))) next = advanceDay(next)
+  // בלי מועדון אין משחקים, ולכן נסגר שבוע שלם. מי שאיבד את התפקיד בדרך עוצר מיד.
+  while (!isSeasonOver(next) && isJobless(next) === isJobless(career) && !userFixture(next) && (weekOf(next) === week || playsLater(next))) next = advanceDay(next)
   return next
 }
 
@@ -42,6 +44,8 @@ export const STOPS = {
   captain: 'הקפטן עזב. בחר קפטן חדש',
   fired: 'הקדנציה שלך במועדון הסתיימה',
   coach: 'ההנהלה מציעה לך חוזה חדש',
+  job: 'מועדון רוצה אותך כמאמן',
+  vacancy: 'התפנתה משרה שמתאימה לך',
   sponsor: 'חסר ספונסר, והליגה נפתחת בשבוע הבא',
 }
 
@@ -52,12 +56,20 @@ function newMessages(before, after) {
 
 // מה קרה בשבוע הזה שמצדיק עצירה. null = שום דבר.
 export function stopReason(before, after) {
-  if (isJobless(after)) return 'fired'
+  const jobless = isJobless(after)
+  if (jobless && !isJobless(before)) return 'fired'
   if (isSeasonOver(after)) return 'end'
+  const newOffer = after.jobs?.offers.some((o) => !before.jobs.offers.some((x) => x.clubId === o.clubId && x.since === o.since))
+  if (jobless) {
+    if (newOffer) return 'job'
+    const known = fitJobs(before)
+    return fitJobs(after).some((id) => !known.includes(id)) ? 'vacancy' : null
+  }
   if (userFixture(after)) return 'match'
   if (waitingPrep(after)) return 'prep'
   if (captainOf(before) !== null && captainOf(after) === null) return 'captain'
   const has = (list, key, x) => list.some((y) => y[key] === x[key])
+  if (newOffer) return 'job'
   if (after.board?.talk && !before.board.talk) return 'coach'
   if (after.market.offers.some((o) => !has(before.market.offers, 'id', o))) return 'offer'
   if (after.market.loanOffers.some((o) => !has(before.market.loanOffers, 'id', o))) return 'loan'

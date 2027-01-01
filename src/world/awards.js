@@ -92,17 +92,17 @@ const entryOf = ([type, p]) => ({
   type, name: p.name, clubId: p.clubId, position: p.position, number: p.number, face: p.face, ...(p.mirrored && { mirrored: true }), note: NOTES[type](p),
 })
 
-// בסיום העונה: תג לכל זוכה בכל הליגות, וארכיון רק לליגה שלי ולמצטיין אירופה
+// בסיום העונה: תג לכל זוכה בכל הליגות, וארכיון רק לליגה שלי ולמצטיין אירופה. בלי מועדון אין ליגה שלי.
 export function giveAwards(career) {
   const games = gamesByClub(career)
-  const home = career.clubs[career.clubId].leagueId
+  const home = career.clubs[career.clubId]?.leagueId
   const euro = euroWinner(career, games)
   const winners = LEAGUES.map((l) => [l.id, leagueWinners(career, l.id, games)])
   const players = { ...career.players }
   for (const [type, { id }] of [...winners.flatMap(([, list]) => list), ...euro]) {
     players[id] = { ...players[id], awards: [...(players[id].awards ?? []), { type, year: career.year }] }
   }
-  const shown = [...winners.find(([id]) => id === home)[1], ...euro]
+  const shown = [...(winners.find(([id]) => id === home)?.[1] ?? []), ...euro]
   let next = { ...career, players }
   for (const p of new Set(shown.map(([, x]) => x))) {
     if (p.clubId !== career.clubId) continue

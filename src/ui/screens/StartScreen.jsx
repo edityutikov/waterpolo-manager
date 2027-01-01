@@ -129,7 +129,7 @@ export default function StartScreen({ onNew }) {
       {removing && (
         <Sheet title="מחיקת קריירה" onClose={() => setRemoving(null)}>
           <p className="mb-4">
-            {removing.club ? `הקריירה ב${removing.club.name} תימחק לצמיתות.` : removing.old || removing.newer ? 'הקריירה מהגרסה האחרת תימחק לצמיתות.' : 'השמירה הפגומה תימחק לצמיתות.'}{' '}
+            {removing.jobless ? `הקריירה של ${removing.managerName} תימחק לצמיתות.` : removing.club ? `הקריירה ב${removing.club.name} תימחק לצמיתות.` : removing.old || removing.newer ? 'הקריירה מהגרסה האחרת תימחק לצמיתות.' : 'השמירה הפגומה תימחק לצמיתות.'}{' '}
             אפשר לייצא גיבוי לפני כן.
           </p>
           <div className="flex gap-2">

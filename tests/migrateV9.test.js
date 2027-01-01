@@ -20,7 +20,7 @@ const plain = ({ ...p }) => ({ ...p, season: oldSeason(p.season) })
 for (const k of Object.keys(old)) {
   test(`${k}: רק נוסף, דירוגים ופנים לא השתנו, וההמרה דטרמיניסטית`, () => {
     const [a, b] = [old[k], before11(now[k])]
-    assert.deepEqual([a.version, b.version], [9, 11])
+    assert.deepEqual([a.version, b.version], [9, 12])
     for (const key of Object.keys(a)) if (!['version', 'tactics', 'players', 'inbox', 'unread'].includes(key)) assert.deepEqual(b[key], a[key], key)
     assert.deepEqual(Object.keys(b).filter((key) => !(key in a)).sort(), ['facilities', 'legends', 'records', 'sponsors'])
     assert.deepEqual(Object.fromEntries(Object.entries(b.players).map(([id, p]) => [id, plain(p)])), a.players)

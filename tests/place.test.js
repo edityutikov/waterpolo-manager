@@ -17,7 +17,7 @@ test('מיקום שמור: כל מסך נפתח מחדש באותה קריירה
     savePlace({ slot: 2, tab }, s)
     const back = resumeLast(s)
     assert.deepEqual([back.slot, back.tab, back.reportId], [2, tab, null])
-    assert.equal(back.career.managerName, career.managerName)
+    assert.equal(back.career.manager.name, career.manager.name)
   }
   savePlace({ slot: 2, tab: 'competitions', reportId: 'ita-1' }, s)
   assert.deepEqual([resumeLast(s).tab, resumeLast(s).reportId], ['competitions', 'ita-1'])

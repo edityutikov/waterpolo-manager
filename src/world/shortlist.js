@@ -55,6 +55,15 @@ function listText(items, max) {
   return `במעקב: ${items.length} עדכונים.`
 }
 
+// אחרי מעבר מועדון, ובלי מועדון: מי שנעלם או כבר שלי יוצא, והמצבים מתעדכנים בלי הודעה
+export function syncShortlist(career) {
+  const known = Object.keys(career.shortlist).filter((id) => {
+    const player = career.players[id] ?? career.freeAgents[id]
+    return player && (career.clubId === null || ownerOf(player) !== career.clubId)
+  })
+  return { ...career, shortlist: Object.fromEntries(known.map((id) => [id, statusesOf(career, id)])) }
+}
+
 export function shortlistWeek(career) {
   const shortlist = {}
   const news = []

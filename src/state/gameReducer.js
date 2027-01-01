@@ -7,7 +7,8 @@ import { offerContract, releasePlayer } from '../world/contracts.js'
 import { startUpgrade } from '../world/facilities.js'
 import { setWageCap } from '../world/finance.js'
 import { readInbox } from '../world/inbox.js'
-import { boardRuns, isJobless } from '../world/manager.js'
+import { applyJob, dropJob, negotiateJob, openTalk } from '../world/jobs.js'
+import { boardRuns, endTenure, isJobless } from '../world/manager.js'
 import { answerLoan, requestLoan, toggleLoanListed } from '../world/loans.js'
 import { clearStarters, placePlayer, swapPlayers } from '../world/lineup.js'
 import { sendScout } from '../world/scoutReports.js'
@@ -16,6 +17,7 @@ import { toggleShortlist } from '../world/shortlist.js'
 import { bookCamp, bookFriendly, bookTournament, cancelPrep, playPrepGame, startPrep, toggleGuest } from '../world/prep.js'
 import { negotiate, signSponsor } from '../world/sponsors.js'
 import { rosterOf } from '../world/squads.js'
+import { leaveClub } from '../world/switchClub.js'
 import { answerOffer, makeOffer, toggleListed } from '../world/transfers.js'
 import { extendStaff, fireStaff, hireStaff } from '../world/staff.js'
 import { graduates, promoteYouth, releaseGraduates, returnToYouth, toggleWatch } from '../world/youth.js'
@@ -26,8 +28,17 @@ export const initialState = { slot: null, career: null, stop: null }
 // במצב "מאמן בלבד" אלה החלטות של ההנהלה, והמאמן מגיש בקשה (BOARD_REQUEST)
 const OWNER_ONLY = ['SET_WAGE_CAP', 'UPGRADE_FACILITY', 'SIGN_SPONSOR', 'NEGOTIATE_SPONSOR']
 
+// בעלים לא מתפטר ולא מחפש משרה. מאמן בלי מועדון יכול רק לחפש משרה ולהתקדם בזמן.
+const JOB_ACTIONS = ['JOB_APPLY', 'JOB_TALK', 'JOB_NEGOTIATE', 'JOB_DROP', 'JOBS_RECAP']
+const JOBLESS = [...JOB_ACTIONS, 'FINISH_DAY', 'NEXT_SEASON', 'READ_INBOX']
+
+function isBlocked(career, { type }) {
+  if (!boardRuns(career)) return type === 'RESIGN' || JOB_ACTIONS.includes(type)
+  return isJobless(career) ? !JOBLESS.includes(type) : OWNER_ONLY.includes(type)
+}
+
 function careerReducer(career, action) {
-  if (isJobless(career) || (boardRuns(career) && OWNER_ONLY.includes(action.type))) return career
+  if (isBlocked(career, action)) return career
   switch (action.type) {
     case 'SWAP_PLAYERS': {
       const lineup = swapPlayers(career.lineup, action.a, action.b, rosterOf(career))
@@ -125,7 +136,19 @@ function careerReducer(career, action) {
     case 'NEGOTIATE_COACH':
       return negotiateCoach(career, { years: action.years, goal: action.goal, bonus: action.bonus })
     case 'END_TENURE':
-      return leaveAtEnd(career)
+      return leaveClub(leaveAtEnd(career))
+    case 'RESIGN':
+      return leaveClub(endTenure(career, 'resigned'))
+    case 'JOB_APPLY':
+      return applyJob(career, action.clubId)
+    case 'JOB_TALK':
+      return openTalk(career, action.clubId)
+    case 'JOB_NEGOTIATE':
+      return negotiateJob(career, { years: action.years, goal: action.goal, bonus: action.bonus })
+    case 'JOB_DROP':
+      return dropJob(career, action.clubId)
+    case 'JOBS_RECAP':
+      return career.jobs.recap ? { ...career, jobs: { ...career.jobs, recap: false } } : career
     default:
       return career
   }
@@ -137,5 +160,7 @@ export function gameReducer(state, action) {
   if (!state.career) return state
   if (action.type === 'NEXT_EVENT') return action.date === state.career.date ? { ...state, ...advanceToEvent(state.career) } : state
   const career = careerReducer(state.career, action)
-  return career === state.career ? state : { ...state, career, stop: career.date === state.career.date ? state.stop : null }
+  // אחרי שבוע חדש או מעבר מועדון, סיבת העצירה הקודמת כבר לא רלוונטית
+  const same = career.date === state.career.date && career.clubId === state.career.clubId
+  return career === state.career ? state : { ...state, career, stop: same ? state.stop : null }
 }

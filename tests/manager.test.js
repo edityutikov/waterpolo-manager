@@ -38,7 +38,7 @@ test('פרופיל חדש: שדות ריקים, מוניטין פתיחה לפי
   assert.deepEqual([manager.seasonsManaged, manager.trophies, manager.stints.length], [0, { league: 0, cup: 0, euro: 0 }, 1])
   const [stint] = manager.stints
   assert.deepEqual([stint.clubId, stint.from, stint.seasons, stint.end], [me, base.year, 0, null])
-  assert.equal(manager.name, base.managerName)
+  assert.equal(manager.name, 'אדי')
   assert.deepEqual([startReputation(47), startReputation(63), startReputation(97)], [17, 29, 54])
   assert.equal(manager.reputation, 29)
   assert.equal(mgr({ clubId: 'isr-10' }).manager.reputation, 17)
@@ -50,7 +50,7 @@ test('פרופיל חדש: שדות ריקים, מוניטין פתיחה לפי
 
 test('שם ריק מקבל את שם ברירת המחדל', () => {
   const c = mgr({ managerName: '   ' })
-  assert.deepEqual([c.managerName, c.manager.name], [DEFAULT_NAME, DEFAULT_NAME])
+  assert.equal(c.manager.name, DEFAULT_NAME)
 })
 
 test('מאזן: ניצחון, תיקו והפסד, והכרעה בפנדלים היא ניצחון או הפסד', () => {
@@ -143,10 +143,10 @@ test('סוף עונה: עונה נספרת, והמוניטין זז לפי המ�
 
 test('סוף קדנציה: קנס בפיטורים, בלי קנס בסוף חוזה, והודעה אחת', () => {
   const open = { ...base, board: { ...base.board, trust: 22.6, ultimatum: { since: base.date, target: 4, points: 0, games: 1 }, talk: { years: 1, goal: 1, bonus: 0, rounds: 0 } } }
-  for (const [reason, rep] of [['ultimatum', 23], ['season', 23], ['contract', 29]]) {
+  for (const [reason, rep, cost] of [['ultimatum', 23, -6], ['season', 23, -6], ['contract', 29, 0], ['resigned', 27, -2], ['moved', 29, 0]]) {
     const c = endTenure(open, reason)
     assert.ok(isJobless(c))
-    assert.deepEqual(c.manager.stints[0].end, { date: base.date, year: base.year, reason, trust: 23 })
+    assert.deepEqual(c.manager.stints[0].end, { date: base.date, year: base.year, reason, trust: 23, cost })
     assert.equal(c.manager.reputation, rep)
     assert.deepEqual([c.board.ultimatum, c.board.talk], [null, null])
     const added = fresh(c, open)
@@ -168,14 +168,14 @@ test('מאמן בלי מועדון: שום פעולה לא משנה כלום', (
 const season = (year, won, drawn, lost, titles = []) => ({ year, position: 1, won, drawn, lost, titles })
 const old = (history, fixtures, year = 2028) => {
   const { manager: _manager, ...rest } = make()
-  return { ...rest, year, history, fixtures }
+  return { ...rest, managerName: 'אדי', year, history, fixtures }
 }
 
 test('שמירה ישנה: הפרופיל משוחזר מההיסטוריה ומהמשחקים של העונה', () => {
   const played = [fx(base, { score: [10, 8] }), fx(base, { comp: 'cup', score: [5, 9] }), { ...fx(base), result: null }]
   const c = old([season(2026, 10, 2, 6, ['league']), season(2027, 12, 1, 5)], played)
   const p = pastManager(c)
-  assert.equal(p.name, c.managerName)
+  assert.equal(p.name, 'אדי')
   assert.deepEqual(counts(p), [38, 23, 3, 12])
   assert.deepEqual([p.seasonsManaged, p.trophies], [2, { league: 1, cup: 0, euro: 0 }])
   assert.equal(p.stints.length, 1)

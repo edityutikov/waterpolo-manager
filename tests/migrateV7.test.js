@@ -29,7 +29,7 @@ const youngest = (end) => ({ ...end, youth: { ...end.youth, u18: end.youth.u18.f
 for (const k of ['mid', 'late']) {
   test(`${k}: תוצאות, טבלה, שחקנים, חוזים וקופה נשמרים בדיוק`, () => {
     const [a, b] = [old[k], before11(now[k])]
-    assert.deepEqual([a.version, b.version, 'day' in b], [7, 11, false])
+    assert.deepEqual([a.version, b.version, 'day' in b], [7, 12, false])
     for (const key of ['seed', 'managerName', 'clubId', 'year', 'clubs', 'seeds', 'history', 'lineup', 'training', 'nextId']) assert.deepEqual(b[key], a[key], key)
     assert.deepEqual(b.tactics, { ...a.tactics, manUp: '4-2', manDown: 'zone' })
     assert.deepEqual(results(b), results(a))

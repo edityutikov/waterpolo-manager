@@ -3,11 +3,15 @@ import { NATURAL, MAX_LEFTIES, createPhysique } from '../data/physique.js'
 import { WEIGHTS, attrsOf } from '../data/positions.js'
 import { DEFAULT_SESSIONS, FOCUS_IDS, NEW_DRILLS, noUnits, unitsFor } from '../data/training.js'
 import { DEFAULT_TACTICS } from '../data/tactics.js'
+import { REPUTATION } from '../data/board.js'
 import { TRAINING_FOCUSES } from '../data/labels.js'
 import { OPENING_SHARPNESS } from '../world/condition.js'
 import { committedWages, seasonBudgets, wageBill } from '../world/finance.js'
 import { addDays, bosmanDate, isBosmanOpen, isSeasonOver } from '../world/calendar.js'
 import { naturalCaptains } from '../world/captain.js'
+import { createJobs, jobsWeek } from '../world/jobs.js'
+import { isJobless, pastManager } from '../world/manager.js'
+import { leaveClub } from '../world/switchClub.js'
 import { contractNotice } from '../world/contracts.js'
 import { startFacilities } from '../world/facilities.js'
 import { legacySponsors } from '../world/sponsors.js'
@@ -28,7 +32,7 @@ import { MIN_FIELD, MIN_KEEPERS, SQUAD_SIZE, foreignCap, foreignCount, squadOf }
 import { toDates } from './calendarV7.js'
 
 // גרסאות שאפשר להמשיך מהן. v1 הייתה לפני הגביעים, הכספים והעונות.
-const MIGRATABLE = [2, 3, 4, 5, 6, 7, 8, 9, 10]
+const MIGRATABLE = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 export const canMigrate = (version) => MIGRATABLE.includes(version)
 
 const isKeeper = (p) => p.position === 'GK'
@@ -373,10 +377,32 @@ function toV11(old) {
   return notify(next, 'season', 'חדש במסך "העברות": השאלות לשני הכיוונים, רשימת מעקב ושליחת סקאוט. הפוטנציאל של שחקנים אחרים הוא עכשיו הערכה, לפי רמת האנליסט.')
 }
 
+// ---------- v11 לגרסה 12: שוק מאמנים וקריירה בכמה מועדונים ----------
+
+// מצבי המשחק נוספו בתוך גרסה 11: שמירה בלי השדות היא של מאמן ובעלים, והפרופיל נבנה ממה ששוחק.
+// מי שכבר פוטר עוזב את המועדון עכשיו, ונפתח ישר בשוק המאמנים.
+function toV12({ managerName, ...old }) {
+  const { mode, manager, board } = old.mode === undefined ? { mode: 'owner', manager: pastManager({ ...old, managerName }), board: null } : old
+  const stints = manager.stints.map((s) => ({ ...s, since: null, end: s.end && { ...s.end, cost: s.end.reason === 'contract' ? 0 : REPUTATION.fired } }))
+  const next = {
+    ...old,
+    version: 12,
+    mode,
+    manager: { ...manager, stints },
+    board,
+    history: old.history.map((h) => ({ ...h, clubId: old.clubId })),
+    archive: {},
+    jobs: mode === 'manager' ? createJobs() : null,
+  }
+  if (mode === 'owner') return next
+  const told = notify(next, 'season', 'חדש: שוק מאמנים. אפשר להתפטר דרך "כספים" ו"הנהלה", מועדונים גדולים עשויים לפנות אליך, ומאמן פנוי מחפש קבוצה חדשה.')
+  return isJobless(told) ? jobsWeek(leaveClub(told, { recap: false })) : told
+}
+
 // מחזירה קריירה חדשה בגרסה הנוכחית בלי לשנות את המקור. אותה שמירה נותנת תמיד אותה תוצאה.
 // הקלט עוד לא נבדק: קובץ פגום עלול לזרוק שגיאה כאן, או להיפסל אחר כך ב-validateCareer.
 export function migrateCareer(old) {
-  const steps = [toV5, toV6, toV7, toV8, toV9, toV10, toV11]
+  const steps = [toV5, toV6, toV7, toV8, toV9, toV10, toV11, toV12]
   const dated = old.version < 8 ? toDates(old) : { prep: [], ...old } // prep נוסף בתוך גרסה 8
   const first = old.version <= 3 ? toV4(dated) : dated
   return steps.slice(first.version - 4).reduce((career, step) => step(career), first)

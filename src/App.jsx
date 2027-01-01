@@ -7,10 +7,10 @@ import RotateOverlay from './ui/components/RotateOverlay.jsx'
 import SideNav from './ui/components/SideNav.jsx'
 import ClubReport from './ui/screens/ClubReport.jsx'
 import CompetitionsScreen from './ui/screens/CompetitionsScreen.jsx'
-import DismissedScreen from './ui/screens/DismissedScreen.jsx'
 import FinanceScreen from './ui/screens/FinanceScreen.jsx'
 import HistoryScreen from './ui/screens/HistoryScreen.jsx'
 import HomeScreen from './ui/screens/HomeScreen.jsx'
+import JobMarketScreen from './ui/screens/JobMarketScreen.jsx'
 import MarketScreen from './ui/screens/MarketScreen.jsx'
 import MatchScreen from './ui/screens/MatchScreen.jsx'
 import PrepScreen from './ui/screens/PrepScreen.jsx'
@@ -37,6 +37,17 @@ export default function App() {
   const [inMatch, setInMatch] = useState(null) // { game }: משחק חי. game הוא משחק של אירוע הכנה, או null במשחק רשמי
   const portrait = usePortrait()
   const open = Boolean(career)
+
+  // מועדון חדש, או בלי מועדון: הלשונית והדוח שהיו פתוחים שייכים למועדון הקודם
+  const [clubId, setClubId] = useState(career?.clubId)
+  if (career && career.clubId !== clubId) {
+    setClubId(career.clubId)
+    setTab('home')
+    setView('seniors')
+    setFinanceView('budget')
+    setMarketView('buy')
+    setReportId(null)
+  }
 
   useEffect(() => keepAwake(), [])
   useLayoutEffect(() => trackHeight(), [])
@@ -83,9 +94,9 @@ export default function App() {
       clearPlace()
       go('home')
     }
-    // אחרי פיטורים אין ניהול. משחק חי נסגר קודם בעצמו, כי inMatch נבדק לפניו
+    // בלי מועדון תמיד שוק המאמנים, גם אם המיקום השמור הוא מסך של מועדון. משחק חי נסגר קודם בעצמו, כי inMatch נבדק לפניו
     screen = isJobless(career) ? (
-      <DismissedScreen onLeave={leave} />
+      <JobMarketScreen onLeave={leave} />
     ) : (
       <div className="flex min-h-0 flex-1">
         <SideNav tab={tab === 'prep' ? prepFrom : tab === 'history' ? historyFrom : tab} onChange={(id) => go(id)} offers={career.market.offers.length + career.market.loanOffers.length} />

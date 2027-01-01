@@ -22,7 +22,8 @@ import { IDLE_MAX, hireFromPool, poolOf, toFree, worth } from './freeAgents.js'
 import { openSeason } from './generateWorld.js'
 import { notify } from './inbox.js'
 import { repairLineup } from './lineup.js'
-import { closeManagerSeason, isJobless } from './manager.js'
+import { jobsWeek } from './jobs.js'
+import { closeManagerSeason } from './manager.js'
 import { loanWeek, returnLoans } from './loans.js'
 import { champion, finalRanking, leagueTable, playoffRun } from './playoffs.js'
 import { AUTO_YEARS, CONTRACT_AGE, FIELD_TEMPLATE, createProspect, isUnsigned, priceOf, resetSeason, roundTo, withAttrs } from './players.js'
@@ -32,12 +33,13 @@ import { returns } from '../data/training.js'
 import { DRILLS } from './training.js'
 import { MIN_FIELD, MIN_KEEPERS, SQUAD_SIZE, squadOf } from './squads.js'
 import { scoutWeek } from './scoutReports.js'
-import { shortlistWeek } from './shortlist.js'
+import { shortlistWeek, syncShortlist } from './shortlist.js'
 import { renewSponsors, settleSponsors } from './sponsors.js'
 import { topScorers } from './standings.js'
+import { joinedLate, ownTitles } from './switchClub.js'
 import { renewStaff } from './staff.js'
 import { collectSales, emptyMarket, movePlayers } from './transfers.js'
-import { intakeBonus, rollYouth, toSenior } from './youth.js'
+import { intakeBonus, noYouth, rollYouth, toSenior } from './youth.js'
 
 export { isSeasonOver }
 
@@ -51,6 +53,8 @@ export function closeSeason(career) {
     table.forEach((r, i) => (next = pay(next, r.clubId, 'prize', leaguePrize(unit, i, table.length), `מקום ${i + 1} בעונה הסדירה`)))
   }
   const { clubId, fixtures } = career
+  // בלי מועדון: העולם נסגר כרגיל, ואין רשומה, ספונסרים או הנהלה
+  if (clubId === null) return notify(giveAwards(next).next, 'season', `עונת ${seasonLabel(career.year)} הסתיימה.`)
   const { leagueId } = career.clubs[clubId]
   const table = leagueTable(career, leagueId)
   const position = table.findIndex((r) => r.clubId === clubId)
@@ -61,6 +65,8 @@ export function closeSeason(career) {
   next = awarded
   const entry = {
     year: career.year,
+    clubId,
+    ...(joinedLate(career) && { joined: true }),
     position: position + 1,
     won,
     drawn,
@@ -70,7 +76,7 @@ export function closeSeason(career) {
     cup: cupRun(fixtures, 'cup', clubId),
     euro: cupRun(fixtures, 'euro', clubId),
     champions,
-    titles: Object.keys(champions).filter((k) => champions[k] === clubId),
+    titles: ownTitles(career, champions),
     scorer: scorer ? { name: scorer.name, clubId: scorer.clubId, goals: scorer.season.goals } : null,
     prizes: next.finance.ledger.filter((e) => e.type === 'prize').reduce((s, e) => s + e.amount, 0),
     awards,
@@ -190,6 +196,7 @@ function fillSquads(career, aged, arrived, rng, recruit, pool) {
   const players = { ...aged }
   let { nextId } = career
   const joined = []
+  const former = new Set(career.manager.stints.filter((s) => s.end).map((s) => s.clubId))
   for (const club of Object.values(career.clubs)) {
     const isUser = club.id === career.clubId
     const squad = squadOf({ players }, club.id)
@@ -211,7 +218,12 @@ function fillSquads(career, aged, arrived, rng, recruit, pool) {
     }
     if (!isUser && squad.length > SQUAD_SIZE) {
       const keep = trim(squad, arrived)
-      for (const p of squad) if (!keep.has(p.id)) delete players[p.id]
+      for (const p of squad) {
+        if (keep.has(p.id)) continue
+        // סגל רחב שהשארתי במועדון קודם לא נמחק: העודפים עוברים לשוק החופשיים
+        if (former.has(club.id)) pool.push(toFree(p))
+        delete players[p.id]
+      }
     }
   }
   return { players, nextId, joined }
@@ -235,8 +247,12 @@ function renewClubs(career, rankings) {
   return clubs
 }
 
+// בלי מועדון אין נוער להזדקן
+const noAcademy = { recruit: () => null, finish: (nextId) => ({ youth: noYouth(), fresh: [], nextId }) }
+
 export function startNextSeason(season) {
-  if (!isSeasonOver(season) || isJobless(season)) return season
+  if (!isSeasonOver(season)) return season
+  const jobless = season.clubId === null
   // קודם כל המושאלים חוזרים לאם. מכאן והלאה הזדקנות, פרישה, חוזים, עסקאות ממתינות והודעות רואים כל שחקן אצל הבעלים שלו.
   const { next: career, ids: returned, home, away } = returnLoans(season)
   const rng = createRng(hashSeed(career.seed, career.year, 'rollover'))
@@ -247,7 +263,7 @@ export function startNextSeason(season) {
   const cancelled = career.market.pending.filter((d) => !aged[d.playerId])
   let base = career
   for (const d of cancelled) base = d.free ? pay(base, d.to, 'bonus', d.bonus, career.players[d.playerId].name) : pay(base, d.to, 'buy', d.fee, career.players[d.playerId].name)
-  const academy = rollYouth(base, createRng(hashSeed(career.seed, career.year, 'youthRollover')))
+  const academy = jobless ? noAcademy : rollYouth(base, createRng(hashSeed(career.seed, career.year, 'youthRollover')))
   const { players: staying, left: expired } = expireContracts(career, aged, done, rng)
   const pool = [...agePool(career, rng), ...expired.map(toFree)]
   const filled = fillSquads(base, movePlayers(staying, done), new Set([...returned, ...done.map((d) => d.playerId)]), rng, academy.recruit, pool)
@@ -264,7 +280,7 @@ export function startNextSeason(season) {
     players,
     youth,
     staff: staffed.staff,
-    staffMarket: former,
+    staffMarket: jobless ? [] : former,
     sponsors: renewSponsors(base).sponsors,
     board: renewBoard(base).board,
     nextId,
@@ -294,6 +310,8 @@ export function startNextSeason(season) {
   for (const p of joined) next = notify(next, 'youth', `${p.name}, בן ${p.age}, צורף להשלמת הסגל.`)
   for (const p of left) next = notify(next, 'staff', `החוזה של ${p.name} (${roleName(p.role)}) הסתיים והוא עזב.`)
   // הקיץ ארוך מכל בדיקה של סקאוט, והחלון נפתח עם העונה
-  next = contractNotice(shortlistWeek(scoutWeek(loanWeek(next), SUMMER_WEEKS)))
-  return notify(next, 'season', `עונת ${seasonLabel(next.year)} נפתחת. ${fresh.length} שחקנים חדשים הצטרפו לקבוצת עד 16.`)
+  next = scoutWeek(loanWeek(next), SUMMER_WEEKS)
+  const opened = `עונת ${seasonLabel(next.year)} נפתחת.`
+  if (jobless) return jobsWeek(notify(syncShortlist(next), 'season', opened))
+  return jobsWeek(notify(contractNotice(shortlistWeek(next)), 'season', `${opened} ${fresh.length} שחקנים חדשים הצטרפו לקבוצת עד 16.`))
 }

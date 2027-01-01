@@ -5,13 +5,13 @@ import {
   COACH, FLOOR_TRUST, ULTIMATUM_GAMES, ULTIMATUM_TRUST, WARN_TRUST, YOUTH_AGE, YOUTH_GOAL,
 } from '../data/board.js'
 import { typicalStaffCost } from '../data/staff.js'
-import { SEASON_WEEKS } from './calendar.js'
-import { COMP_NAMES, CUP_FINAL, EURO_KNOCKOUT, cupRun, firstCupStage, isKnockout, roundName } from './cups.js'
+import { SEASON_WEEKS, isSeasonOver, weeksLeft } from './calendar.js'
+import { COMP_NAMES, CUP_FINAL, EURO_FINAL, EURO_KNOCKOUT, cupRun, firstCupStage, isKnockout, roundName } from './cups.js'
 import { facilityBill, upgradeReserve } from './facilities.js'
 import { committedWages, homeGate, leaguePrize, payroll, prizeUnit } from './finance.js'
 import { notify } from './inbox.js'
 import { boardRuns, endTenure, isJobless, matchOutcome, strengthOf, strengthPlace, trophyOf } from './manager.js'
-import { PLAYOFF_TEAMS, leagueTable } from './playoffs.js'
+import { PLAYOFF_TEAMS, clubSeries, leagueTable } from './playoffs.js'
 import { clamp, createRng, hashSeed } from './rng.js'
 import { squadOf } from './squads.js'
 import { staffBill } from './staff.js'
@@ -19,18 +19,19 @@ import { staffBill } from './staff.js'
 const LOG_MAX = 20
 const REASON_DATES = 5
 const REASON_MIN = 0.3
+const YOUTH_GAMES = 3 // פחות משחקי ליגה מזה: אין יעד צעירים למי שהגיע מאוחר
 
 const floor10 = (v) => Math.floor(v / 10) * 10
 const ceil10 = (v) => Math.ceil(v / 10) * 10
 const floor100 = (v) => Math.floor(v / 100) * 100
 const round1 = (v) => Math.round(v * 10) / 10
 const round1000 = (v) => Math.round(v / 1000) * 1000
-const moneyText = (v) => `\u2066€${v.toLocaleString('en-US')}\u2069`
+export const moneyText = (v) => `\u2066€${v.toLocaleString('en-US')}\u2069`
 
 const playsIn = (f, id) => f.home === id || f.away === id
 const mineOf = (career, comp) => career.fixtures.filter((f) => (!comp || f.comp === comp) && playsIn(f, career.clubId))
 const rivalOf = (career, f) => (f.home === career.clubId ? f.away : f.home)
-const goalOf = (career, id) => career.board?.goals.find((g) => g.id === id)
+export const goalOf = (career, id) => career.board?.goals.find((g) => g.id === id)
 const running = (career) => boardRuns(career) && Boolean(career.board) && !isJobless(career)
 const withBoard = (career, patch) => ({ ...career, board: { ...career.board, ...patch } })
 
@@ -39,6 +40,7 @@ const withBoard = (career, patch) => ({ ...career, board: { ...career.board, ...
 export const reserveOf = upgradeReserve
 export const sponsorsWeekly = (career) => (career.sponsors?.main?.base ?? 0) + (career.sponsors?.kit?.base ?? 0)
 
+// בפתיחת עונה: על עונה שלמה. למאמן שהגיע באמצע: על השבועות ומשחקי הבית שנשארו. אחרי סוף העונה: הערכה לעונה הבאה.
 export function boardBudgets(career) {
   const { clubId, clubs, board } = career
   const club = clubs[clubId]
@@ -46,11 +48,13 @@ export function boardBudgets(career) {
   const staff = staffBill(career)
   const reserve = reserveOf(career)
   const { expected, teams } = strengthPlace(career)
+  const over = isSeasonOver(career)
+  const weeks = over ? SEASON_WEEKS : weeksLeft(career)
   const gates = mineOf(career, 'league')
-    .filter((f) => f.home === clubId)
+    .filter((f) => f.home === clubId && (over || !f.result))
     .reduce((s, f) => s + homeGate(club, clubs[f.away], f.comp).income, 0)
   const prize = leaguePrize(prizeUnit(clubs, club.leagueId), (board?.expected || expected) - 1, teams)
-  const balance = (sponsorsWeekly(career) - bill - staff - facilityBill(career)) * SEASON_WEEKS + gates + prize
+  const balance = (sponsorsWeekly(career) - bill - staff - facilityBill(career)) * weeks + gates + prize
   const free = Math.max(0, club.budget - reserve + Math.min(0, balance))
   const share = (BUDGET.share + (BUDGET.perTrust * (board?.trust ?? START_TRUST)) / 100) * (1 + (board?.contract.bonus ?? 0) / 100)
   return {
@@ -106,14 +110,21 @@ export function openBoard(career) {
   return notify(next, 'board', text)
 }
 
-function leagueGoal(career) {
-  const { expected, teams, lead } = strengthPlace(career)
-  const ladder = ['title', 'final', ...Array.from({ length: Math.max(0, teams - PLAYOFF_TEAMS) }, (_, i) => PLAYOFF_TEAMS + i)]
-  const step = expected === 1 ? (lead >= 3 ? 'title' : 'final') : expected <= 3 ? PLAYOFF_TEAMS : Math.min(expected + 1, teams - 1)
-  const shift = 1 - (career.board?.contract.goal ?? 1) // 2 = דרגה קשה יותר, 0 = קלה יותר
-  const target = ladder[clamp(ladder.indexOf(step) + shift, 0, ladder.length - 1)]
+// שלבי היעד בליגה, מהקשה לקל
+const ladderOf = (teams) => ['title', 'final', ...Array.from({ length: Math.max(0, teams - PLAYOFF_TEAMS) }, (_, i) => PLAYOFF_TEAMS + i)]
+const stepFor = ({ expected, teams, lead }) => (expected === 1 ? (lead >= 3 ? 'title' : 'final') : expected <= 3 ? PLAYOFF_TEAMS : Math.min(expected + 1, teams - 1))
+const leagueTo = (target) => {
   const isPlace = typeof target === 'number'
   return { id: 'league', kind: isPlace ? 'place' : target, place: isPlace ? target : null, done: null }
+}
+
+// place: למי שהגיע באמצע העונה, המקום החזוי. היעד לא קשה ממה שהוא מצדיק.
+function leagueGoal(career, place = null) {
+  const now = strengthPlace(career)
+  const ladder = ladderOf(now.teams)
+  const step = Math.max(ladder.indexOf(stepFor(now)), place ? ladder.indexOf(stepFor({ ...now, expected: place, lead: 0 })) : 0)
+  const shift = 1 - (career.board?.contract.goal ?? 1) // 2 = דרגה קשה יותר, 0 = קלה יותר
+  return leagueTo(ladder[clamp(step + shift, 0, ladder.length - 1)])
 }
 
 function cupGoal(career) {
@@ -131,23 +142,74 @@ function cupGoal(career) {
   return { id: 'cup', comp: 'cup', stage: Math.min(CUP_FINAL, Math.max(wanted, entry + 1)), done: null }
 }
 
-function extraGoal(career) {
+// games: כמה משחקי ליגה נשארו למי שהגיע באמצע העונה, מתוך כמה
+function extraGoal(career, games = null) {
   const { clubId, finance } = career
   const squad = squadOf(career, clubId)
   const young = squad.filter((p) => p.age <= YOUTH_AGE).length
   const eligible = []
-  if (young >= 2) eligible.push({ kind: 'youth', target: YOUTH_GOAL.each * Math.min(young, YOUTH_GOAL.players) })
+  const youth = YOUTH_GOAL.each * Math.min(young, YOUTH_GOAL.players)
+  if (young >= 2 && !games) eligible.push({ kind: 'youth', target: youth })
+  if (young >= 2 && games?.left >= YOUTH_GAMES) eligible.push({ kind: 'youth', target: Math.max(1, Math.round((youth * games.left) / games.all)), rounds: games.left })
   const { reserve, balance } = boardBudgets(career)
   const cash = round1000(0.8 * Math.min(reserve, career.clubs[clubId].budget - finance.transferBudget + Math.min(0, balance)))
   if (cash >= 5000) eligible.push({ kind: 'cash', target: cash })
   if (payroll(career) <= 0.92 * finance.wageCap) eligible.push({ kind: 'wages', target: 95 })
-  const rng = createRng(hashSeed(career.seed, career.year, 'boardGoal'))
+  if (games && !eligible.length) return { id: 'extra', kind: 'wages', target: 100, done: null, skip: true }
+  const rng = createRng(hashSeed(career.seed, career.year, 'boardGoal', ...(games ? [clubId] : [])))
   const pick = eligible.length ? rng.pick(eligible) : { kind: 'youth', target: YOUTH_GOAL.min }
   return { id: 'extra', ...pick, done: null }
 }
 
 // דורש board עם contract, ו-finance עם התקציבים של העונה
 export const makeGoals = (career) => [leagueGoal(career), cupGoal(career), extraGoal(career)]
+
+// ---------- יעדים למאמן שהגיע באמצע העונה. skip = כבר אי אפשר למדוד, ולכן לא נספר לטובה או לרעה ----------
+
+const skipped = (goal) => ({ ...goal, done: null, skip: true })
+
+// המקום בסוף העונה הסדירה אם כל משחק שנשאר ייגמר לפי הכוחות
+function projectedPlace(career) {
+  const { leagueId } = career.clubs[career.clubId]
+  const points = Object.fromEntries(leagueTable(career, leagueId).map((r) => [r.clubId, r.points]))
+  const power = Object.fromEntries(Object.keys(points).map((id) => [id, strengthOf(career, id)]))
+  for (const f of career.fixtures) {
+    if (f.comp !== 'league' || f.leagueId !== leagueId || f.result) continue
+    const home = 1 / (1 + Math.exp(-(power[f.home] - power[f.away] + MATCH.home) / MATCH.scale))
+    points[f.home] += 3 * home
+    points[f.away] += 3 * (1 - home)
+  }
+  return 1 + Object.keys(points).filter((id) => points[id] > points[career.clubId]).length
+}
+
+function lateLeagueGoal(career) {
+  const { leagueId } = career.clubs[career.clubId]
+  if (mineOf(career, 'league').some((f) => !f.result)) return leagueGoal(career, projectedPlace(career))
+  const series = clubSeries(career, career.clubId)
+  if (series && !series.loser) return leagueTo(series.round === 1 ? 'title' : 'final')
+  // ניצחו בחצי הגמר ומחכים ליריבה בגמר
+  if (series?.round === 0 && series.winner === career.clubId) return leagueTo('title')
+  const place = 1 + leagueTable(career, leagueId).findIndex((r) => r.clubId === career.clubId)
+  return skipped(leagueTo(place))
+}
+
+function lateCupGoal(career) {
+  const waiting = (comp) => mineOf(career, comp).filter((f) => !f.result).sort((a, b) => a.date.localeCompare(b.date))[0]
+  // בלי משחק עדיין: פטורה מהסיבוב הראשון, ונכנסת אחריו
+  const { leagueId } = career.clubs[career.clubId]
+  const first = firstCupStage(career.seeds[leagueId].length)
+  const later = career.fixtures.some((f) => f.comp === 'cup' && f.leagueId === leagueId && f.round > first)
+  const cup = waiting('cup') ?? (!mineOf(career, 'cup').length && !later ? { round: first + 1 } : undefined)
+  if (cup && cup.round < CUP_FINAL) return { id: 'cup', comp: 'cup', stage: Math.min(CUP_FINAL, cup.round + 2), done: null }
+  const euro = waiting('euro')
+  if (euro && euro.round < EURO_FINAL) return { id: 'cup', comp: 'euro', stage: Math.max(EURO_KNOCKOUT, Math.min(EURO_FINAL, euro.round + 2)), done: null }
+  return skipped({ id: 'cup', comp: 'cup', stage: CUP_FINAL })
+}
+
+export function lateGoals(career) {
+  const league = mineOf(career, 'league')
+  return [lateLeagueGoal(career), lateCupGoal(career), extraGoal(career, { left: league.filter((f) => !f.result).length, all: league.length })]
+}
 
 // ---------- מצב חי ----------
 
@@ -163,7 +225,7 @@ const goalPlace = (goal) => (goal.kind === 'title' ? 1 : goal.kind === 'final' ?
 // המקום בטבלה מול היעד. null = עוד מוקדם לשפוט.
 function paceOf(career) {
   const goal = goalOf(career, 'league')
-  if (!goal || mineOf(career, 'league').filter((f) => f.result).length < MATCH.paceFrom) return null
+  if (!goal || goal.skip || mineOf(career, 'league').filter((f) => f.result).length < MATCH.paceFrom) return null
   const place = 1 + leagueTable(career, career.clubs[career.clubId].leagueId).findIndex((r) => r.clubId === career.clubId)
   return { place, target: goalPlace(goal) }
 }
@@ -207,7 +269,7 @@ function matchEntries(career, fixture, outcome, run) {
 // יעד הגביע נסגר ברגע שהשלב הושג (ההגרלה כבר בלוח) או שהקבוצה הודחה
 function settleCupGoal(career, fixture, outcome) {
   const goal = goalOf(career, 'cup')
-  if (!goal || goal.done !== null || goal.comp !== fixture.comp) return career
+  if (!goal || goal.skip || goal.done !== null || goal.comp !== fixture.comp) return career
   const met = reached(career, goal)
   const groupsOver = goal.comp === 'euro' && fixture.round === EURO_KNOCKOUT - 1 && !mineOf(career, 'euro').some((f) => f.round >= EURO_KNOCKOUT)
   if (!met && !(isKnockout(fixture) && outcome === 'loss') && !groupsOver) return career
@@ -292,7 +354,7 @@ function verdict(career, goal, entry) {
 export function closeBoard(career, entry) {
   if (!running(career)) return career
   return career.board.goals
-    .filter((g) => g.done === null)
+    .filter((g) => g.done === null && !g.skip)
     .reduce((next, goal) => {
       const { met, key, delta } = verdict(next, goal, entry)
       return addTrust(setDone(next, goal.id, met), [[key, delta]])
@@ -316,7 +378,8 @@ export function renewBoard(career) {
   return withBoard(career, {
     contract: contract.next ? { ...contract.next, next: null } : { ...contract, years: Math.max(1, contract.years - 1), bonus: 0 },
     talk: null,
-    trust: round1(trust + (REST_TRUST - trust) * SUMMER_DRIFT),
+    // מי שחתם בפגרה עוד לא קיבל יעדים, והאמון ההתחלתי שלו לא משתנה
+    trust: career.board.goals.length ? round1(trust + (REST_TRUST - trust) * SUMMER_DRIFT) : trust,
   })
 }
 
@@ -334,15 +397,15 @@ export function trustReasons(career) {
     .slice(0, 3)
 }
 
-const leagueTarget = (goal) =>
+export const leagueTarget = (goal) =>
   goal.kind === 'title' ? 'אליפות' : goal.kind === 'final' ? 'גמר' : goal.place === PLAYOFF_TEAMS ? 'פלייאוף' : `מקום ${goal.place}`
 
 export function leagueGoalText(career) {
   const goal = goalOf(career, 'league')
-  return goal ? `יעד: ${leagueTarget(goal)}` : ''
+  return goal && !goal.skip ? `יעד: ${leagueTarget(goal)}` : ''
 }
 
-const stateOf = (goal, live) => (goal.done === true ? 'done' : goal.done === false ? 'missed' : live)
+const stateOf = (goal, live) => (goal.skip ? 'skip' : goal.done === true ? 'done' : goal.done === false ? 'missed' : live)
 
 function leagueView(career, goal) {
   const table = leagueTable(career, career.clubs[career.clubId].leagueId)
@@ -357,7 +420,7 @@ function leagueView(career, goal) {
   return { id: 'league', title: 'ליגה', text, progress, state: stateOf(goal, live) }
 }
 
-const CUP_TARGETS = { cup: { 1: 'רבע הגמר', 2: 'חצי הגמר', 3: 'גמר' }, euro: { 3: 'רבע הגמר', 4: 'חצי הגמר' } }
+const CUP_TARGETS = { cup: { 1: 'רבע הגמר', 2: 'חצי הגמר', 3: 'גמר' }, euro: { 3: 'רבע הגמר', 4: 'חצי הגמר', 5: 'גמר' } }
 
 function cupView(career, goal) {
   const next = openFixtures(career).find((f) => f.comp === goal.comp)
@@ -370,7 +433,7 @@ function extraView(career, goal) {
   const view = (title, text, progress, live) => ({ id: 'extra', title, text, progress, state: stateOf(goal, live) })
   if (goal.kind === 'youth') {
     const { youthApps, played } = career.board
-    const rounds = mineOf(career, 'league').length
+    const rounds = goal.rounds ?? mineOf(career, 'league').length
     const slow = played >= MIN_PLAYED && (youthApps / played) * rounds < goal.target
     const live = youthApps >= goal.target ? 'done' : slow ? 'risk' : 'open'
     return view('שילוב צעירים', `${goal.target} הופעות של שחקנים עד גיל ${YOUTH_AGE}`, `${youthApps} מתוך ${goal.target} הופעות`, live)

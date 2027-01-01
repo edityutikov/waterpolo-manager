@@ -23,7 +23,7 @@ const memory = (entries = {}) => {
 for (const k of Object.keys(old)) {
   test(`${k}: כל מה שהיה נשמר בדיוק, והשדות החדשים ריקים`, () => {
     const [a, b] = [old[k], before11(now[k])]
-    assert.deepEqual([a.version, b.version, a.market.pending.length, a.market.listed.length], [10, 11, 1, 1])
+    assert.deepEqual([a.version, b.version, a.market.pending.length, a.market.listed.length], [10, 12, 1, 1])
     for (const key of Object.keys(a)) if (!['version', 'inbox', 'unread'].includes(key)) assert.deepEqual(b[key], a[key], key)
     assert.deepEqual(b.inbox, a.inbox.slice(0, b.inbox.length))
     assert.equal(now[k].unread, Math.min(40, a.unread + 1))

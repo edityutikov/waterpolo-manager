@@ -878,7 +878,7 @@ This section overrides the earlier ones where they differ. `SAVE_VERSION` is 9 a
 This section overrides the earlier ones where they differ. `SAVE_VERSION` is 10 and the version is 1.7.0. `withNewFields` from section 21 is gone, because `toV10` does its work.
 
 ### History screen (`src/ui/screens/HistoryScreen.jsx`)
-- No new main tab. It opens from home and from `תחרויות`, and goes back to where it was opened (`historyFrom` in `App.jsx`). Three views: `ארון תארים`, `שיאים`, `פרסים`.
+- No new main tab. It opens from home and from `תחרויות`, and goes back to where it was opened (`historyFrom` in `App.jsx`). Three views: `ארון תארים`, `שיאים`, `פרסים` (section 26 adds `קריירה`).
 - `Trophy.jsx` draws one cup for each competition. An empty place in the cabinet is a dark silhouette.
 
 ### Records (`src/world/records.js`)
@@ -1118,8 +1118,8 @@ This section overrides the earlier ones where they differ. `SAVE_VERSION` stays 
 ### Data model
 - `career.mode` is `owner` or `manager`.
 - `career.manager = { name, reputation, seasonsManaged, matches, wins, draws, losses, trophies, stints }`, in both modes. A stint is `{ clubId, from, seasons, matches, wins, draws, losses, trophies, end }`. The totals are always the sum of the stints.
-- `manager.name` equals `career.managerName`. An empty name becomes `קואץ'`.
-- A coach is without a club when the last stint has an `end = { date, year, reason, trust }`. The reason is `ultimatum`, `season` or `contract`. There is no other flag.
+- The name is only in `manager.name` (`career.managerName` was removed in version 12, section 26). An empty name becomes `קואץ'`.
+- A coach is without a club when the last stint has an `end = { date, year, reason, trust }`. The reason is `ultimatum`, `season` or `contract`, and since section 26 also `resigned` or `moved`. There is no other flag.
 - `career.board` is `null` for an owner. For a manager: `{ trust, strength, expected, warned, played, run, goals, youthApps, log, ultimatum, graceUntil, requests, contract, talk, staffCap }`. The log holds the last 20 trust changes.
 - Code: `src/world/manager.js` (profile and reputation), `board.js` (budgets, goals, trust, ultimatum), `boardDeals.js` (requests and contract).
 
@@ -1178,7 +1178,7 @@ This section overrides the earlier ones where they differ. `SAVE_VERSION` stays 
 - Reaching the target, also before the third match: trust goes up to at least 40, and no new ultimatum for 6 matches. Otherwise the coach is fired (`ultimatum`).
 - **Season end edge**: an ultimatum that is still open does not pass to the next season. With trust below 25 the coach is fired (`season`), otherwise it is cancelled with a message.
 - At season end trust below 15 also means firing, but only after a warning in the same season.
-- A coach without a club cannot do any career action. The career stays in the save.
+- A coach without a club can only search for a job and advance time (section 26).
 
 ### Board requests (`boardDeals.js`)
 - At least 6 weeks between any two requests, and 19 weeks between two of the same type.
@@ -1215,15 +1215,15 @@ This section overrides the earlier ones where they differ. `SAVE_VERSION` stays 
 - Finance (manager): a 4th sub-tab `הנהלה` with trust, goals, contract, requests and the coach card. No eighth main tab. The budget tab shows the locked budgets, sponsors are read only, and facilities have `בקש מההנהלה`.
 - Finance (owner): the same 3 sub-tabs, with the coach card in the budget tab.
 - The staff screen shows the staff cap and why a firing is blocked.
-- A coach without a club sees only the dismissed screen: reason, period, record, trophies, trust, reputation and a button back to the start screen.
+- A coach without a club sees the job market, and the dismissed screen became the tenure summary above it (section 26).
 
 ### Saves
-- `SAVE_VERSION` stays 11. A save without `mode` (version 11, or converted from 2-10) gets `owner`, `board: null` and a profile rebuilt from the history and this season's matches. The fields are filled before validation, always with the same result. The official move to version 12 is for round B.
+- `SAVE_VERSION` stays 11. A save without `mode` (version 11, or converted from 2-10) gets `owner`, `board: null` and a profile rebuilt from the history and this season's matches. The fields are filled before validation, always with the same result. Version 12 replaced this rule (section 26).
 - Fixtures `save-v11.json.gz` and `save-v11-end.json.gz` were made with commit `cd533e7`.
 - `saves.js` rejects: an unknown mode, a name different from `managerName`, reputation outside 1-100, totals that do not equal the stints, an open stint that is not the last one or not at my club, an ended last stint for an owner, a board for an owner or no board for a manager, trust outside 0-100, unknown goals, log keys or requests, and broken ultimatum, contract or talk data.
 
 ### Known limits
-- After a firing or a contract end there is no other club until round B.
+- A firing or a contract end leads to the job market (section 26).
 - A profile rebuilt from an old save has no cup and playoff matches of past seasons. Only the league record was kept.
 - **The smallest club often gets no transfer money.** With `isr-10` the opening transfer budget was 0 for seeds 2, 3, 4, 7 and 11, 1,400 for seed 1 and 17,100 for seed 42 (the only seed in the plan's table). The reason is an expected yearly deficit of 24,000-70,000 in the other six. **Decided by the user (2026-12-31): the formula stays, with no minimum budget.** A deficit alone does not mean 0: the budget is 0 only when the deficit is bigger than the money above the reserve.
 - Clubs expected near the bottom, like `isr-10`, have little margin. Both firings of the normal coach were there.
@@ -1271,3 +1271,120 @@ This section overrides the earlier ones where they differ. `SAVE_VERSION` stays 
 | Same club, style and seed, measured both ways | 7 of 9 (78%) | 4 of 9 (44%) |
 
 - Guards: `balanceBoard.test.js`. Rules: `manager.test.js`, `board.test.js`, `boardFlow.test.js`.
+
+## 26. Coach Job Market, Changing Clubs and Version 12 Saves - Status and Decisions (built 2026-12-31, on `side-branch`, round B of two, closes v1.7.0 together with sections 21-25)
+
+This section overrides the earlier ones where they differ. `SAVE_VERSION` is 12 and the version stays 1.7.0. `CHANGELOG.md` and `src/data/changelog.js` were rewritten for the whole release. All numbers and texts of the market are in `src/data/jobs.js`, the logic in `src/world/jobs.js` and `src/world/switchClub.js`.
+
+### Data model (v12)
+| Field | Content |
+| --- | --- |
+| `career.clubId` | `null` exactly when the last stint has ended (`isJobless`) |
+| `career.jobs` | `null` for an owner. For a manager: `{ vacancies, offers, talk, hired, calls, recap }` |
+| `jobs.vacancies[]` | `{ clubId, reason: 'sacked' / 'contract', since, until, answer: null / { ok, text } }`, at most 20 |
+| `jobs.offers[]` | `{ clubId, kind: 'poach' / 'rescue', since, until }`. Every offer has an open vacancy that does not close before it |
+| `jobs.talk` | `null` or `{ clubId, years, goal, bonus, rounds, interest }`, at most one |
+| `jobs.hired` | `{ [clubId]: date }`: when the club appointed a coach |
+| `jobs.calls[]` | `{ date, kind }`: the last 10 offers |
+| `jobs.recap` | Whether to show the tenure summary |
+| `career.archive` | `{ [clubId]: { records, legends } }`: records of clubs I left |
+| `history[]` | Adds `clubId`. `partial: true` = left mid-season (no `champions` or `scorer`, empty `awards`, `position` can be `null`). `joined: true` = arrived mid-season |
+| `manager.stints[]` | Adds `since` (arrival date, or `null` = from the season opening). `end` has `cost`, the reputation change |
+| `END_REASONS` | Adds `resigned` and `moved` |
+| Board goal | `skip: true` = `לא נמדד`, no effect on trust or reputation |
+| `career.managerName` | Removed. The name is only in `manager.name` |
+
+Without a club: `board` and `facilities` are `null`, and youth, sponsors, finance, lineup, staff market and preparation events are empty.
+
+### Resignation
+- `כספים` -> `הנהלה` -> `התפטרות`, with a confirmation window. It ends at once. Reputation: -2 only under an active ultimatum, otherwise 0 (firing -6, a move or a contract end 0).
+
+### Vacancies (manager only, drawn from their own seed: seed, year, date)
+- **In season** (up to week 30): a club that has played 6 matches and is 2 places or more below its prestige rank sacks with a weekly chance of `0.018 x (gap - 1)`, only while fewer than 6 vacancies are open. The vacancy stays open 3-5 weeks.
+- **Season end**: sackings by the gap (2 or more: `0.12 x gap`, at most 70%) and expiring contracts (3%). Between 5 and 12 vacancies, at least 2 of them in the bottom third by prestige. Open until week 2-3 of the next season.
+- A club whose vacancy closed does not open a new one for 19 weeks.
+
+### Chance and answers
+- Required: `startReputation(prestige)`, minus 1 for each week the vacancy has been open, at most 5.
+- Score: reputation + 2 for each trophy of the last two stints (up to 6) + 2 if I coached in that league.
+- Chance: `0.5 + (score - required) / 12`, limited to 3%-97%. `גבוה` from 70%, `בינוני` from 35%, otherwise `נמוך`. A personal offer is 100%.
+- A club I left less than 364 days ago is barred: not in the list, not in offers and not in the safety net.
+- Only a jobless coach applies. The answer is immediate and fixed for the vacancy (seed, club, opening date), so loading again does not change it.
+- A rejection gives the reason in numbers and closes the vacancy for me. An acceptance opens talks. While talks are open there is no application to another club.
+
+### Negotiation
+- The same logic as the contract extension (`boardDeals.js`): 1-3 seasons, goal level and a 0-30% bonus, up to 3 rounds. Instead of trust there is interest: `60 + 3 x (score - required)`, limited to 35-90, and at least 60 for a safety net offer.
+- Signing runs `switchClub` at once. Giving up (`JOB_DROP`) a vacancy that accepted me closes it for me.
+- Before signing, `previewJob` runs the real move without saving it and shows treasury, transfer budget, wage cap and goals. After the season end the numbers are an estimate and there are no goals yet.
+
+### Safety net
+- A coach jobless for 21 days or more, with no offer, no talks and no unanswered high-chance vacancy, gets an offer. It is valid for 21 days.
+- The club is drawn from the 2 smallest clubs of each league for which my score is enough. If there are none, from the 4 smallest clubs in the world.
+
+### Offers to an employed coach
+- Conditions: trust 65 or more, no ultimatum, no open offer or talks, not behind the league goal (or a trophy in this stint), in weeks 15-20, from week 28 or after the season end.
+- Up to 2 a season, at least 42 days apart. Weekly chance 8.5%, and 30% after the season end.
+- The club's prestige is 3 to 20 higher, and my score is at most 2 below the required one. First a club with an open vacancy, otherwise one that is below its prestige rank.
+- Valid 2-3 weeks, after the season until week 1 of the next one. Turning it down: trust +2 (`נאמנות למועדון`).
+
+### Time without a club
+- `המשך לשבוע הבא` moves a full week. Leagues, cups, Europe, training, free agents, contract renewals, loans and the season rollover go on. There are no matches of mine, finances or board.
+- `המשך לאירוע הבא` stops on a new offer (`job`), a new vacancy with a medium chance or better (`vacancy`) and the season end. Then `המשך לעונה הבאה` appears.
+- Allowed actions: `JOB_APPLY`, `JOB_TALK`, `JOB_NEGOTIATE`, `JOB_DROP`, `JOBS_RECAP`, advancing time and reading the inbox.
+
+### Changing clubs (`src/world/switchClub.js`)
+`switchClub = joinClub(leaveClub(...))`, pure functions. An employed coach is first closed with `moved`. A fired coach, or one whose contract ended, leaves (`leaveClub`) at the end of that day.
+
+**Old club**
+- Preparation events that have not started are cancelled and the money returns to its treasury. Records and legends go to `archive`.
+- An unfinished season with at least one official match of mine is written to the history as `partial`, with the trophies already won.
+- Youth aged 16 or more with a senior contract move up when there is room (up to 19, within the foreign cap). The other youth are not kept. A short squad is completed to 17 with young local players. A captain is appointed if missing.
+- Players on loan keep `player.loan` and return at the season end. Pending deals stay. The rest of the market, scouting jobs, tactics and training are reset. The shortlist and reports stay mine.
+- At the rollover, players above 17 in a club I coached go to the free agents instead of being deleted.
+
+**New club**
+- Records kept in `archive` come back. The club's current staff, a new staff market, facilities by prestige, an open captain choice and an automatic lineup.
+- Treasury: the real one, and at least a reserve of 4 weeks of costs.
+- Youth by prestige and academy. Mid-season the youth league rounds already due are played. In the break `עד 18` has no graduates (up to age 17).
+- Sponsors: in preseason they are signed automatically. Later there are `legacySponsors` contracts to the season end, with no floor and no back pay.
+- Board: trust 62, no ultimatum, and the count of 6 matches starts again.
+
+**Mid-season goals** (after an official match of the club)
+- **League**: not harder than the projected place justifies (points + expectation for the remaining matches), then moved by the goal level of the contract. In the playoff: the stage after the current series, and if there is none, `לא נמדד`.
+- **Cup or Champions League**: two rounds ahead of the next match, up to the final. With no match, `לא נמדד`.
+- **Extra**: the youth goal is scaled by the league matches left (at least 3). If no goal fits, `לא נמדד`.
+- Reputation for the final position is given by the share of league rounds I coached. A trophy counts only if the final was played after I arrived. The season's club records count only from my arrival.
+
+**Signing in the break** (after the season end, before `NEXT_SEASON`)
+- `joinClub` does not open a season: no sponsors, transfer budget or goals, only a wage cap. The terms are kept in `contract.next`, and `openSeason` sets everything once.
+- The home screen shows `הצטרפת ל...`, and the history has no entry of the new club for that season.
+
+### Screens
+- **`JobMarketScreen`** replaces all management screens without a club: reputation, weeks without a club, time buttons, `סיכום הקדנציה`, back to the menu, and the vacancy list (offers first, then by chance, rejected last).
+- **`JobSheet`**: club facts, budget, `יעדים` and `טבלה` tabs, apply, decline and talks (`ContractTalk` from `CoachContractSheet`). Also used for the offer on the home screen.
+- **`TenureRecap`** (`DismissedScreen.jsx`): the summary of the stint.
+- **Home**: a card for each job offer, and the trophy counter is the coach's. **`הנהלה`**: a `התפטרות` button.
+- **History**: a `קריירה` view (`CareerView`, the default for a manager). `ארון תארים` can be filtered by club after 2 clubs in the history. `שיאים` picks a club, with `מאז שהגעת`. League records count only seasons in the same league.
+- **Start**: a jobless save shows `ללא מועדון` and the last club.
+- After a move or a resignation `App.jsx` resets the sub-tabs and the open report. Without a club the market always opens, also when `wpm-last` points to another screen.
+
+### Saves
+- `toV12` in `migrate.js`: fills `mode`, `manager` and `board` when missing (`withMode` is gone from `saves.js`), adds `stints[].since = null` and `end.cost` (0 for a contract end, -6 for a firing), `history[].clubId`, an empty `archive` and `jobs`, and removes `managerName`. Versions 2-11 go through the same chain.
+- A manager save gets a message about the job market. A coach fired before it leaves the club in the conversion (with no summary window) and opens in the market.
+- `saves.js` checks `jobs` and `archive`, and without a club requires everything that belongs to my club to be empty.
+- Fixtures `save-v11-manager`, `save-v11-fired` and `save-v11-fired-end` were made with commit `108e17b`.
+
+### Build
+- `vite.config.js` splits the bundle with `build.rolldownOptions.output.codeSplitting.groups`: `vendor` (`node_modules`) and `game` (`src/world`, `engine`, `data`, `state`, `art`). The screens stay in the entry chunk `index-*.js`.
+- No `React.lazy`: all three chunks load at start and are precached by the service worker, so there are no loading screens and no missing chunk offline. The chunk size warning limit is unchanged.
+
+### Known limits
+- The market exists only for a manager. An owner has no resignation, vacancies or move.
+- The youth of the old club are not kept, except those who moved up to the seniors.
+
+### Tools and tests
+- `tests/jobs.test.js`: chances, answers, talks, expiry and vacancies.
+- `tests/switchClub.test.js`: a move at every season stage, and conservation.
+- `tests/migrateV12.test.js`: every fixture from v2 to v11 converted to v12.
+- `tests/coachCareer.test.js`: the full career flow, including about 6 seasons.
+- Calibration: `node tests/calibrateJobs.js <market|fired|poach> ...`.

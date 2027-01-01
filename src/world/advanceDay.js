@@ -13,6 +13,7 @@ import { homeGate, pay, payroll } from './finance.js'
 import { MATCH_RISK, aggravate, contactInjuries, healDays, rollInjuries } from './injuries.js'
 import { freeWeek } from './freeAgents.js'
 import { notify } from './inbox.js'
+import { jobsWeek } from './jobs.js'
 import { loanWeek } from './loans.js'
 import { openPlayoffs, settlePlayoffs } from './playoffs.js'
 import { healthyLineup } from './lineup.js'
@@ -24,10 +25,11 @@ import { clamp, createRng, hashSeed } from './rng.js'
 import { rivalWeek } from './rivalBids.js'
 import { scoutWeek } from './scoutReports.js'
 import { closeSeason } from './seasonEnd.js'
-import { shortlistWeek } from './shortlist.js'
+import { shortlistWeek, syncShortlist } from './shortlist.js'
 import { payWeek, sponsorDeadline } from './sponsors.js'
 import { MARKET_REFRESH, effect, refreshStaffMarket, staffBill, staffOf, staffReminder } from './staff.js'
 import { squadOf, userFixture } from './squads.js'
+import { leaveClub } from './switchClub.js'
 import { conditionOf, trainWeek, trainingRisk } from './training.js'
 import { executeTransfers, weeklyOffers } from './transfers.js'
 import { restYouth, youthWeek } from './youth.js'
@@ -110,17 +112,28 @@ function settleHomeGame(career, mine) {
   return pay(career, career.clubId, 'gate', income, `${crowd} צופים`)
 }
 
-function settleWeek(career) {
-  let next = trainWeek(career)
-  next = rollInjuries(next, 'training', trainingRisk(career), { spread: true })
+// מה שקורה בכל העולם: אימונים, פציעות אימון, שוק החופשיים וחידושי חוזים
+const worldWeek = (career) => rollInjuries(trainWeek(career), 'training', trainingRisk(career), { spread: true })
+const marketWeek = (career) => contractWeek(freeWeek(career))
+
+// ובמועדון שלי: כספים, מתקנים, צוות, נוער, הצעות והחוזה שלי
+function clubWeek(career, world) {
+  let next = world
   next = payWeek(sponsorDeadline(next))
   next = pay(next, career.clubId, 'wages', -payroll(career))
   next = pay(next, career.clubId, 'staff', -staffBill(career))
   next = buildWeeks(pay(next, career.clubId, 'upkeep', -facilityBill(career)))
   next = staffReminder(youthWeek(next))
   if ((weekOf(career) + 1) % MARKET_REFRESH === 0) next = refreshStaffMarket(next)
-  return coachWeek(weeklyOffers(contractWeek(freeWeek(next))))
+  return coachWeek(weeklyOffers(marketWeek(next)))
 }
+
+// שבוע בלי מועדון: רק העולם מתקדם
+const settleWeek = (career) => (career.clubId === null ? marketWeek(worldWeek(career)) : clubWeek(career, worldWeek(career)))
+
+// שבוע חדש בשוק: השאלות, הצעות של אחרים ודוחות סקאוט, ובסוף התראה אחת על מה שהשתנה במעקב
+const openWeek = (career) =>
+  career.clubId === null ? syncShortlist(scoutWeek(loanWeek(career))) : shortlistWeek(scoutWeek(rivalWeek(loanWeek(career))))
 
 const WARN_EVERY = 3 // סופי שבוע של ליגה
 const TIRED = 55 // רעננות לפני משחק שממנו הפיזיותרפיסט מתריע. לבני 30 ומעלה מוקדם יותר.
@@ -153,8 +166,9 @@ const settleEvent = (career, event) => {
 }
 
 // סוגר תאריך אחד בלוח ועובר לתאריך הבא. אם למשתמש יש בו משחק, חובה להעביר את תוצאתו.
+// מי שפוטר או סיים חוזה היום עוזב את המועדון בסוף היום, אחרי שכל החישובים שלו נסגרו.
 export function advanceDay(career, userResult) {
-  if (isSeasonOver(career) || isJobless(career)) return career
+  if (isSeasonOver(career)) return career
   const mine = userFixture(career)
   if (Boolean(mine) !== Boolean(userResult)) return career
   const matches = playMatches(career, mine, userResult)
@@ -176,7 +190,7 @@ export function advanceDay(career, userResult) {
   if (isSeasonOver({ ...next, date })) next = closeSeason(next)
   // אם התאריך הבא פותח חלון העברות, העסקאות הממתינות מתבצעות לפני המשחק
   next = executeTransfers({ ...next, date })
-  // שבוע חדש בשוק: השאלות, הצעות של אחרים ודוחות סקאוט, ובסוף התראה אחת על מה שהשתנה במעקב
-  if (isWeekEnd(career)) next = shortlistWeek(scoutWeek(rivalWeek(loanWeek(next))))
-  return { ...next, lineup: healthyLineup(next.lineup, squadOf(next, next.clubId)) }
+  if (isWeekEnd(career)) next = openWeek(next)
+  next = isJobless(next) ? leaveClub(next) : { ...next, lineup: healthyLineup(next.lineup, squadOf(next, next.clubId)) }
+  return isWeekEnd(career) ? jobsWeek(next) : next
 }

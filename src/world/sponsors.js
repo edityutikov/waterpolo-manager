@@ -16,7 +16,8 @@ const round100 = (v) => Math.round(v / 100) * 100
 const moneyText = (v) => `\u2066€${v.toLocaleString('en-US')}\u2069`
 const ledgerType = (slot) => (slot === 'main' ? 'sponsor' : 'kit')
 
-export const sponsorsOf = (career) => career.sponsors ?? { main: null, kit: null, offers: [], broken: false }
+export const noSponsors = () => ({ main: null, kit: null, offers: [], broken: false })
+export const sponsorsOf = (career) => career.sponsors ?? noSponsors()
 export const vacantSlots = (career) => SLOTS.filter((slot) => !sponsorsOf(career)[slot])
 export const SPONSOR_WEEK = (career) => Math.max(...career.calendar.filter((e) => e.type === 'preseason').map((e) => e.week))
 
@@ -41,7 +42,9 @@ function outlook(career) {
 
 // עונה טובה מעלה את ההצעות, חוזה שנשבר מוריד אותן
 function reputationOf(career, expected) {
-  const last = career.history.at(-1)
+  // רק עונה במועדון הזה, ורק האחרונה
+  const entry = career.history.at(-1)
+  const last = entry?.clubId === career.clubId && !entry.partial && entry.year >= career.year - 1 ? entry : null
   const form = last ? Math.min(1.08, 1 + clamp((expected - last.position) * 0.015, -0.06, 0.06) + 0.02 * last.titles.length) : 1
   return sponsorsOf(career).broken ? form * BROKEN : form
 }
@@ -385,7 +388,7 @@ export function perkText(perk) {
   return `${moneyText(perk.value)} לכל משחק ${perk.type === 'euro' ? 'באירופה' : 'בגביע המדינה'}`
 }
 
-// לשמירה ישנה: אותה הכנסה שבועית כמו קודם, מחולקת לשני חוזים לעונה הנוכחית
+// לשמירה ישנה, ולמאמן שהגיע באמצע העונה: אותה הכנסה שבועית כמו קודם, מחולקת לשני חוזים לעונה הנוכחית
 export function legacySponsors(career) {
   const W = weeklySponsor(myClub(career))
   const main = round10(0.8 * W)

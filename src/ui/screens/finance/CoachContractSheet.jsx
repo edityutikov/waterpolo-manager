@@ -12,12 +12,17 @@ const termsText = (t) => `${forYears(t.years)}, יעד ${COACH_GOALS[t.goal].nam
 
 // הכול חייב להיכנס ב-844x330 בלי גלילה, ולכן שני טורים (כמו SponsorSheet)
 export default function CoachContractSheet({ onClose }) {
-  const { career } = useGame()
+  const { career, dispatch } = useGame()
   const { talk, contract } = career.board
   return (
     <Sheet wide bodyClass="p-3" title="חוזה המאמן" onClose={onClose}>
       {talk && !contract.next ? (
-        <Talk talk={talk} />
+        <ContractTalk
+          talk={talk}
+          blockFor={(terms) => coachTalkBlock(career, terms)}
+          onSend={(terms) => dispatch({ type: 'NEGOTIATE_COACH', ...terms })}
+          footer={awaitingCoach(career) && <EndTenure />}
+        />
       ) : (
         <div role="status">
           <p className="num">{contract.next ? `נחתם: ${termsText(contract.next)}.` : 'אין כרגע הצעה לחוזה.'}</p>
@@ -30,33 +35,32 @@ export default function CoachContractSheet({ onClose }) {
   )
 }
 
-function Talk({ talk }) {
-  const { career, dispatch } = useGame()
+const EXTENSION_NOTES = {
+  send: 'אם ההנהלה תקבל את הדרישה, החוזה נחתם מיד.',
+  last: 'נגמרו הסיבובים. אפשר רק לחתום.',
+  rejected: 'הדרישה נדחתה. זו ההצעה החדשה.',
+  idle: 'אפשר לבקש תנאים אחרים, או לחתום על ההצעה.',
+}
+
+// טופס המשא ומתן, משותף להארכת חוזה ולמשרה חדשה (JobSheet).
+// blockFor(terms) → סיבה או null. extra(terms) מתחת לתנאים, footer מתחת לכפתור.
+export function ContractTalk({ talk, blockFor, onSend, notes = EXTENSION_NOTES, offerLabel = 'ההצעה של ההנהלה', bonusHint = 'הבונוס מתווסף לתקציב ההעברות של העונה הבאה.', extra, footer }) {
   const [draft, setDraft] = useState(null) // דרישה שעוד לא נשלחה. null = ההצעה שלהם
   const [sent, setSent] = useState(false)
-  const [ending, setEnding] = useState(false)
   const last = talk.rounds >= COACH.maxRounds
   const offer = { years: talk.years, goal: talk.goal, bonus: talk.bonus }
   const terms = last || !draft ? offer : draft
   const changed = terms.years !== offer.years || terms.goal !== offer.goal || terms.bonus !== offer.bonus
-  const blocked = coachTalkBlock(career, terms)
+  const blocked = blockFor(terms)
   const set = (key) => (value) => setDraft({ ...terms, [key]: value })
 
   const send = () => {
-    dispatch({ type: 'NEGOTIATE_COACH', ...terms })
+    onSend(terms)
     setSent(changed)
     setDraft(null) // אחרי דחייה רואים את ההצעה החדשה שלהם
   }
 
-  const note = blocked
-    ? `${blocked}.`
-    : changed
-      ? 'אם ההנהלה תקבל את הדרישה, החוזה נחתם מיד.'
-      : last
-        ? 'נגמרו הסיבובים. אפשר רק לחתום.'
-        : sent
-          ? 'הדרישה נדחתה. זו ההצעה החדשה.'
-          : 'אפשר לבקש תנאים אחרים, או לחתום על ההצעה.'
+  const note = blocked ? `${blocked}.` : changed ? notes.send : last ? notes.last : sent ? notes.rejected : notes.idle
 
   return (
     <div className="grid grid-cols-2 gap-3">
@@ -81,13 +85,14 @@ function Talk({ talk }) {
           </div>
         </Row>
         <p className="num text-xs text-mist">
-          הבונוס מתווסף לתקציב ההעברות של העונה הבאה. {last ? 'אין עוד סיבובים.' : `סיבובים שנוצלו: ${talk.rounds} מתוך ${COACH.maxRounds}.`}
+          {bonusHint} {last ? 'אין עוד סיבובים.' : `סיבובים שנוצלו: ${talk.rounds} מתוך ${COACH.maxRounds}.`}
         </p>
+        {extra?.(terms)}
       </div>
 
       <div className="flex min-w-0 flex-col gap-2">
         <div className="num rounded-xl bg-deep/50 px-2.5 py-1.5 text-sm leading-tight">
-          <p className="text-mist">ההצעה של ההנהלה</p>
+          <p className="text-mist">{offerLabel}</p>
           <p className="font-bold">{termsText(offer)}</p>
         </div>
         <p role="status" className={`num text-xs leading-4 ${blocked ? 'text-rope' : 'text-mist'}`}>
@@ -96,24 +101,29 @@ function Talk({ talk }) {
         <Button variant="primary" className="mt-auto w-full px-2 text-sm" disabled={blocked !== null} onClick={send}>
           {changed ? 'לשלוח את הדרישה' : 'לחתום'}
         </Button>
-        {awaitingCoach(career) &&
-          (ending ? (
-            <div className="flex items-center gap-2">
-              <span className="min-w-0 flex-1 text-xs">לעזוב את המועדון?</span>
-              <Button variant="danger" className="px-3 text-sm" onClick={() => dispatch({ type: 'END_TENURE' })}>
-                אישור
-              </Button>
-              <Button className="px-3 text-sm" onClick={() => setEnding(false)}>
-                ביטול
-              </Button>
-            </div>
-          ) : (
-            <Button className="w-full text-sm" onClick={() => setEnding(true)}>
-              סיום הקדנציה
-            </Button>
-          ))}
+        {footer}
       </div>
     </div>
+  )
+}
+
+function EndTenure() {
+  const { dispatch } = useGame()
+  const [ending, setEnding] = useState(false)
+  return ending ? (
+    <div className="flex items-center gap-2">
+      <span className="min-w-0 flex-1 text-xs">לעזוב את המועדון?</span>
+      <Button variant="danger" className="px-3 text-sm" onClick={() => dispatch({ type: 'END_TENURE' })}>
+        אישור
+      </Button>
+      <Button className="px-3 text-sm" onClick={() => setEnding(false)}>
+        ביטול
+      </Button>
+    </div>
+  ) : (
+    <Button className="w-full text-sm" onClick={() => setEnding(true)}>
+      סיום הקדנציה
+    </Button>
   )
 }
 

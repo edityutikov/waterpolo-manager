@@ -1,4 +1,4 @@
-import { END_REASONS, REPUTATION } from '../../data/board.js'
+import { END_REASONS } from '../../data/board.js'
 import { useGame } from '../../state/useGame.js'
 import { seasonLabel } from '../../world/calendar.js'
 import { currentStint } from '../../world/manager.js'
@@ -13,22 +13,23 @@ const TROPHY_NAMES = [
   ['euro', 'ליגת האלופות'],
 ]
 
-// מחליף את כל מסכי הניהול אחרי שהקדנציה הסתיימה
-export default function DismissedScreen({ onLeave }) {
-  const { career, dispatch } = useGame()
+// סיכום הקדנציה האחרונה, מעל שוק המאמנים
+export default function TenureRecap({ onClose }) {
+  const { career } = useGame()
   const stint = currentStint(career)
   const { end } = stint
   const club = career.clubs[stint.clubId]
-  const last = career.history.at(-1)
+  // העונה האחרונה בקדנציה הזו, גם אם נעזבה באמצע
+  const last = career.history.findLast((h) => h.clubId === stint.clubId && h.year >= stint.from && h.year <= end.year)
   const won = TROPHY_NAMES.filter(([key]) => stint.trophies[key] > 0)
 
   const rows = [
     ['תקופה', stint.from === end.year ? seasonLabel(end.year) : `${seasonLabel(stint.from)} עד ${seasonLabel(end.year)}`],
     ['עונות מלאות', stint.seasons],
     ['מאזן', `${stint.wins} ניצחונות, ${stint.draws} תיקו, ${stint.losses} הפסדים`],
-    ...(last && last.year >= stint.from ? [[`עונת ${seasonLabel(last.year)}`, `מקום ${last.position} בליגה`]] : []),
-    ['אמון בסיום', Math.round(end.trust)],
-    ['מוניטין היום', `${Math.round(career.manager.reputation)}${end.reason === 'contract' ? '' : ` (הפיטורים: \u2066${REPUTATION.fired}\u2069)`}`],
+    ...(last?.position ? [[`עונת ${seasonLabel(last.year)}${last.partial ? ' (חלקית)' : ''}`, `מקום ${last.position} בליגה`]] : []),
+    ...(end.trust === null ? [] : [['אמון בסיום', Math.round(end.trust)]]),
+    ['מוניטין היום', `${Math.round(career.manager.reputation)}${end.cost ? ` (בסיום: \u2066${end.cost}\u2069)` : ''}`],
   ]
 
   return (
@@ -45,18 +46,13 @@ export default function DismissedScreen({ onLeave }) {
             <ClubBadge club={club} size={52} />
             <div className="min-w-0">
               <p className="truncate text-lg font-bold">{club.name}</p>
-              <p className="truncate text-sm text-mist">{career.managerName}</p>
+              <p className="truncate text-sm text-mist">
+                <bdi>{career.manager.name}</bdi>
+              </p>
             </div>
           </div>
-          <p className="text-sm text-mist">הקריירה נשארת שמורה. שוק מאמנים יגיע בגרסה עתידית.</p>
-          <Button
-            variant="primary"
-            onClick={() => {
-              onLeave()
-              dispatch({ type: 'CLOSE' })
-            }}
-          >
-            חזרה למסך הפתיחה
+          <Button variant="primary" onClick={onClose}>
+            חפש קבוצה חדשה
           </Button>
         </Column>
         <Column className="flex flex-col gap-2 *:shrink-0 before:m-auto after:m-auto">
@@ -81,7 +77,7 @@ export default function DismissedScreen({ onLeave }) {
                 </span>
               ))
             ) : (
-              <p className="text-sm text-mist">בתקופה הזו לא זכיתם בתארים.</p>
+              <p className="text-sm text-mist">בתקופה הזו לא זכית בתארים.</p>
             )}
           </Card>
         </Column>

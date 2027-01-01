@@ -7,6 +7,7 @@ import { ATTACK_TACTICS, DEFENSE_TACTICS, INTENSITIES, LEDGER_LABELS } from '../
 import { MAN_DOWN_IDS, MAN_UP_IDS, TACTIC_SIDES, TACTIC_SPOTS, validChoice } from '../data/tactics.js'
 import { BUILD_WEEKS, MAX_FACILITY, TRACK_IDS } from '../data/facilities.js'
 import { LEAGUES } from '../data/leagues.js'
+import { OFFER_KINDS, VACANCY_MAX, VACANCY_REASONS } from '../data/jobs.js'
 import { SLOTS, attrsOf } from '../data/positions.js'
 import { MAX_CONTRACT, MAX_LEVEL, ROLE_IDS } from '../data/staff.js'
 import { BONUS_KEYS, CAMP_DISCOUNT, GOALS, MAX_ROUNDS, MAX_YEARS as SPONSOR_YEARS, PROFILES, SLOTS as SPONSOR_SLOTS } from '../data/sponsors.js'
@@ -16,9 +17,9 @@ import { SAVE_VERSION } from '../world/generateWorld.js'
 import { PLAYOFF_TEAMS, leagueTable, playoffSlot, seriesLength, seriesOf } from '../world/playoffs.js'
 import { POOL_MAX } from '../world/freeAgents.js'
 import { INJURIES, MAX_DAYS } from '../world/injuries.js'
-import { isJobless, pastManager } from '../world/manager.js'
+import { currentStint, isJobless } from '../world/manager.js'
 import { MAX_YEARS } from '../world/players.js'
-import { canField, isLegalLineup } from '../world/lineup.js'
+import { canField, isLegalLineup, lineupIds } from '../world/lineup.js'
 import { leagueRounds } from '../world/schedule.js'
 import { CAMP_DRILLS, FORMATS, MAX_GUESTS, YOUTH_SIDE } from '../data/prep.js'
 import { validCamp } from '../world/camp.js'
@@ -184,13 +185,15 @@ function validPrep(e, c) {
   return e.type === 'tournament' && Boolean(format) && isInt(t.income, 0, 1e8) && isList(t.clubs, 4, club) && t.clubs.length === format.teams - 1 && e.games.length >= 2
 }
 
+// partial = עונה שנעזבה באמצע: עוד אין אלופות ופרסים. joined = הגעתי באמצע העונה.
 function validHistory(h, clubs) {
   const club = (id) => Object.hasOwn(clubs, id)
   return (
-    isObject(h) && isInt(h.year, 2000, 3000) && isInt(h.position, 1, 20) &&
+    isObject(h) && isInt(h.year, 2000, 3000) && club(h.clubId) && [h.partial, h.joined].every((v) => v === undefined || v === true) &&
+    ((h.partial && h.position === null) || isInt(h.position, 1, 20)) &&
     ['won', 'drawn', 'lost', 'points'].every((k) => isInt(h[k], 0, 200)) &&
     ['cup', 'euro'].every((k) => h[k] === null || isText(h[k], 30)) && (h.playoff === undefined || h.playoff === null || isText(h.playoff, 30)) &&
-    isObject(h.champions) && ['league', 'cup', 'euro'].every((k) => club(h.champions[k])) &&
+    (h.partial ? h.champions === null : isObject(h.champions) && ['league', 'cup', 'euro'].every((k) => club(h.champions[k]))) &&
     isList(h.titles, 3, (t) => ['league', 'cup', 'euro'].includes(t)) &&
     (h.scorer === null || (isObject(h.scorer) && isText(h.scorer.name, 60) && club(h.scorer.clubId) && isInt(h.scorer.goals, 0, 1e4))) &&
     isMoney(h.prizes) &&
@@ -213,17 +216,23 @@ function validRecords({ legends, records, clubs }) {
   )
 }
 
+// שיאים של מועדונים שעזבתי, ולכן אף פעם לא של הנוכחי
+const validArchive = (c) =>
+  isObject(c.archive) && Object.entries(c.archive).every(([id, x]) => id !== c.clubId && Object.hasOwn(c.clubs, id) && isObject(x) && validRecords({ ...x, clubs: c.clubs }))
+
 const isSalary = (v) => isInt(v, 1, 1e6)
 const validDeal = (d, player) =>
   d.free ? d.free === true && d.fee === 0 && isSalary(d.salary) && isInt(d.years, 1, MAX_YEARS) && isInt(d.bonus, 0, 1e8) && player.contract === 1 : isInt(d.fee, 1, 1e10)
 
-// עסקה ממתינה: השחקן עדיין שייך למוכרת (גם אם הוא מושאל אצלי), אחת הצדדים הוא המשתמש, ואין שתיים על אותו שחקן
+// עסקה ממתינה: השחקן עדיין שייך למוכרת (גם אם הוא מושאל אצלי), ואין שתיים על אותו שחקן.
+// אחד הצדדים הוא המשתמש, חוץ ממאמן שכבר עזב מועדון: העסקאות שסיכם שם נשארות.
 function validPending(list, c) {
   const club = (id) => Object.hasOwn(c.clubs, id)
+  const moved = c.manager?.stints?.some((s) => s?.end)
   return (
     isList(list, 60, (d) =>
       isObject(d) && Object.hasOwn(c.players, d.playerId) && ownerOf(c.players[d.playerId]) === d.from &&
-      club(d.from) && club(d.to) && d.from !== d.to && (d.from === c.clubId || d.to === c.clubId) && validDeal(d, c.players[d.playerId]),
+      club(d.from) && club(d.to) && d.from !== d.to && (moved || d.from === c.clubId || d.to === c.clubId) && validDeal(d, c.players[d.playerId]),
     ) && new Set(list.map((d) => d.playerId)).size === list.length
   )
 }
@@ -330,38 +339,42 @@ const TROPHIES = ['league', 'cup', 'euro']
 const COUNTERS = ['matches', 'wins', 'draws', 'losses']
 const isCount = (v) => isInt(v, 0, 1e5)
 const validTally = (x) => isObject(x) && COUNTERS.every((k) => isCount(x[k])) && x.matches === x.wins + x.draws + x.losses && isObject(x.trophies) && TROPHIES.every((k) => isCount(x.trophies[k]))
-const validEnd = (e) => e === null || (isObject(e) && isDate(e.date) && isYear(e.year) && Object.hasOwn(END_REASONS, e.reason) && isNum(e.trust, 0, 100))
+const validEnd = (e) => e === null || (isObject(e) && isDate(e.date) && isYear(e.year) && Object.hasOwn(END_REASONS, e.reason) && isNum(e.trust, 0, 100) && isNum(e.cost, -100, 0))
 
-// הסך הכולל הוא תמיד סכום הקדנציות, ורק האחרונה יכולה להיות פתוחה
-function validManager({ manager: m, managerName, mode, clubId, clubs }) {
-  if (!isObject(m) || m.name !== managerName || !isNum(m.reputation, 1, 100) || !isCount(m.seasonsManaged) || !validTally(m)) return false
-  const stint = (s, i) => validTally(s) && Object.hasOwn(clubs, s.clubId) && isYear(s.from) && isCount(s.seasons) && validEnd(s.end) && (s.end !== null || i === m.stints.length - 1)
+// הסך הכולל הוא תמיד סכום הקדנציות, ורק האחרונה יכולה להיות פתוחה. אם היא סגורה, אין מועדון.
+function validManager({ manager: m, mode, clubId, clubs }) {
+  if (!isObject(m) || !isText(m.name, 40) || !isNum(m.reputation, 1, 100) || !isCount(m.seasonsManaged) || !validTally(m)) return false
+  const stint = (s, i) => validTally(s) && Object.hasOwn(clubs, s.clubId) && isYear(s.from) && (s.since === null || isDate(s.since)) && isCount(s.seasons) && validEnd(s.end) && (s.end !== null || i === m.stints.length - 1)
   if (!isList(m.stints, 200, stint) || !m.stints.length) return false
   const last = m.stints.at(-1)
   const total = (read) => m.stints.reduce((s, x) => s + read(x), 0)
   return (
-    (last.end === null ? last.clubId === clubId : mode === 'manager') && total((s) => s.seasons) === m.seasonsManaged &&
+    (last.end === null ? last.clubId === clubId : mode === 'manager' && clubId === null) && total((s) => s.seasons) === m.seasonsManaged &&
     COUNTERS.every((k) => total((s) => s[k]) === m[k]) && TROPHIES.every((k) => total((s) => s.trophies[k]) === m.trophies[k])
   )
 }
 
 const validDone = (v) => v === null || typeof v === 'boolean'
 const validCoachTerms = (t, extra) => isObject(t) && isInt(t.years, 1, COACH.maxYears) && has(COACH_GOALS, t.goal) && isInt(t.bonus, 0, COACH.maxBonus) && extra(t)
-const validGoals = (goals) => {
-  if (!isList(goals, 3, (g) => isObject(g) && validDone(g.done)) || goals.length !== 3) return false
+// skip = לא נמדד העונה, למי שהגיע מאוחר מדי. בלי יעדים: מי שחתם בפגרה, עד פתיחת העונה.
+const validGoals = (goals, over) => {
+  if (!isList(goals, 3, (g) => isObject(g) && validDone(g.done) && (g.skip === undefined || (g.skip === true && g.done === null)))) return false
+  if (over && !goals.length) return true
+  if (goals.length !== 3) return false
   const [league, cup, extra] = goals
   return (
     league.id === 'league' && (league.kind === 'place' ? isInt(league.place, 1, 20) : ['title', 'final'].includes(league.kind) && league.place === null) &&
     cup.id === 'cup' && ['cup', 'euro'].includes(cup.comp) && isInt(cup.stage, 1, 5) &&
-    extra.id === 'extra' && ['youth', 'cash', 'wages'].includes(extra.kind) && isInt(extra.target, 0, 1e10)
+    extra.id === 'extra' && ['youth', 'cash', 'wages'].includes(extra.kind) && isInt(extra.target, 0, 1e10) && (extra.rounds === undefined || isInt(extra.rounds, 1, 40))
   )
 }
 
-function validBoard({ mode, board: b }) {
-  if (mode === 'owner') return b === null
+function validBoard(c) {
+  const { mode, board: b } = c
+  if (mode === 'owner' || c.clubId === null) return b === null
   return (
     isObject(b) && isNum(b.trust, 0, 100) && isNum(b.strength, 1, 99) && isInt(b.expected, 1, 20) && typeof b.warned === 'boolean' &&
-    isInt(b.played, 0, 200) && isInt(b.run, -200, 200) && isInt(b.graceUntil, 0, 300) && isCount(b.youthApps) && isInt(b.staffCap, 0, 1e6) && validGoals(b.goals) &&
+    isInt(b.played, 0, 200) && isInt(b.run, -200, 200) && isInt(b.graceUntil, 0, 300) && isCount(b.youthApps) && isInt(b.staffCap, 0, 1e6) && validGoals(b.goals, isSeasonOver(c)) &&
     isList(b.log, 20, (x) => isObject(x) && isDate(x.date) && Object.hasOwn(REASONS, x.key) && isNum(x.delta, -100, 100)) &&
     (b.ultimatum === null || (isObject(b.ultimatum) && isDate(b.ultimatum.since) && isInt(b.ultimatum.target, 1, 9) && isInt(b.ultimatum.points, 0, 9) && isInt(b.ultimatum.games, 0, ULTIMATUM_GAMES - 1))) &&
     isObject(b.requests) && Object.entries(b.requests).every(([type, r]) => has(REQUESTS, type) && isObject(r) && isDate(r.date) && typeof r.ok === 'boolean' && isText(r.text, 200)) &&
@@ -369,6 +382,30 @@ function validBoard({ mode, board: b }) {
     (b.talk === null || validCoachTerms(b.talk, (t) => isInt(t.rounds, 0, COACH.maxRounds)))
   )
 }
+
+// לוח המשרות, רק במצב "מאמן בלבד"
+function validJobs(c) {
+  const { jobs: j } = c
+  if (c.mode === 'owner') return j === null
+  const club = (id) => id !== c.clubId && Object.hasOwn(c.clubs, id)
+  const open = (x) => isObject(x) && club(x.clubId) && isDate(x.since) && isDate(x.until) && x.until > c.date
+  const once = (list) => new Set(list.map((x) => x.clubId)).size === list.length
+  return (
+    isObject(j) && typeof j.recap === 'boolean' &&
+    isList(j.vacancies, VACANCY_MAX, (v) => open(v) && Object.hasOwn(VACANCY_REASONS, v.reason) && (v.answer === null || (isObject(v.answer) && typeof v.answer.ok === 'boolean' && isText(v.answer.text, 200)))) && once(j.vacancies) &&
+    isList(j.offers, 5, (o) => open(o) && OFFER_KINDS.includes(o.kind) && j.vacancies.some((v) => v.clubId === o.clubId)) && once(j.offers) &&
+    (j.talk === null || validCoachTerms(j.talk, (t) => isInt(t.rounds, 0, COACH.maxRounds) && isNum(t.interest, 0, 100) && (j.offers.some((o) => o.clubId === t.clubId) || j.vacancies.some((v) => v.clubId === t.clubId && v.answer?.ok)))) &&
+    isObject(j.hired) && Object.entries(j.hired).every(([id, date]) => Object.hasOwn(c.clubs, id) && isDate(date)) &&
+    isList(j.calls, 10, (x) => isObject(x) && isDate(x.date) && OFFER_KINDS.includes(x.kind))
+  )
+}
+
+// בלי מועדון: כל מה ששייך רק למועדון שלי ריק
+const validJobless = (c) =>
+  c.mode === 'manager' && c.facilities === null && c.prep.length === 0 && lineupIds(c.lineup).length === 0 && !c.captainOpen &&
+  LAYERS.every((layer) => isList(c.youth[layer], 0, Boolean) && isObject(c.youth.tables?.[layer])) && isObject(c.youth.watch) && !Object.keys(c.youth.watch).length &&
+  !c.sponsors.main && !c.sponsors.kit && !c.sponsors.offers.length && !c.finance.ledger.length && !c.staffMarket.length &&
+  ['talks', 'contracts', 'loanTalks'].every((k) => !Object.keys(c.market[k]).length) && !c.market.rivalBids.length
 
 const INVALID = 'הקובץ אינו שמירה תקינה של המשחק'
 
@@ -381,10 +418,10 @@ export function validateCareer(c) {
   check(isObject(c))
   if (c.version !== SAVE_VERSION) throw new Error('השמירה נוצרה בגרסה אחרת של המשחק')
   check(['clubs', 'players', 'seeds', 'tactics', 'training', 'youth', 'finance', 'market'].every((k) => isObject(c[k])))
-  check(isText(c.managerName, 40) && isInt(c.year, 2000, 3000) && validCalendar(c))
+  check(isInt(c.year, 2000, 3000) && validCalendar(c))
   check(isInt(c.seed, 0, 2 ** 32) && isInt(c.nextId, 1, 1e7))
 
-  check(Object.keys(c.clubs).length === CLUBS.length && Object.hasOwn(c.clubs, c.clubId))
+  check(Object.keys(c.clubs).length === CLUBS.length && (c.clubId === null || Object.hasOwn(c.clubs, c.clubId)))
   for (const base of CLUBS) {
     const club = c.clubs[base.id]
     check(isObject(club) && club.id === base.id && club.leagueId === base.leagueId)
@@ -397,7 +434,8 @@ export function validateCareer(c) {
   check(validCaptains(c))
   check(isObject(c.market) && validPending(c.market.pending, c))
   const future = futureSquads(c)
-  check(isLegalSquad(future[c.clubId]))
+  const hasClub = c.clubId !== null
+  check(!hasClub || isLegalSquad(future[c.clubId]))
   for (const l of LEAGUES) {
     const ids = leagueClubIds(c, l.id)
     check(isList(c.seeds[l.id], ids.length, (id) => ids.includes(id)) && new Set(c.seeds[l.id]).size === ids.length)
@@ -411,32 +449,28 @@ export function validateCareer(c) {
   const { sessions, units } = c.training
   check(isInt(sessions, MIN_SESSIONS, MAX_SESSIONS) && isObject(units) && FOCUS_IDS.every((id) => isInt(units[id], 0, unitsFor(sessions))) && unitsUsed(units) <= unitsFor(sessions))
   check(Object.keys(DRILLS).every((k) => isNum(c.training[k], 0, 100)))
-  check(validYouth(c) && validStaff(c))
-  check(validSponsors(c) && validFacilities(c))
-  check(has(MODES, c.mode) && validManager(c) && validBoard(c))
+  check(validStaff(c) && validSponsors(c))
+  check(has(MODES, c.mode) && validManager(c) && validBoard(c) && validJobs(c))
   check(isMoney(c.finance.opening) && isNum(c.finance.transferBudget, 0, 1e11) && isNum(c.finance.wageCap, 0, 1e11))
   check(isList(c.finance.ledger, 1000, (e) => isObject(e) && isDate(e.date) && Object.hasOwn(LEDGER_LABELS, e.type) && isMoney(e.amount) && typeof e.note === 'string' && e.note.length <= 80))
   check(validMarket(c.market, c))
+  check(hasClub ? validYouth(c) && validFacilities(c) : validJobless(c))
   check(isList(c.inbox, 40, (m) => isObject(m) && isDate(m.date) && isText(m.kind, 20) && isText(m.text, 200)))
   check(isInt(c.unread, 0, 40))
-  check(isList(c.history, 1000, (h) => validHistory(h, c.clubs)) && validRecords(c))
+  check(isList(c.history, 1000, (h) => validHistory(h, c.clubs)) && validRecords(c) && validArchive(c))
   return c
 }
 
 const isNewer = (version) => Number.isInteger(version) && version > SAVE_VERSION
 
-// מצבי המשחק נוספו בתוך גרסה 11: שמירה בלי השדות היא של מאמן ובעלים, והפרופיל נבנה ממה ששוחק
-const withMode = (career) => (career.mode === undefined ? { ...career, mode: 'owner', manager: pastManager(career), board: null } : career)
-
 // כל קריאה של שמירה, מהדפדפן או מקובץ: גרסה קודמת מומרת, והתוצאה עוברת בדיקה מלאה.
 // המקור לא משתנה. הוא מוחלף רק בשמירה הבאה, אחרי שהקריירה נפתחה.
 function readCareer(career) {
   if (isNewer(career?.version)) throw new Error('השמירה נוצרה בגרסה חדשה יותר של המשחק. צריך לעדכן את המשחק כדי לפתוח אותה')
-  const current = career?.version === SAVE_VERSION
-  if (!current && !canMigrate(career?.version)) return validateCareer(career)
+  if (!canMigrate(career?.version)) return validateCareer(career)
   let next
   try {
-    next = withMode(current ? career : migrateCareer(career))
+    next = migrateCareer(career)
   } catch {
     throw new Error(INVALID)
   }
@@ -504,7 +538,7 @@ export function listSaves(storage = localStorage) {
       if (isNewer(saved?.version)) return { slot, newer: true }
       const career = readCareer(saved)
       const converts = canMigrate(saved.version)
-      return { slot, savedAt, converts, managerName: career.managerName, club: career.clubs[career.clubId], year: career.year, over: isSeasonOver(career), mode: career.mode, jobless: isJobless(career) }
+      return { slot, savedAt, converts, managerName: career.manager.name, club: career.clubs[currentStint(career).clubId], year: career.year, over: isSeasonOver(career), mode: career.mode, jobless: isJobless(career) }
     } catch {
       return { slot, broken: true }
     }

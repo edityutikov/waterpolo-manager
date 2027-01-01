@@ -257,7 +257,7 @@ test('חוזה שנשבר מוריד את ההצעות, ועונה טובה מע
   const c = bare()
   const plain = openSponsors(c).sponsors.offers
   const broken = openSponsors({ ...c, sponsors: { main: null, kit: null, offers: [], broken: true } }).sponsors.offers
-  const champions = openSponsors({ ...c, history: [{ position: 1, titles: ['league', 'cup'] }] }).sponsors.offers
+  const champions = openSponsors({ ...c, history: [{ year: c.year - 1, clubId: c.clubId, position: 1, titles: ['league', 'cup'] }] }).sponsors.offers
   plain.forEach((o, i) => {
     assert.ok(Math.abs(broken[i].base / o.base - BROKEN) < 0.02)
     assert.ok(champions[i].base > o.base && champions[i].base <= o.base * 1.09)

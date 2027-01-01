@@ -52,16 +52,20 @@ export const REASONS = {
   extraMissed: 'החמצת היעד הנוסף',
   trophy: 'זכייה בתואר',
   ultimatumMet: 'עמידה באולטימטום',
+  loyal: 'נאמנות למועדון',
 }
 
-export const END_REASONS = { ultimatum: 'פוטרת אחרי אולטימטום', season: 'פוטרת בסוף העונה', contract: 'החוזה הסתיים' }
+export const END_REASONS = {
+  ultimatum: 'פוטרת אחרי אולטימטום', season: 'פוטרת בסוף העונה', contract: 'החוזה הסתיים',
+  resigned: 'התפטרת', moved: 'עברת למועדון אחר',
+}
 
 // ---------- מוניטין ----------
 
 export const REPUTATION = {
   base: 15, from: 45, slope: 0.75, place: 1, maxPlace: 4, goal: 2,
   trophies: { league: 5, cup: 3, euro: 8 },
-  upset: 0.5, upsetGap: 6, fired: -6, reach: 25, span: 40, minGrow: 0.15,
+  upset: 0.5, upsetGap: 6, fired: -6, resigned: -2, reach: 25, span: 40, minGrow: 0.15,
 }
 
 // ---------- בקשות להנהלה ----------
